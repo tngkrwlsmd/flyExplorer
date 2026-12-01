@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
+import stat
+import tempfile
 
 
+ROOT = Path(__file__).resolve().parents[2]
 MARKERS = ("WORKER_POST_PENDING", "FLYEXPLORER_R07_OWNED_", "WAIT_NAV_REFRESH")
 
 
@@ -22,11 +26,51 @@ def check_variant(exe: Path, variant: str) -> None:
         raise ValueError("R07_OWNED_BUILD_TEST_MARKER_MISSING")
 
 
-def main() -> int:
+def _require_plain_path(path: Path, root: Path, *, directory: bool) -> None:
+    """Never move a link, reparse point or protected generated path."""
+    relative = path.relative_to(root)
+    current = root
+    for part in (None, *relative.parts):
+        if part is not None:
+            current = current / part
+        info = current.lstat()
+        expect_directory = directory or current != path
+        expected_type = stat.S_ISDIR if expect_directory else stat.S_ISREG
+        if (not expected_type(info.st_mode) or stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & 0x400):
+            raise ValueError("R07_BUILD_REJECTED_PATH_UNSAFE")
+        if expect_directory and (current / ".keep").exists():
+            raise ValueError("R07_BUILD_REJECTED_PATH_PROTECTED")
+
+
+def isolate_rejected(exe: Path, variant: str, root: Path) -> None:
+    """Retain the rejected generated EXE outside all runtime payload roots."""
+    if variant not in ("normal", "owned"):
+        raise ValueError("R07_BUILD_VARIANT_INVALID")
+    root = Path(os.path.abspath(root))
+    exe = Path(os.path.abspath(exe))
+    branch = "winui" if variant == "normal" else "winui-r07-owned"
+    configuration = next((name for name in ("Debug", "Release")
+                          if name.casefold() == exe.parent.name.casefold()), None)
+    if (configuration is None
+            or exe != root / "out" / branch / configuration / "flyExplorer.exe"):
+        raise ValueError("R07_BUILD_REJECTED_PATH_UNSAFE")
+    obj = root / "out" / "obj" / branch / configuration
+    _require_plain_path(exe, root, directory=False)
+    _require_plain_path(obj, root, directory=True)
+    # A unique directory preserves earlier rejected binaries. rename is a
+    # same-volume move, not a copy into the normal runtime or a deletion.
+    rejected = Path(tempfile.mkdtemp(prefix="r07-rejected-", dir=obj))
+    exe.rename(rejected / exe.name)
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
     parser.add_argument("variant", choices=("normal", "owned"))
-    args = parser.parse_args()
+    parser.add_argument("--isolate-rejected", action="store_true",
+                        help="Move a rejected build-owned EXE out of the runtime tree")
+    args = parser.parse_args(argv)
     try:
         check_variant(args.exe, args.variant)
     except OSError:
@@ -34,6 +78,13 @@ def main() -> int:
         return 1
     except ValueError as exc:
         print(str(exc), flush=True)
+        if args.isolate_rejected:
+            try:
+                isolate_rejected(args.exe, args.variant, ROOT)
+            except (OSError, ValueError):
+                print("R07_BUILD_REJECTED_ISOLATION_FAILED", flush=True)
+            else:
+                print("R07_BUILD_REJECTED_ISOLATED", flush=True)
         return 1
     print(f"R07_BUILD_VARIANT={args.variant};MARKERS=PASS", flush=True)
     return 0

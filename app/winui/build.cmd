@@ -44,8 +44,8 @@ python -X utf8 "%ROOT%tools\winui\verify_restore.py" "%APP_OBJ%\project.assets.j
 if errorlevel 1 exit /b 15
 "%MSBUILD%" "%HERE%flyExplorer.vcxproj" /nologo /t:Build "/p:Configuration=%CONFIG%" /p:Platform=x64 "/p:BaseIntermediateOutputPath=%APP_OBJ%/" "/p:OutDir=%APP_OUT%/" "/p:IntDir=%APP_OBJ%/" "/p:GeneratedFilesDir=%APP_OBJ%/Generated Files/" "/p:NuGetTargetMoniker=native%%2CVersion=v0.0" "/p:_NuGetTargetFallbackMoniker=" "/p:NuGetRuntimeIdentifier=" %R07_OWNED_RUNTIME_PROPERTY% /m:2 /v:minimal
 if errorlevel 1 exit /b 7
-rem Check the actual linked executable before staging the matching helper.
-python -X utf8 "%ROOT%tools\winui\check_r07_runtime_variant.py" "%APP_OUT%\flyExplorer.exe" "%R07_VARIANT%"
+rem Reject and isolate a wrong linked executable before staging the matching helper.
+python -X utf8 "%ROOT%tools\winui\check_r07_runtime_variant.py" "%APP_OUT%\flyExplorer.exe" "%R07_VARIANT%" --isolate-rejected
 if errorlevel 1 exit /b 16
 set "HELPER=%OUT%\helper\%CONFIG%\FlyShellIsolationHelper.exe"
 set "DEST=%APP_OUT%"

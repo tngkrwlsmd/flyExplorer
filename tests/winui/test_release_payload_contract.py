@@ -4,6 +4,8 @@ import importlib.util
 import json
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 PACKAGE=ROOT/"packaging"/"package.py"
@@ -99,7 +101,7 @@ class ReleasePayloadContract(unittest.TestCase):
         for token in ("/p:OutDir=%APP_OUT%/", "/p:IntDir=%APP_OBJ%/",
                       "/p:GeneratedFilesDir=%APP_OBJ%/Generated Files/"):
             self.assertIn(token,compile_)
-        guard=r'python -X utf8 "%ROOT%tools\winui\check_r07_runtime_variant.py" "%APP_OUT%\flyExplorer.exe" "%R07_VARIANT%"'
+        guard=r'python -X utf8 "%ROOT%tools\winui\check_r07_runtime_variant.py" "%APP_OUT%\flyExplorer.exe" "%R07_VARIANT%" --isolate-rejected'
         self.assertIn(guard+"\nif errorlevel 1 exit /b 16",rest)
         self.assertLess(rest.index(compile_),rest.index(guard))
         self.assertLess(rest.index(guard),rest.index('set "DEST=%APP_OUT%"'))
@@ -107,7 +109,8 @@ class ReleasePayloadContract(unittest.TestCase):
         gui=(ROOT/"tests/winui/test_owned_r07_restore_runtime_gui.py").read_text(encoding="utf-8-sig")
         self.assertIn('exe = OUT / "winui-r07-owned" / config / "flyExplorer.exe"',gui)
         self.assertNotIn("app_exe(",gui)
-        self.assertLess(gui.index("assert exe.is_file()"),gui.index("snapshot_legacy_profile()"))
+        self.assertLess(gui.index("assert exe.is_file()"),gui.index('check_variant(exe, "owned")'))
+        self.assertLess(gui.index('check_variant(exe, "owned")'),gui.index("snapshot_legacy_profile()"))
 
     def test_r07_build_marker_guard_rejects_wrong_or_incomplete_variant(self):
         check=load_module(ROOT/"tools/winui/check_r07_runtime_variant.py","r07_variant")
@@ -137,6 +140,63 @@ class ReleasePayloadContract(unittest.TestCase):
                 check.check_variant(exe,"owned")
                 with self.assertRaisesRegex(ValueError,"TEST_MARKER_PRESENT"):
                     check.check_variant(exe,"normal")
+
+    def test_rejected_build_isolation_preserves_only_owned_generated_bytes(self):
+        check=load_module(ROOT/"tools/winui/check_r07_runtime_variant.py","r07_variant")
+        with tempfile.TemporaryDirectory(prefix="r07-isolation-") as raw:
+            root=Path(raw)
+            for variant,branch in (("normal","winui"),("owned","winui-r07-owned")):
+                exe=root/"out"/branch/"Release"/"flyExplorer.exe"
+                obj=root/"out"/"obj"/branch/"Release"
+                exe.parent.mkdir(parents=True)
+                obj.mkdir(parents=True)
+                good=(b"MZ normal" if variant=="normal" else b"MZ"+b" ".join(
+                    marker.encode("ascii") for marker in check.MARKERS))
+                exe.write_bytes(good)
+                with patch.object(check,"ROOT",root):
+                    self.assertEqual(0,check.main([str(exe),variant,"--isolate-rejected"]))
+                    self.assertEqual(good,exe.read_bytes())
+                    bad=b"MZ"+check.MARKERS[0].encode("utf-16-le")
+                    for _ in range(2):
+                        exe.write_bytes(bad)
+                        self.assertEqual(1,check.main([str(exe),variant,"--isolate-rejected"]))
+                        self.assertFalse(exe.exists())
+                    saved=list(obj.glob("r07-rejected-*/flyExplorer.exe"))
+                    self.assertEqual(2,len(saved))
+                    self.assertTrue(all(p.read_bytes()==bad for p in saved))
+
+    def test_rejected_build_isolation_refuses_unowned_protected_or_locked_paths(self):
+        check=load_module(ROOT/"tools/winui/check_r07_runtime_variant.py","r07_variant")
+        with tempfile.TemporaryDirectory(prefix="r07-isolation-") as raw:
+            root=Path(raw)
+            exe=root/"out"/"winui"/"Release"/"flyExplorer.exe"
+            obj=root/"out"/"obj"/"winui"/"Release"
+            exe.parent.mkdir(parents=True)
+            obj.mkdir(parents=True)
+            bad=b"MZ"+check.MARKERS[0].encode("ascii")
+            exe.write_bytes(bad)
+            other=root/"personal.exe"
+            other.write_bytes(bad)
+            with patch.object(check,"ROOT",root):
+                self.assertEqual(1,check.main([str(other),"normal","--isolate-rejected"]))
+                self.assertEqual(bad,other.read_bytes())
+                (obj/".keep").touch()
+                self.assertEqual(1,check.main([str(exe),"normal","--isolate-rejected"]))
+                self.assertEqual(bad,exe.read_bytes())
+                (obj/".keep").unlink()
+                original_lstat=Path.lstat
+                def reparse(path):
+                    info=original_lstat(path)
+                    if path==obj:
+                        return SimpleNamespace(st_mode=info.st_mode,st_file_attributes=0x400)
+                    return info
+                with patch.object(Path,"lstat",reparse):
+                    self.assertEqual(1,check.main([str(exe),"normal","--isolate-rejected"]))
+                self.assertEqual(bad,exe.read_bytes())
+                with patch.object(Path,"rename",side_effect=PermissionError("synthetic lock")):
+                    self.assertEqual(1,check.main([str(exe),"normal","--isolate-rejected"]))
+                self.assertEqual(bad,exe.read_bytes())
+                self.assertFalse(list(obj.glob("r07-rejected-*/flyExplorer.exe")))
 
     def test_packager_fails_closed_on_stale_provenance_before_embedding(self):
         script=PACKAGE.read_text(encoding="utf-8")
@@ -237,8 +297,8 @@ class ReleasePayloadContract(unittest.TestCase):
             temp=Path(raw)
             old_out=m.OUT
             try:
-                m.OUT=temp
-                release=temp/"winui"/"Release"
+                m.OUT=temp/"out"
+                release=m.OUT/"winui"/"Release"
                 (release/"Assets").mkdir(parents=True)
                 for name in m.REQUIRED_TOP:
                     p=release/name;p.parent.mkdir(parents=True,exist_ok=True)
@@ -246,7 +306,7 @@ class ReleasePayloadContract(unittest.TestCase):
                 (release/"Assets"/"icon.png").write_bytes(b"png")
                 for i in range(8):
                     (release/f"runtime-{i}.dll").write_bytes(b"runtime")
-                diagnostic=temp/"winui-r07-owned"/"Release"
+                diagnostic=m.OUT/"winui-r07-owned"/"Release"
                 diagnostic.mkdir(parents=True)
                 (diagnostic/"flyExplorer.exe").write_bytes(b"diagnostic-only")
                 pairs=m.collect_payload("Release")
@@ -259,6 +319,22 @@ class ReleasePayloadContract(unittest.TestCase):
                 self.assertNotIn("licenses/GPL-3.0.txt",rel)
                 self.assertIn("licenses/nuget/microsoft.web.webview2/1.0.3719.77/LICENSE.txt",rel)
                 self.assertIn("licenses/nuget/microsoft.web.webview2/1.0.3719.77/NOTICE.txt",rel)
+                # A marker-rejected build must not remain selectable by the
+                # unchanged production payload collector.
+                check=load_module(ROOT/"tools/winui/check_r07_runtime_variant.py","r07_variant")
+                exe=release/"flyExplorer.exe"
+                obj=m.OUT/"obj"/"winui"/"Release"
+                obj.mkdir(parents=True)
+                bad=b"MZ"+check.MARKERS[0].encode("ascii")
+                exe.write_bytes(bad)
+                with patch.object(check,"ROOT",temp):
+                    self.assertEqual(1,check.main([str(exe),"normal","--isolate-rejected"]))
+                self.assertFalse(exe.exists())
+                with self.assertRaisesRegex(SystemExit,"required runtime file missing"):
+                    m.collect_payload("Release")
+                self.assertEqual([bad],[p.read_bytes() for p in
+                    obj.glob("r07-rejected-*/flyExplorer.exe")])
+                exe.write_bytes(b"runtime")
                 (release/"debug.pdb").write_bytes(b"debug")
                 with self.assertRaises(SystemExit):
                     m.collect_payload("Release")

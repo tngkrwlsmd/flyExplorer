@@ -179,7 +179,7 @@ class OwnedRestoreRuntimeBoundaryContract(unittest.TestCase):
             self.assertIn(stage, controller)
         self.assertIn("if(shared->epoch==ticket)", controller)
         self.assertIn("released=true;", controller)
-        self.assertIn('b"WORKER_POST_PENDING" in exe.read_bytes()', gui)
+        self.assertIn('check_variant(exe, "owned")', gui)
         self.assertIn(
             'worker_lines == ["WORKER_POST_PENDING", "WORKER_POST_TRUE"]', gui
         )

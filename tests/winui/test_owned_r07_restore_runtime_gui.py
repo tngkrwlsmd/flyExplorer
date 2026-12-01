@@ -27,6 +27,9 @@ from profile_guard import (
 )
 from uia_polling import wait_until
 
+sys.path.insert(0, str(ROOT / "tools" / "winui"))
+from check_r07_runtime_variant import check_variant
+
 
 user32 = ctypes.windll.user32
 user32.GetWindowThreadProcessId.argtypes = (
@@ -59,10 +62,7 @@ def run(config: str = "Release") -> None:
     # Never fall back to the normal product executable.
     exe = OUT / "winui-r07-owned" / config / "flyExplorer.exe"
     assert exe.is_file(), f"Owned R07 runtime is not built: {exe}"
-    assert b"WORKER_POST_PENDING" in exe.read_bytes(), (
-        "owned-runtime worker instrumentation is absent from the binary; "
-        "do not repeat the previously uninstrumented F2 GUI"
-    )
+    check_variant(exe, "owned")
     original_root, original_settings = snapshot_legacy_profile()
     base = ROOT / "logs" / "r07-owned-restore-runtime"
     base.mkdir(parents=True, exist_ok=True)
