@@ -24,7 +24,7 @@ set "APP_OBJ=%OUT%\obj\winui\%CONFIG%"
 set "APP_SYMBOLS=%OUT%\symbols\winui\Release"
 set "R07_VARIANT=normal"
 rem Never reuse the product runtime, PCH/objects or symbols for a diagnostic build.
-if "%R07_OWNED_RUNTIME_PROPERTY%"=="/p:FlyExplorerR07OwnedRuntimeTest=true" (
+if "%FLYEXPLORER_R07_OWNED_RUNTIME_BUILD%"=="1" (
   set "APP_OUT=%OUT%\winui-r07-owned\%CONFIG%"
   set "APP_OBJ=%OUT%\obj\winui-r07-owned\%CONFIG%"
   set "APP_SYMBOLS=%OUT%\symbols\winui-r07-owned\Release"

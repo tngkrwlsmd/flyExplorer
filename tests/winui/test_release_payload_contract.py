@@ -79,7 +79,7 @@ class ReleasePayloadContract(unittest.TestCase):
 
     def test_r07_build_variants_own_distinct_runtime_objects_and_symbols(self):
         build=(ROOT/"app/winui/build.cmd").read_text(encoding="utf-8-sig")
-        condition='if "%R07_OWNED_RUNTIME_PROPERTY%"=="/p:FlyExplorerR07OwnedRuntimeTest=true" ('
+        condition='if "%FLYEXPLORER_R07_OWNED_RUNTIME_BUILD%"=="1" ('
         normal, owned=build.split(condition,1)
         owned, rest=owned.split("\n)\n",1)
         for variable, path in (
