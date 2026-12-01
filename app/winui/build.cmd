@@ -21,6 +21,15 @@ copy /y "%HERE%flyExplorer.filters-template.xml" "%HERE%flyExplorer.vcxproj.filt
 set "OUT=%ROOT%out"
 set "APP_OUT=%OUT%\winui\%CONFIG%"
 set "APP_OBJ=%OUT%\obj\winui\%CONFIG%"
+set "APP_SYMBOLS=%OUT%\symbols\winui\Release"
+set "R07_VARIANT=normal"
+rem Never reuse the product runtime, PCH/objects or symbols for a diagnostic build.
+if "%R07_OWNED_RUNTIME_PROPERTY%"=="/p:FlyExplorerR07OwnedRuntimeTest=true" (
+  set "APP_OUT=%OUT%\winui-r07-owned\%CONFIG%"
+  set "APP_OBJ=%OUT%\obj\winui-r07-owned\%CONFIG%"
+  set "APP_SYMBOLS=%OUT%\symbols\winui-r07-owned\Release"
+  set "R07_VARIANT=owned"
+)
 set "CACHE=%ROOT%.cache\nuget"
 if not exist "%APP_OUT%" mkdir "%APP_OUT%"
 if not exist "%APP_OBJ%" mkdir "%APP_OBJ%"
@@ -35,14 +44,17 @@ python -X utf8 "%ROOT%tools\winui\verify_restore.py" "%APP_OBJ%\project.assets.j
 if errorlevel 1 exit /b 15
 "%MSBUILD%" "%HERE%flyExplorer.vcxproj" /nologo /t:Build "/p:Configuration=%CONFIG%" /p:Platform=x64 "/p:BaseIntermediateOutputPath=%APP_OBJ%/" "/p:OutDir=%APP_OUT%/" "/p:IntDir=%APP_OBJ%/" "/p:GeneratedFilesDir=%APP_OBJ%/Generated Files/" "/p:NuGetTargetMoniker=native%%2CVersion=v0.0" "/p:_NuGetTargetFallbackMoniker=" "/p:NuGetRuntimeIdentifier=" %R07_OWNED_RUNTIME_PROPERTY% /m:2 /v:minimal
 if errorlevel 1 exit /b 7
+rem Check the actual linked executable before staging the matching helper.
+python -X utf8 "%ROOT%tools\winui\check_r07_runtime_variant.py" "%APP_OUT%\flyExplorer.exe" "%R07_VARIANT%"
+if errorlevel 1 exit /b 16
 set "HELPER=%OUT%\helper\%CONFIG%\FlyShellIsolationHelper.exe"
 set "DEST=%APP_OUT%"
 if not exist "%HELPER%" exit /b 9
 if not exist "%DEST%" exit /b 10
 copy /y "%HELPER%" "%DEST%\FlyShellIsolationHelper.exe" >nul || exit /b 11
 if /I "%CONFIG%"=="Release" (
-  if not exist "%OUT%\symbols\winui\Release" mkdir "%OUT%\symbols\winui\Release"
-  if exist "%DEST%\flyExplorer.pdb" move /y "%DEST%\flyExplorer.pdb" "%OUT%\symbols\winui\Release\flyExplorer.pdb" >nul || exit /b 12
+  if not exist "%APP_SYMBOLS%" mkdir "%APP_SYMBOLS%"
+  if exist "%DEST%\flyExplorer.pdb" move /y "%DEST%\flyExplorer.pdb" "%APP_SYMBOLS%\flyExplorer.pdb" >nul || exit /b 12
   if exist "%DEST%\flyExplorer.lib" del /q "%DEST%\flyExplorer.lib" || exit /b 13
   if exist "%DEST%\flyExplorer.exp" del /q "%DEST%\flyExplorer.exp" || exit /b 14
 )

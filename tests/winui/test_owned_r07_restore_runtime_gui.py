@@ -21,7 +21,7 @@ from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 
 from r07_delivery_trace import observed_delivery_boundary
-from paths import ROOT, app_exe
+from paths import ROOT, OUT
 from profile_guard import (
     assert_legacy_profile_unchanged, snapshot_legacy_profile,
 )
@@ -56,8 +56,9 @@ def file_identity(path: Path) -> tuple[int, int]:
 
 def run(config: str = "Release") -> None:
     assert config == "Release"
-    exe = app_exe(config)
-    assert exe.is_file(), f"Product app is not built: {exe}"
+    # Never fall back to the normal product executable.
+    exe = OUT / "winui-r07-owned" / config / "flyExplorer.exe"
+    assert exe.is_file(), f"Owned R07 runtime is not built: {exe}"
     assert b"WORKER_POST_PENDING" in exe.read_bytes(), (
         "owned-runtime worker instrumentation is absent from the binary; "
         "do not repeat the previously uninstrumented F2 GUI"

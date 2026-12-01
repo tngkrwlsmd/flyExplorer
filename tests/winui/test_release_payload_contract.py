@@ -77,6 +77,67 @@ class ReleasePayloadContract(unittest.TestCase):
         self.assertIn("flyExplorer.lib",build)
         self.assertIn("flyExplorer.exp",build)
 
+    def test_r07_build_variants_own_distinct_runtime_objects_and_symbols(self):
+        build=(ROOT/"app/winui/build.cmd").read_text(encoding="utf-8-sig")
+        condition='if "%R07_OWNED_RUNTIME_PROPERTY%"=="/p:FlyExplorerR07OwnedRuntimeTest=true" ('
+        normal, owned=build.split(condition,1)
+        owned, rest=owned.split("\n)\n",1)
+        for variable, path in (
+            ("APP_OUT", r"%OUT%\winui\%CONFIG%"),
+            ("APP_OBJ", r"%OUT%\obj\winui\%CONFIG%"),
+            ("APP_SYMBOLS", r"%OUT%\symbols\winui\Release"),
+        ):
+            self.assertIn(f'set "{variable}={path}"',normal)
+            self.assertIn(f'set "{variable}={path.replace("winui", "winui-r07-owned")}"',owned)
+        self.assertIn('set "R07_VARIANT=normal"',normal)
+        self.assertIn('set "R07_VARIANT=owned"',owned)
+        restore=next(line for line in rest.splitlines() if "/t:Restore" in line)
+        compile_=next(line for line in rest.splitlines() if "/t:Build" in line)
+        for call in (restore,compile_):
+            self.assertIn("%R07_OWNED_RUNTIME_PROPERTY%",call)
+            self.assertIn(r"/p:BaseIntermediateOutputPath=%APP_OBJ%/",call)
+        for token in ("/p:OutDir=%APP_OUT%/", "/p:IntDir=%APP_OBJ%/",
+                      "/p:GeneratedFilesDir=%APP_OBJ%/Generated Files/"):
+            self.assertIn(token,compile_)
+        guard=r'python -X utf8 "%ROOT%tools\winui\check_r07_runtime_variant.py" "%APP_OUT%\flyExplorer.exe" "%R07_VARIANT%"'
+        self.assertIn(guard+"\nif errorlevel 1 exit /b 16",rest)
+        self.assertLess(rest.index(compile_),rest.index(guard))
+        self.assertLess(rest.index(guard),rest.index('set "DEST=%APP_OUT%"'))
+        self.assertIn(r'"%APP_SYMBOLS%\flyExplorer.pdb"',rest)
+        gui=(ROOT/"tests/winui/test_owned_r07_restore_runtime_gui.py").read_text(encoding="utf-8-sig")
+        self.assertIn('exe = OUT / "winui-r07-owned" / config / "flyExplorer.exe"',gui)
+        self.assertNotIn("app_exe(",gui)
+        self.assertLess(gui.index("assert exe.is_file()"),gui.index("snapshot_legacy_profile()"))
+
+    def test_r07_build_marker_guard_rejects_wrong_or_incomplete_variant(self):
+        check=load_module(ROOT/"tools/winui/check_r07_runtime_variant.py","r07_variant")
+        with tempfile.TemporaryDirectory(prefix="r07-build-contract-") as raw:
+            exe=Path(raw)/"flyExplorer.exe"
+            with self.assertRaises(FileNotFoundError):
+                check.check_variant(exe,"normal")
+            exe.write_bytes(b"not an executable")
+            with self.assertRaisesRegex(ValueError,"EXECUTABLE_INVALID"):
+                check.check_variant(exe,"normal")
+            exe.write_bytes(b"MZ normal")
+            check.check_variant(exe,"normal")
+            with self.assertRaisesRegex(ValueError,"VARIANT_INVALID"):
+                check.check_variant(exe,"unexpected")
+            with self.assertRaisesRegex(ValueError,"TEST_MARKER_MISSING"):
+                check.check_variant(exe,"owned")
+            for encoding in ("ascii","utf-16-le"):
+                for marker in check.MARKERS:
+                    with self.subTest(encoding=encoding,marker=marker):
+                        exe.write_bytes(b"MZ\x00"+marker.encode(encoding))
+                        with self.assertRaisesRegex(ValueError,"TEST_MARKER_PRESENT"):
+                            check.check_variant(exe,"normal")
+                        with self.assertRaisesRegex(ValueError,"TEST_MARKER_MISSING"):
+                            check.check_variant(exe,"owned")
+                exe.write_bytes(b"MZ\x00"+b"\x00".join(
+                    marker.encode(encoding) for marker in check.MARKERS))
+                check.check_variant(exe,"owned")
+                with self.assertRaisesRegex(ValueError,"TEST_MARKER_PRESENT"):
+                    check.check_variant(exe,"normal")
+
     def test_packager_fails_closed_on_stale_provenance_before_embedding(self):
         script=PACKAGE.read_text(encoding="utf-8")
         self.assertIn("payload_provenance.verify_snapshot()",script)
@@ -185,7 +246,13 @@ class ReleasePayloadContract(unittest.TestCase):
                 (release/"Assets"/"icon.png").write_bytes(b"png")
                 for i in range(8):
                     (release/f"runtime-{i}.dll").write_bytes(b"runtime")
+                diagnostic=temp/"winui-r07-owned"/"Release"
+                diagnostic.mkdir(parents=True)
+                (diagnostic/"flyExplorer.exe").write_bytes(b"diagnostic-only")
                 pairs=m.collect_payload("Release")
+                self.assertEqual([release/"flyExplorer.exe"],
+                                 [src for src,rel in pairs if rel.as_posix()=="flyExplorer.exe"])
+                self.assertFalse(any(src.is_relative_to(diagnostic) for src,_ in pairs))
                 rel={p.as_posix() for _,p in pairs}
                 self.assertIn("flyExplorer.exe",rel)
                 self.assertIn("Assets/icon.png",rel)
