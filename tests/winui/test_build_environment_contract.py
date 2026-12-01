@@ -229,10 +229,14 @@ class BuildEnvironmentContract(unittest.TestCase):
                     return 7 if label == fail_label else 0
 
                 with tempfile.TemporaryDirectory() as logs, patch.object(
+                        run_checks, "ROOT", Path(logs)), patch.object(
                         run_checks, "LOGS", Path(logs)), patch.object(
                         run_checks, "execute", side_effect=run), patch.object(
                         run_checks, "fail", side_effect=lambda category, rc: rc), patch.object(
                         run_checks, "time", SimpleNamespace(monotonic=lambda: now[0])):
+                    exe = Path(logs) / "out/winui/Release/flyExplorer.exe"
+                    exe.parent.mkdir(parents=True)
+                    exe.write_bytes(b"MZ normal fixture")
                     (Path(logs) / "tag-gui-all-Release.log").write_text(
                         "OWNED_GUI_FAILURE_UIA_REDACTION=PASS\n"
                         "R07_NORMAL_RELEASE_MARKERS_ABSENT=PASS\n"
@@ -248,6 +252,44 @@ class BuildEnvironmentContract(unittest.TestCase):
                     self.assertTrue(all(key not in x[2] for x in calls[1:-1]))
                 else:
                     self.assertNotIn("gui-all-Release", [x[0] for x in calls])
+
+    def test_normal_gui_rejects_wrong_binary_before_any_child(self):
+        sys.path.insert(0, str(ROOT / "tools" / "winui"))
+        import run_checks
+        from check_r07_runtime_variant import MARKERS
+
+        with tempfile.TemporaryDirectory() as raw, patch.object(
+                run_checks, "ROOT", Path(raw)), patch.object(
+                run_checks, "fail", side_effect=lambda category, rc: rc), patch.object(
+                run_checks, "execute", return_value=7) as execute:
+            for configuration in ("Debug", "Release"):
+                exe = Path(raw) / "out" / "winui" / configuration / "flyExplorer.exe"
+                exe.parent.mkdir(parents=True)
+                for area in ("all", "shortcuts"):
+                    with self.subTest(configuration=configuration, area=area):
+                        self.assertEqual(1, run_checks.run_gui(area, configuration, {}, "tag"))
+                        execute.assert_not_called()
+                for marker in MARKERS:
+                    for encoding in ("ascii", "utf-16-le"):
+                        exe.write_bytes(b"MZ" + marker.encode(encoding))
+                        self.assertEqual(1, run_checks.run_gui("all", configuration, {}, "tag"))
+                        execute.assert_not_called()
+                exe.write_bytes(b"MZ normal fixture")
+                self.assertEqual(7, run_checks.run_gui("shortcuts", configuration, {}, "tag"))
+                self.assertEqual("gui-python-dependencies", execute.call_args.args[0])
+                execute.reset_mock()
+
+    def test_normal_build_does_not_accept_inherited_diagnostic_opt_in(self):
+        sys.path.insert(0, str(ROOT / "tools" / "winui"))
+        import run_checks
+        env = {"FLYEXPLORER_R07_OWNED_RUNTIME_BUILD": "1"}
+        with patch.object(run_checks, "execute", return_value=0) as execute, patch.object(
+                run_checks, "fail", side_effect=lambda category, rc: rc):
+            self.assertEqual(1, run_checks.run_build("Release", env, "tag"))
+            execute.assert_not_called()
+            self.assertEqual("1", env["FLYEXPLORER_R07_OWNED_RUNTIME_BUILD"])
+            self.assertEqual(0, run_checks.run_build("Release", {}, "tag"))
+            self.assertEqual("build-Release", execute.call_args.args[0])
 
     def test_integrated_gui_deadline_caps_wait_and_refuses_late_success(self):
         import ast

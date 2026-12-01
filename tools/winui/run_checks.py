@@ -14,6 +14,7 @@ import sys
 import time
 
 from resolve_validation_scope import PRODUCT_AREAS, affected_areas, change_families
+from check_r07_runtime_variant import check_variant
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app" / "winui"
@@ -649,6 +650,14 @@ def full_gui_evidence_ok(body: str, configuration: str) -> bool:
 
 
 def run_gui(area, configuration, env, tag):
+    # Focused probes execute before the integrated shell's own marker guard.
+    # Reject a stale or diagnostic executable before any ordinary GUI launch.
+    try:
+        check_variant(ROOT / "out" / "winui" / configuration / "flyExplorer.exe",
+                      "normal")
+    except (OSError, ValueError):
+        print("R07_NORMAL_GUI_PREFLIGHT=FAIL", flush=True)
+        return fail("GUI_ACCEPTANCE_FAILURE", 1)
     dep_rc = execute(
         "gui-python-dependencies",
         [
@@ -852,6 +861,11 @@ def run_gui(area, configuration, env, tag):
 
 
 def run_build(configuration, env, tag):
+    # This orchestrator owns normal builds only. The central diagnostic scope
+    # calls the explicit build entry point separately.
+    if env.get("FLYEXPLORER_R07_OWNED_RUNTIME_BUILD") == "1":
+        print("R07_DIAGNOSTIC_BUILD_REQUIRES_EXPLICIT_ENTRY", flush=True)
+        return fail("PRODUCT_BUILD_FAILURE", 1)
     rc = execute(
         "build-" + configuration,
         ["cmd", "/c", str(APP / "build.cmd"), configuration],

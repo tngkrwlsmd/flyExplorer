@@ -144,6 +144,38 @@ class GuiFailureEvidenceContract(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "distinct fixture suffix"):
             assert_owned_uia_prefix_redaction(window, "LeftFiles", prefix, prefix)
 
+    def test_redaction_probe_reobserves_replaced_rows_without_mixing_snapshots(self):
+        prefix = "owned.txt"
+        name = prefix + " synthetic-private-marker.txt"
+        window = MockWindow()
+        # The first visible watcher row can be replaced before the next UIA
+        # enumeration. Do not turn that absence into a masking failure.
+        pending = MockSpec(nodes=[MockNode("other.txt")])
+        ready = MockSpec(nodes=[MockNode(name), MockNode(name + " 1 KB")])
+        with patch.object(window, "child_window", side_effect=[pending, ready]) as child:
+            self.assertFalse(assert_owned_uia_prefix_redaction(
+                window, "LeftFiles", name, prefix, allow_pending=True))
+            self.assertTrue(assert_owned_uia_prefix_redaction(
+                window, "LeftFiles", name, prefix, allow_pending=True))
+            self.assertEqual(2, child.call_count)
+        with patch.object(window, "child_window", return_value=ready), patch.object(
+                ready, "descendants", side_effect=[ready.nodes, []]) as descendants:
+            self.assertTrue(assert_owned_uia_prefix_redaction(
+                window, "LeftFiles", name, prefix))
+            self.assertEqual(1, descendants.call_count)
+        for invalid in (
+                {"error_type": "SyntheticError", "nodes": []},
+                {"present": True, "nodes": []},
+                {"present": True, "probe_names": ["[non-fixture label]"],
+                 "nodes": [{"name": prefix}]},
+                {"present": True, "probe_names": [prefix],
+                 "nodes": [{"name": prefix, "automation_id": name}]}):
+            with self.subTest(invalid=invalid), patch(
+                    "gui_failure_evidence._uia_pane", return_value=invalid):
+                with self.assertRaises(AssertionError):
+                    assert_owned_uia_prefix_redaction(
+                        window, "LeftFiles", name, prefix, allow_pending=True)
+
     def test_watcher_failure_keeps_only_owned_path_free_native_events(self):
         with TemporaryDirectory() as root:
             base = Path(root) / "phase6-winui"

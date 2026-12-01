@@ -619,7 +619,9 @@ try:
   if redaction_probe:
    # The exact live UIA row contains a synthetic suffix. Exercise the same
    # redactor used by failure evidence with an intentionally reduced allowlist.
-   assert_owned_uia_prefix_redaction(win,"LeftFiles",watcher.name,watcher_prefix)
+   eventually(lambda:assert_owned_uia_prefix_redaction(
+       win,"LeftFiles",watcher.name,watcher_prefix,allow_pending=True),
+       "UIA redaction probe fixture suffix not observed",8)
    print("OWNED_GUI_FAILURE_UIA_REDACTION=PASS",flush=True)
   # A second independent invalidation must remove a vanished item from
   # the real list. The watcher is rearmed/replaced after each snapshot.

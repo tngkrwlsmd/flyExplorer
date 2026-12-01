@@ -80,18 +80,21 @@ def _owned_labels(left: Path, right: Path):
     return known
 
 
-def _uia_pane(win, control_id: str, allowed_names: set[str]):
+def _uia_pane(win, control_id: str, allowed_names: set[str], *, probe_fixture=None):
     """Read only descendants of a known pane in the launched app."""
     try:
         spec = win.child_window(auto_id=control_id)
         if not spec.exists(timeout=0.25):
             return {"present": False, "nodes": []}
         nodes = []
+        probe_names = []
         for node in spec.descendants():
             if len(nodes) >= MAX_UIA_NODES:
                 break
             info = node.element_info
             label = _short(node.window_text())
+            observed = probe_fixture is not None and (
+                label == probe_fixture or label.startswith(probe_fixture + " "))
             # A WinUI ListItem may include metadata alongside its filename.
             # Preserve only the longest known fixture name, not an untrusted
             # suffix that happens to start with an allowlisted name.
@@ -103,41 +106,52 @@ def _uia_pane(win, control_id: str, allowed_names: set[str]):
             nodes.append({"type": _short(info.control_type),
                           "automation_id": _short(info.automation_id),
                           "name": label})
-        return {"present": True, "nodes": nodes,
-                "node_limit": MAX_UIA_NODES}
+            if observed:
+                probe_names.append(label)
+        result = {"present": True, "nodes": nodes,
+                  "node_limit": MAX_UIA_NODES}
+        if probe_fixture is not None:
+            # Only redacted values from the exact observed nodes are retained.
+            result["probe_names"] = probe_names
+        return result
     except Exception as exc:
         return {"error_type": type(exc).__name__, "nodes": []}
 
 
 
-def assert_owned_uia_prefix_redaction(win, control_id, fixture_name, allowed_prefix):
-    """Observe a real fixture label, then test the collector with a reduced allowlist.
+def assert_owned_uia_prefix_redaction(win, control_id, fixture_name, allowed_prefix,
+                                      *, allow_pending=False):
+    """Prove observation and masking on one bounded UIA snapshot.
 
-    The caller owns the window and fixture. No raw UIA text is emitted.
-    The reduced allowlist models a name omitted from the bounded disk sample.
+    An asynchronously replaced pane can temporarily omit the fixture. Only
+    that absence is retryable; collector errors and masking failures are not.
+    No raw UIA text is returned or emitted.
     """
     if not allowed_prefix or not fixture_name.startswith(allowed_prefix + " "):
         raise AssertionError("UIA redaction probe requires a distinct fixture suffix")
     suffix = fixture_name[len(allowed_prefix) + 1:]
     if not suffix:
         raise AssertionError("UIA redaction probe requires a distinct fixture suffix")
-    spec = win.child_window(auto_id=control_id)
-    if not spec.exists(timeout=0.25):
-        raise AssertionError("UIA redaction probe pane missing")
-    observed = False
-    for node in spec.descendants()[:MAX_UIA_NODES]:
-        raw = _short(node.window_text())
-        if raw == fixture_name or raw.startswith(fixture_name + " "):
-            observed = True
-            break
-    if not observed:
-        raise AssertionError("UIA redaction probe fixture suffix not observed")
-    rows = _uia_pane(win, control_id, {allowed_prefix})
-    if rows.get("present") is not True or not any(
-            node.get("name") == allowed_prefix for node in rows.get("nodes", [])):
-        raise AssertionError("UIA redaction probe did not retain allowed fixture name")
+    rows = _uia_pane(win, control_id, {allowed_prefix}, probe_fixture=fixture_name)
+    if "error_type" in rows:
+        raise AssertionError("UIA redaction probe collector failed")
     if suffix in json.dumps(rows, ensure_ascii=False):
         raise AssertionError("UIA redaction probe exposed unallowlisted fixture suffix")
+    if rows.get("present") is False:
+        if allow_pending:
+            return False
+        raise AssertionError("UIA redaction probe pane missing")
+    names = rows.get("probe_names")
+    if rows.get("present") is not True or not isinstance(names, list):
+        raise AssertionError("UIA redaction probe observation missing")
+    if not names:
+        if allow_pending:
+            return False
+        raise AssertionError("UIA redaction probe fixture suffix not observed")
+    if any(name != allowed_prefix for name in names) or not any(
+            node.get("name") == allowed_prefix for node in rows.get("nodes", [])):
+        raise AssertionError("UIA redaction probe did not retain allowed fixture name")
+    return True
 
 
 def _screenshot_app_window(win, hwnd: int, pid: int, destination: Path):
