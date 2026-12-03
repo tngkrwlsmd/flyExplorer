@@ -113,7 +113,7 @@ class SearchControllerContracts(unittest.TestCase):
                       "selected.is_absolute()", "selected.parent_path()",
                       "selected.lexically_normal()!=selected",
                       "QueuePath(mSearchResultContext.side,",
-                      "SearchPanel().Visibility(Visibility::Collapsed)"):
+                      "CloseSearchPanel()"):
             self.assertIn(token,selection)
         self.assertNotIn("ShellExecute",selection)
         self.assertNotIn("CreateProcess",selection)
@@ -316,6 +316,27 @@ class SearchControllerContracts(unittest.TestCase):
                         completed.index("SearchCancelButton().IsEnabled(false);"))
         self.assertIn("SearchCancelButton().IsEnabled(false);",completed)
         self.assertIn("SearchController::sameContext(",features)
+
+    def test_dismissing_search_cancels_worker_and_clears_visible_state(self):
+        features=src("app/winui/m19_features.cpp")
+        self.assertIn("void MainWindow::CloseSearchPanel(){", features)
+        close=features.split("void MainWindow::CloseSearchPanel(){",1)[1].split(
+            "void MainWindow::OnToggleSearch(",1)[0]
+        for token in ("mSearchController.invalidate();", "mSearchResultValid=false;",
+                      "mSearchResultPaths.clear();", "SearchMatches().Items().Clear();",
+                      "SearchRunButton().IsEnabled(true);",
+                      "SearchCancelButton().IsEnabled(false);"):
+            self.assertIn(token, close)
+        self.assertEqual(features.count("SearchPanel().Visibility(Visibility::Collapsed);"), 1)
+        self.assertLess(close.index("mSearchController.invalidate();"),
+                        close.index("SearchPanel().Visibility(Visibility::Collapsed);"))
+        for side_panel in ("app/winui/bookmark_features.cpp", "app/winui/filter_rule_features.cpp"):
+            content=src(side_panel)
+            self.assertIn("CloseSearchPanel();", content)
+            self.assertNotIn("SearchPanel().Visibility(Visibility::Collapsed);", content)
+        done=features.split("void MainWindow::OnSearchCompleted(",1)[1]
+        self.assertLess(done.index("SearchPanel().Visibility()!=Visibility::Visible"),
+                        done.index("mSearchController.accept(completion,live)"))
 
     def test_px06_scope_mode_and_partial_result_ui_are_explicit(self):
         xaml=src("app/winui/MainWindow.xaml")

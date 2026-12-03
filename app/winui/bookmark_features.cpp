@@ -158,7 +158,7 @@ void MainWindow::OnToggleBookmarks(
     const auto next = BookmarkPanel().Visibility() == Visibility::Collapsed
         ? Visibility::Visible : Visibility::Collapsed;
     WorkspacePanel().Visibility(Visibility::Collapsed);
-    SearchPanel().Visibility(Visibility::Collapsed);
+    CloseSearchPanel();
     FilterRulePanel().Visibility(Visibility::Collapsed);
     RecentActivityPanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Collapsed);

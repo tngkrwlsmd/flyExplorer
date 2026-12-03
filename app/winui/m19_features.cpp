@@ -197,7 +197,7 @@ void MainWindow::ShowHomeOverview(){
     BookmarkPanel().Visibility(Visibility::Collapsed);
     RecentActivityPanel().Visibility(Visibility::Collapsed);
     WorkspacePanel().Visibility(Visibility::Collapsed);
-    SearchPanel().Visibility(Visibility::Collapsed);
+    CloseSearchPanel();
     FilterRulePanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Visible);
     RefreshHomeOverview();
@@ -396,7 +396,7 @@ void MainWindow::OnToggleRecentActivity(
     const auto next=RecentActivityPanel().Visibility()==Visibility::Collapsed?
                     Visibility::Visible:Visibility::Collapsed;
     WorkspacePanel().Visibility(Visibility::Collapsed);
-    SearchPanel().Visibility(Visibility::Collapsed);
+    CloseSearchPanel();
     BookmarkPanel().Visibility(Visibility::Collapsed);
     FilterRulePanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Collapsed);
@@ -551,7 +551,7 @@ void MainWindow::OnToggleWorkspaces(
     IInspectable const&,RoutedEventArgs const&) {
     const auto next=WorkspacePanel().Visibility()==Visibility::Collapsed?
                     Visibility::Visible:Visibility::Collapsed;
-    SearchPanel().Visibility(Visibility::Collapsed);
+    CloseSearchPanel();
     BookmarkPanel().Visibility(Visibility::Collapsed);
     FilterRulePanel().Visibility(Visibility::Collapsed);
     RecentActivityPanel().Visibility(Visibility::Collapsed);
@@ -794,27 +794,31 @@ void MainWindow::OnSearchContentCriteriaChanged(
     IInspectable const&,TextChangedEventArgs const&){
     UpdateSearchModeGuidance();
 }
+void MainWindow::CloseSearchPanel(){
+    if(SearchPanel().Visibility()!=Visibility::Visible)return;
+    mSearchController.invalidate();
+    mSearchResultValid=false;
+    mSearchResultPaths.clear();
+    SearchMatches().Items().Clear();
+    SearchLocateButton().IsEnabled(false);
+    SearchRunButton().IsEnabled(true);
+    SearchCancelButton().IsEnabled(false);
+    SearchCountText().Text(L"검색 결과 없음");
+    SearchActiveScopeText().Text(L"검색 종료 · 현재 검색 결과를 지웠습니다.");
+    SearchPanel().Visibility(Visibility::Collapsed);
+}
 void MainWindow::OnToggleSearch(
     IInspectable const&,RoutedEventArgs const&) {
-    const auto next=SearchPanel().Visibility()==Visibility::Collapsed?
-                    Visibility::Visible:Visibility::Collapsed;
+    if(SearchPanel().Visibility()==Visibility::Visible){
+        CloseSearchPanel();
+        return;
+    }
     WorkspacePanel().Visibility(Visibility::Collapsed);
     BookmarkPanel().Visibility(Visibility::Collapsed);
     FilterRulePanel().Visibility(Visibility::Collapsed);
     RecentActivityPanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Collapsed);
-    SearchPanel().Visibility(next);
-    if(next==Visibility::Collapsed){
-        mSearchController.invalidate();
-        mSearchResultValid=false;
-        mSearchResultPaths.clear();
-        SearchMatches().Items().Clear();
-        SearchLocateButton().IsEnabled(false);
-        SearchRunButton().IsEnabled(true);
-        SearchCancelButton().IsEnabled(false);
-        SearchActiveScopeText().Text(L"검색 종료 · 현재 검색 결과를 지웠습니다.");
-        return;
-    }
+    SearchPanel().Visibility(Visibility::Visible);
     EnsureExpandedPanelFits();
     auto& pane=ActiveWindowTab().model.panes[
         static_cast<size_t>(ActiveWindowTab().model.activePane)];
@@ -928,6 +932,8 @@ void MainWindow::OnCancelSearch(
 }
 void MainWindow::OnSearchCompleted(
     SearchController::Completion completion){
+    // A sibling panel owns the visible status after search is dismissed.
+    if(mClosing||SearchPanel().Visibility()!=Visibility::Visible)return;
     const auto live=SearchContext();
     // Closing an earlier background PaneTab only renumbers the same route.
     // The worker's original index is immutable until this UI completion.
@@ -1099,10 +1105,7 @@ void MainWindow::OnLocateSearchMatch(
     reveal.route=mSearchResultContext.route;
     reveal.tab=mSearchResultContext.tab;
     reveal.navigationRequest=request;
-    SearchPanel().Visibility(Visibility::Collapsed);
-    mSearchResultValid=false;
-    mSearchResultPaths.clear();
-    SearchLocateButton().IsEnabled(false);
+    CloseSearchPanel();
 }
 void MainWindow::OnSelectSearchRecent(
     IInspectable const&,SelectionChangedEventArgs const&){

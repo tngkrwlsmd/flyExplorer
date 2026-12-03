@@ -37,11 +37,11 @@ def owner_pid(hwnd):
     return pid.value
 
 
-def invoke(button):
-    try:
-        button.invoke()
-    except Exception:
-        button.click_input()
+def invoke(button, expected_pid):
+    control = button.wrapper_object()
+    if control.element_info.process_id != expected_pid:
+        raise AssertionError("Refusing UIA invocation outside the owned process")
+    control.iface_invoke.Invoke()
 
 
 def main(config="Release"):
@@ -97,7 +97,7 @@ def main(config="Release"):
         eventually(lambda: str(quick).casefold() in
                    element("AddressBox").get_value().casefold(),
                    "Owned initial PX06 search folder not active", 22)
-        invoke(element("SearchPanelButton"))
+        invoke(element("SearchPanelButton"), app.pid)
         eventually(lambda: element("SearchCancelButton").exists() and
                    element("SearchRunButton").is_enabled(),
                    "PX06 search controls not visible")
@@ -108,7 +108,7 @@ def main(config="Release"):
         element("SearchTermBox").set_edit_text("px06-cancel-")
         element("SearchContentBox").set_edit_text(
             "an-owned-needle-not-present-in-any-file")
-        invoke(element("SearchRunButton"))
+        invoke(element("SearchRunButton"), app.pid)
         # Click before the bounded 18k-file content pass is complete.
         eventually(lambda: element("SearchCancelButton").is_enabled(),
                    "Search finished before an actual in-flight cancel", 4)
@@ -117,7 +117,7 @@ def main(config="Release"):
         assert str(slow).casefold() in (
             element("SearchActiveScopeText").window_text().casefold())
         print("PX06_CANCEL_ACTUALLY_IN_FLIGHT=PASS", flush=True)
-        invoke(element("SearchCancelButton"))
+        invoke(element("SearchCancelButton"), app.pid)
         eventually(lambda: "검색을 취소했습니다" in
                    element("SearchCountText").window_text(),
                    "Cancel did not surface canceled state", 5)
@@ -132,7 +132,7 @@ def main(config="Release"):
         element("SearchContentBox").set_edit_text("")
         element("SearchTermBox").set_edit_text("px06-accepted-one")
         scope.set_edit_text(str(quick))
-        invoke(element("SearchRunButton"))
+        invoke(element("SearchRunButton"), app.pid)
         eventually(lambda: "검색 결과 1개" in
                    element("SearchCountText").window_text(),
                    "New search did not complete after canceled worker", 20)
@@ -150,6 +150,28 @@ def main(config="Release"):
             x.window_text() for x in element("SearchMatches").descendants())
         print("PX06_CANCEL_LATE_RESULT_DID_NOT_REPLACE_NEW_SEARCH=PASS",
               flush=True)
+        # Start another real in-flight search, but dismiss it using a
+        # sibling panel rather than Cancel. Reopening must be fresh.
+        scope.set_edit_text(str(slow))
+        element("SearchTermBox").set_edit_text("px06-cancel-")
+        element("SearchContentBox").set_edit_text(
+            "an-owned-needle-not-present-in-any-file")
+        invoke(element("SearchRunButton"), app.pid)
+        eventually(lambda: element("SearchCancelButton").is_enabled(),
+                   "Search finished before sibling panel dismissal", 4)
+        invoke(element("BookmarkManagerButton"), app.pid)
+        eventually(lambda: not element("SearchRunButton").exists(timeout=.2)
+                   or not element("SearchRunButton").is_visible(),
+                   "Search did not close when opening bookmarks")
+        invoke(element("SearchPanelButton"), app.pid)
+        eventually(lambda: element("SearchRunButton").is_visible()
+                   and element("SearchRunButton").is_enabled(),
+                   "Dismissed search reopened with stale run state")
+        assert not element("SearchCancelButton").is_enabled()
+        assert not element("SearchLocateButton").is_enabled()
+        assert not element("SearchMatches").descendants(control_type="ListItem")
+        assert "검색 결과 없음" == element("SearchCountText").window_text()
+        print("PX06_DISMISS_SEARCH_REOPEN_CLEAN=PASS", flush=True)
         assert survivor.is_file()
         assert hashlib.sha256(survivor.read_bytes()).hexdigest() == before_survivor
         assert sample.read_bytes() == sample_bytes

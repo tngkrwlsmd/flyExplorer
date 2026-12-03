@@ -62,7 +62,7 @@ void MainWindow::OnToggleFilterRules(
                     Visibility::Visible:Visibility::Collapsed;
     BookmarkPanel().Visibility(Visibility::Collapsed);
     WorkspacePanel().Visibility(Visibility::Collapsed);
-    SearchPanel().Visibility(Visibility::Collapsed);
+    CloseSearchPanel();
     RecentActivityPanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Collapsed);
     FilterRulePanel().Visibility(next);
