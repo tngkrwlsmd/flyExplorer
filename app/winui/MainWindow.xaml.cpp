@@ -1926,6 +1926,7 @@ namespace winrt::FlyExplorer::implementation
         // A search locate needs its exact accepted navigation; create/rename
         // still needs its original refresh. Neither can select by an old index.
         bool staleSearchPresentation=false;
+        bool acceptedSearchLocate=false;
         if(completed.active&&completed.side>=0&&completed.side<2){
             auto const& pane=ActiveWindowTab().model.panes[completed.side];
             auto& reveal=ActiveWindowTab().fileLists[completed.side]
@@ -1948,8 +1949,10 @@ namespace winrt::FlyExplorer::implementation
                          completed.kind==Kind::NoChange)&&
                             completed.action==Action::Open,
                         sameFolder);
-                    if(reveal.afterRefresh)
+                    if(reveal.afterRefresh){
                         reveal.folder=pane.tabs[pane.active].snapshot().parsingName;
+                        acceptedSearchLocate=true;
+                    }
                 }else if(completed.action==Action::Refresh){
                     if(completed.kind==Kind::Applied&&
                        pane.active<pane.tabs.size()&&
@@ -1964,6 +1967,15 @@ namespace winrt::FlyExplorer::implementation
                     reveal.clear();
             }
         }
+        auto reportSearchTargetNotShown=[&]{
+            if(!acceptedSearchLocate||
+               completed.side!=ActiveWindowTab().model.activePane)return;
+            auto view=completed.side==0?LeftFiles():RightFiles();
+            if(view.SelectedItems().Size()==0)
+                StatusText().Text(
+                    L"현재 폴더 목록에서 검색 결과를 표시할 수 없습니다. "
+                    L"필터를 확인하거나 다시 검색해 주세요.");
+        };
         const bool continuation=completed.action==Action::Continue;
         if(completed.active&&continuation)UpdateNavigationChrome();
         // Private workspace restore owns its session view. Even if the last
@@ -1997,6 +2009,7 @@ namespace winrt::FlyExplorer::implementation
                 FillFiles(completed.side);
                 UpdateSelectionChrome();
                 UpdateFooterSummary();
+                reportSearchTargetNotShown();
             }
             // Request completion can clear pending without changing the
             // folder snapshot. Keep history buttons in sync with that state.
@@ -2198,6 +2211,7 @@ namespace winrt::FlyExplorer::implementation
                     L"폴더를 불러왔습니다.";
             }
             Refresh(activeStatus);
+            reportSearchTargetNotShown();
             // Navigation refresh is asynchronous and can replace the
             // file-operation warning. Reassert it after presenting the
             // touched folder; do not mistake a partial transfer for success.

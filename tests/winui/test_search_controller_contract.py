@@ -526,5 +526,21 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);",
                       main)
 
+class SearchLocatePresentationContract(unittest.TestCase):
+    def test_only_accepted_search_reveal_without_rows_reports_not_shown(self):
+        source=(Path(__file__).resolve().parents[2]/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        result=source.split("void MainWindow::OnNativeResult(",1)[1].split(
+            "void MainWindow::OnNativeChange(",1)[0]
+        self.assertIn("acceptedSearchLocate=true;",result.split("if(reveal.navigationRequest){",1)[1].split("}else if(completed.action",1)[0])
+        notice=result.split("auto reportSearchTargetNotShown=",1)[1].split("};",1)[0]
+        self.assertIn("!acceptedSearchLocate",notice)
+        self.assertIn("completed.side!=ActiveWindowTab().model.activePane",notice)
+        self.assertIn("view.SelectedItems().Size()==0",notice)
+        self.assertIn("폴더 목록에서 검색 결과를 표시할 수 없습니다.",notice)
+        self.assertNotIn("GetFileAttributes",notice)
+        self.assertEqual(result.count("reportSearchTargetNotShown();"),2)
+        self.assertIn("Refresh(activeStatus);\n            reportSearchTargetNotShown();",result)
+
+
 if __name__ == "__main__":
     unittest.main()
