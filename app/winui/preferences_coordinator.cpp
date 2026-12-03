@@ -24,7 +24,10 @@ bool PreferencesCoordinator::persist(Post post,FailureCallback failure)
             if(fxfile::uisettings::save(snapshot))return;
             if(ticket!=revision->load()||!post||!failure)return;
             try{
-                post([failure=std::move(failure)]() mutable {failure();});
+                post([revision,ticket,failure=std::move(failure)]() mutable {
+                    // A newer save can start while the failure is in the UI queue.
+                    if(ticket==revision->load())failure();
+                });
             }catch(...){}
         }).detach();
     }catch(...){

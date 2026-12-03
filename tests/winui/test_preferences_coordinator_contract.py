@@ -33,6 +33,11 @@ class PreferencesCoordinatorContract(unittest.TestCase):
         self.assertIn("mPreferencesCoordinator.setDefaultViewMode(selection)",surface)
         self.assertNotIn("std::thread(",surface)
 
+    def test_queued_failure_rechecks_revision_on_ui_delivery(self):
+        impl=text("preferences_coordinator.cpp")
+        delivery=impl.split("post([revision,ticket,failure=std::move(failure)]() mutable {",1)[1].split("});",1)[0]
+        self.assertIn("if(ticket==revision->load())failure();",delivery)
+
     def test_project_registers_coordinator(self):
         project=text("flyExplorer.project-template.xml")
         self.assertIn('ClInclude Include="preferences_coordinator.h"',project)
