@@ -92,6 +92,26 @@ class DefaultFileAssociationContract(unittest.TestCase):
             self.assertIn("else if(start==Open::Start::Invalid)", tail)
             self.assertNotIn("else StatusText().Text", " ".join(tail.split()))
 
+    def test_recent_open_explains_each_broker_outcome_after_owner_check(self):
+        app = (ROOT / "app/winui/m19_features.cpp").read_text(encoding="utf-8-sig")
+        callback = app.split("void MainWindow::OpenRecentActivityFilePath(", 1)[1].split(
+            "void MainWindow::OnOpenRecentActivityFolder(", 1)[0].split(
+            "[weak,path,context,historyTicket](Open::Result result)", 1)[1]
+        guard = "live.visibleFolder!=context.visibleFolder)return;"
+        self.assertLess(callback.index(guard), callback.index("switch(result)"))
+        status = callback.split("switch(result)", 1)[1].split("});", 1)[0]
+        for result, message in (
+            ("Opened", "기본 앱으로 최근 파일을 열었습니다."),
+            ("NoAssociation", "이 파일 형식의 기본 앱이 없습니다. Windows 설정에서 기본 앱을 선택하세요."),
+            ("AppUnavailable", "지정된 기본 앱을 사용할 수 없습니다. Windows 설정에서 다른 기본 앱을 선택하세요."),
+            ("TimedOut", "최근 파일 열기 대기 시간이 초과됐습니다. 잠시 후 다시 시도하세요."),
+            ("Failed", "최근 파일을 열 수 없습니다. 파일이 아직 같은 위치에 있는지 확인하세요."),
+        ):
+            with self.subTest(result=result):
+                case = status.split("case Open::Result::" + result + ":", 1)[1]
+                self.assertIn('StatusText().Text(L"' + message + '");',
+                              case.split("break;", 1)[0])
+
     def test_only_current_tab_presents_launch_result(self):
         code = WINDOW.read_text(encoding="utf-8-sig")
         launch = code.split("void MainWindow::OpenSelectedFolder(int side)", 1)[1].split(

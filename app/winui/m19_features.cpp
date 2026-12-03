@@ -525,9 +525,23 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
                 if(ui->HomeOverviewPanel().Visibility()==Visibility::Visible)
                     ui->RefreshHomeOverview();
             }
-            ui->StatusText().Text(result==Open::Result::Opened?
-                L"기본 앱으로 최근 파일을 열었습니다.":
-                L"최근 파일을 열 수 없습니다. 파일 위치나 연결 앱을 확인하세요.");
+            switch(result){
+            case Open::Result::Opened:
+                ui->StatusText().Text(L"기본 앱으로 최근 파일을 열었습니다.");
+                break;
+            case Open::Result::NoAssociation:
+                ui->StatusText().Text(L"이 파일 형식의 기본 앱이 없습니다. Windows 설정에서 기본 앱을 선택하세요.");
+                break;
+            case Open::Result::AppUnavailable:
+                ui->StatusText().Text(L"지정된 기본 앱을 사용할 수 없습니다. Windows 설정에서 다른 기본 앱을 선택하세요.");
+                break;
+            case Open::Result::TimedOut:
+                ui->StatusText().Text(L"최근 파일 열기 대기 시간이 초과됐습니다. 잠시 후 다시 시도하세요.");
+                break;
+            case Open::Result::Failed:
+                ui->StatusText().Text(L"최근 파일을 열 수 없습니다. 파일이 아직 같은 위치에 있는지 확인하세요.");
+                break;
+            }
         });
     if(start==Open::Start::Started)
         StatusText().Text(L"선택한 최근 파일을 기본 앱으로 여는 중입니다.");

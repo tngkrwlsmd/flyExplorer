@@ -134,7 +134,7 @@ class RecentActivityContracts(unittest.TestCase):
         ):
             self.assertIn(token,completion)
         self.assertLess(completion.index("live.visibleFolder!=context.visibleFolder"),
-                        completion.index("ui->StatusText().Text(result=="))
+                        completion.index("switch(result)"))
         self.assertLess(completion.index("live.visibleFolder!=context.visibleFolder"),
                         completion.index("ui->RefreshRecentActivityPanel();"))
         # Opt-out still prevents a successful late open from recreating history.
