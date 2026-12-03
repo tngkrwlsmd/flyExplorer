@@ -2280,10 +2280,20 @@ namespace winrt::FlyExplorer::implementation
         while(view.TabItems().Size()<count){
             TabViewItem item;
             item.IsClosable(true); // native close affordance; final PaneTab is guarded
+            item.Tag(winrt::box_value(pane.routeIds[view.TabItems().Size()]));
             view.TabItems().Append(item);
         }
         for(uint32_t i=0;i<count;++i){
             auto item=view.TabItems().GetAt(i).as<TabViewItem>();
+            const auto route=pane.routeIds[i];
+            if(winrt::unbox_value_or<std::uint64_t>(item.Tag(),0)!=route){
+                // Do not retarget a close event waiting on a recycled header.
+                TabViewItem replacement;
+                replacement.IsClosable(true);
+                replacement.Tag(winrt::box_value(route));
+                view.TabItems().SetAt(i,replacement);
+                item=replacement;
+            }
             // Explorer-like readable width without consuming the whole pane.
             item.MinWidth(176);
             item.MaxWidth(240);
@@ -5297,6 +5307,7 @@ namespace winrt::FlyExplorer::implementation
         if(index>=items.Size()||index>=pane.routeIds.size())return;
         const auto identity=ActiveWindowTab().identity;
         const auto route=pane.routeIds[index];
+        if(!route||winrt::unbox_value_or<std::uint64_t>(requested.Tag(),0)!=route)return;
         // TabView owns the pointer event: defer any tab-strip/model rebuild.
         // Another queued close can shift indices before this task executes.
         // Resolve the original route again instead of dropping a valid click.

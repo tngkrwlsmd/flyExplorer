@@ -49,6 +49,20 @@ class PaneTabClosePasteContract(unittest.TestCase):
         self.assertIn("mPopulatingTabs=wasPopulating;", close)
         self.assertNotIn("RemoveAtEnd()", close)
 
+    def test_tab_view_item_keeps_its_original_route(self):
+        impl = source("MainWindow.xaml.cpp")
+        refresh = impl.split("void MainWindow::RefreshTabs(",1)[1].split(
+            "void MainWindow::ClearFileDetails(",1)[0]
+        self.assertIn("item.Tag(winrt::box_value(pane.routeIds[view.TabItems().Size()]))",refresh)
+        compare=refresh.index("winrt::unbox_value_or<std::uint64_t>(item.Tag(),0)!=route")
+        replace=refresh.index("view.TabItems().SetAt(i,replacement)")
+        self.assertLess(compare,replace)
+        self.assertIn("replacement.Tag(winrt::box_value(route))",refresh)
+        close=impl.split("void MainWindow::OnPaneTabCloseRequested(",1)[1].split(
+            "void MainWindow::OnSplitClicked(",1)[0]
+        self.assertLess(close.index("requested.Tag(),0)!=route"),
+                        close.index("DispatcherQueue().TryEnqueue("))
+
     def test_queued_close_uses_stable_route_not_stale_index(self):
         impl = source("MainWindow.xaml.cpp")
         handler = impl.split("void MainWindow::OnPaneTabCloseRequested(", 1)[1].split(
