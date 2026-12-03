@@ -129,7 +129,7 @@ def run(*, win, element, safe_click, eventually, left, right):
         eventually(lambda:bool(row("invalid.LOG").iface_selection_item.CurrentIsSelected),
                    "Malformed text selection did not settle",8)
         eventually(lambda:body_text()=="" and
-                   "안전하게 표시할 수 없습니다" in preview_status.window_text(),
+                   "UTF-8 텍스트가 아니거나 이진 데이터가 포함되어 있습니다" in preview_status.window_text(),
                    "Malformed UTF-8 must fail closed with no previous bytes",14)
         print("F03_GUI_MALFORMED_LOG_FAIL_CLOSED=PASS",flush=True)
 

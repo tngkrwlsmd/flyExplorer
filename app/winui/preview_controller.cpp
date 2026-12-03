@@ -49,7 +49,9 @@ bool PreviewController::start(Request request,Post post,Done done) {
                             previewpolicy::Candidate candidate{
                                 request.filePath,bytes,true,true,true,false,true};
                             const auto screened=previewpolicy::screen(candidate);
-                            if(screened.accepted()&&
+                            if(screened.rejection==previewpolicy::Rejection::TooLarge)
+                                result.status=previewsupervisor::Status::TooLarge;
+                            else if(screened.accepted()&&
                                screened.kind==previewpolicy::Kind::Text&&
                                !ticket.cancel->load())
                                 result=previewsupervisor::run(

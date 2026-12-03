@@ -111,6 +111,10 @@ int runOne(HANDLE input,HANDLE output) noexcept {
         // RAII ancestor guards remain alive until AFTER the read.
         if(!bytes.ok()){
             auto status=Status::ReadRejected;
+            if(bytes.status==previewread::Status::InvalidText)status=Status::InvalidText;
+            if(bytes.status==previewread::Status::TooLarge)status=Status::TooLarge;
+            if(bytes.status==previewread::Status::IoError||
+               bytes.status==previewread::Status::ShortRead)status=Status::IoError;
             if(bytes.status==previewread::Status::Cancelled)status=Status::Cancelled;
             if(bytes.status==previewread::Status::Deadline)status=Status::Deadline;
             return reply(output,status,previewpolicy::Kind::None,{})?0:17;

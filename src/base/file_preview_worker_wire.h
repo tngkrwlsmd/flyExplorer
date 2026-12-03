@@ -9,6 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace fxfile::previewworker {
+enum class Status : std::uint32_t {
+    Success=0, InvalidRequest=1, UnsafePath=2, ReadRejected=3,
+    IoError=4, Cancelled=5, Deadline=6, Internal=7, InvalidText=8, TooLarge=9
+};
+} // namespace fxfile::previewworker
+
 namespace fxfile::previewwire {
 inline constexpr std::uint32_t kRequestMagic=0x31515046; // FPQ1
 inline constexpr std::uint32_t kReplyMagic=0x31525046;   // FPR1
@@ -54,7 +61,7 @@ inline constexpr bool validHeader(Request const& r) noexcept {
 }
 inline constexpr bool validReply(Reply const& r) noexcept {
     return r.magic==kReplyMagic && r.version==kVersion &&
-        r.status<=10u &&
+        r.status<=static_cast<std::uint32_t>(previewworker::Status::TooLarge) &&
         (r.kind==0u||r.kind==1u||r.kind==2u) &&
         r.byteCount<=kMaxReplyBytes &&
         (r.status==0u || (!r.byteCount&&!r.checksum&&r.kind==0u));

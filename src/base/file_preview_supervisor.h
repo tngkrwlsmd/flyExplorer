@@ -13,7 +13,7 @@
 namespace fxfile::previewsupervisor {
 enum class Status : std::uint8_t {
     Success, Rejected, LaunchFailed, ProtocolError, WorkerRejected,
-    Cancelled, Deadline
+    Cancelled, Deadline, TooLarge
 };
 struct Result final {
     Status status=Status::Rejected;

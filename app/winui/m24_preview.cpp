@@ -13,6 +13,24 @@ using namespace Microsoft::UI::Xaml::Controls;
 
 namespace winrt::FlyExplorer::implementation {
 
+namespace {
+wchar_t const* TextPreviewFailureMessage(
+    fxfile::previewsupervisor::Result const& result) noexcept
+{
+    using Supervisor=fxfile::previewsupervisor::Status;
+    using Worker=fxfile::previewworker::Status;
+    const auto worker=static_cast<Worker>(result.workerStatus);
+    const bool workerRejected=result.status==Supervisor::WorkerRejected;
+    if(result.status==Supervisor::TooLarge||(workerRejected&&worker==Worker::TooLarge))
+        return L"파일이 256 KiB를 넘어 미리 볼 수 없습니다.";
+    if(workerRejected&&worker==Worker::InvalidText)
+        return L"UTF-8 텍스트가 아니거나 이진 데이터가 포함되어 있습니다.";
+    if(workerRejected&&worker==Worker::IoError)
+        return L"파일을 읽지 못했습니다. 다시 선택해 주세요.";
+    return L"이 파일의 내용을 안전하게 표시할 수 없습니다.";
+}
+} // namespace
+
 void MainWindow::CancelTextPreview() noexcept {
     mTextPreviewController.cancel();
 }
@@ -167,7 +185,7 @@ void MainWindow::QueueTextPreview() {
                files.renderedPaths[slot]!=key.selectedIdentity)return;
             if(!result.result.ok()||
                result.result.kind!=fxfile::previewpolicy::Kind::Text){
-                ui->TextPreviewStatus().Text(L"이 파일의 내용을 안전하게 표시할 수 없습니다.");
+                ui->TextPreviewStatus().Text(TextPreviewFailureMessage(result.result));
                 return;
             }
             const auto& bytes=result.result.bytes;

@@ -1,4 +1,8 @@
 """F03 one-shot child wire is bounded, private and not yet a UI supervisor."""
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -23,6 +27,53 @@ class F03WorkerWireContract(unittest.TestCase):
             "r.status==0u || (!r.byteCount&&!r.checksum&&r.kind==0u)",
         ):
             self.assertIn(token,WIRE)
+
+    def test_preview_errors_are_specific_without_relaxing_wire_limits(self):
+        controller=(ROOT/"app/winui/preview_controller.cpp").read_text(encoding="utf-8")
+        self.assertIn("screened.rejection==previewpolicy::Rejection::TooLarge",controller)
+        for name in ("InvalidText","TooLarge","IoError"):
+            self.assertIn("status=Status::"+name,WORKER)
+        source=(ROOT/"app/winui/m24_preview.cpp").read_text(encoding="utf-8")
+        self.assertIn("Text(TextPreviewFailureMessage(result.result));",source)
+        self.assertLess(source.index("!ui->mTextPreviewController.accepts(result.ticket)"),
+                        source.index("Text(TextPreviewFailureMessage(result.result));"))
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        message="wchar_t const* TextPreviewFailureMessage("+source.split(
+            "wchar_t const* TextPreviewFailureMessage(",1)[1].split("} // namespace",1)[0]
+        code='#include "file_preview_supervisor.h"\n#include <string_view>\n'+message+r"""
+int main(){
+    using S=fxfile::previewsupervisor::Status;
+    using W=fxfile::previewworker::Status;
+    using R=fxfile::previewsupervisor::Result;
+    auto a=std::wstring_view(TextPreviewFailureMessage(R{S::TooLarge,{}, {}, 0}));
+    auto bad=TextPreviewFailureMessage(R{S::WorkerRejected,{}, {},static_cast<unsigned>(W::InvalidText)});
+    auto io=TextPreviewFailureMessage(R{S::WorkerRejected,{}, {},static_cast<unsigned>(W::IoError)});
+    auto fallback=TextPreviewFailureMessage(R{S::ProtocolError,{}, {},static_cast<unsigned>(W::InvalidText)});
+    if(a.find(L"256 KiB")==a.npos || !std::wstring_view(bad).starts_with(L"UTF-8")
+       || std::wstring_view(io)==fallback || std::wstring_view(bad)==fallback) return 1;
+    fxfile::previewwire::Reply r{};
+    for(auto status: {W::TooLarge,W::InvalidText,W::IoError}) {
+       r.status=static_cast<unsigned>(status);
+       if(!fxfile::previewwire::validReply(r)) return 2;
+       r.byteCount=1;
+       if(fxfile::previewwire::validReply(r)) return 3;
+       r.byteCount=0;
+    }
+    r.status=10;
+    if(fxfile::previewwire::validReply(r)) return 4;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-preview-status-") as temp:
+            src=Path(temp)/"test.cpp"
+            exe=Path(temp)/("test.exe" if os.name=="nt" else "test")
+            src.write_text(code,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror","-I",
+                                  str(ROOT/"src/base"),str(src),"-o",str(exe)],
+                                 text=True,capture_output=True,timeout=30)
+            self.assertEqual(build.returncode,0,build.stderr)
+            self.assertEqual(subprocess.run([str(exe)],timeout=5).returncode,0)
 
     def test_child_performs_validation_without_logging_or_ui_calls(self):
         for token in (
