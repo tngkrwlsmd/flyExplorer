@@ -47,6 +47,33 @@ class DefaultFileAssociationContract(unittest.TestCase):
         self.assertNotIn("ShellExecute", code)
         self.assertNotIn("std::thread", code)
 
+    def test_inline_terminal_result_is_not_reported_as_still_pending(self):
+        controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        request = controller.split("Start request(",1)[1].split("void prepareForClose(",1)[0]
+        self.assertIn("catch(...) { finish(s,ticket,Result::Failed); }", request)
+        self.assertIn("return s->busy&&s->ticket==ticket?Start::Started:Start::Completed;", request)
+        self.assertLess(request.index("finish(s,ticket,Result::Failed)"),
+                        request.index("Start::Completed"))
+        finish = controller.split("static void finish(",1)[1].split(
+            "static winrt::fire_and_forget run(",1)[0]
+        self.assertLess(finish.index("s->busy=false;"), finish.index("completed(result)"))
+        self.assertLess(finish.index("++s->ticket;"), finish.index("completed(result)"))
+        self.assertIn("try { if(s->timer)s->timer.Stop(); } catch(...) {}", finish)
+        # Neither caller that shows progress after request returns may
+        # replace an already published result with its pending notice.
+        for path, method, next_method, pending in (
+            ("m19_features.cpp", "OpenRecentActivityFilePath", "OnOpenRecentActivityFolder",
+             "선택한 최근 파일을 기본 앱으로 여는 중입니다."),
+            ("m22_transfers.cpp", "OpenSelectedWith", "ShowAppFileContextMenu",
+             "Windows 연결 프로그램 선택 창을 여는 중입니다."),
+        ):
+            app = (ROOT / "app/winui" / path).read_text(encoding="utf-8-sig")
+            body = app.split("void MainWindow::"+method+"(",1)[1].split(
+                "void MainWindow::"+next_method+"(",1)[0]
+            self.assertIn('if(start==Open::Start::Started) StatusText().Text(L"'+pending+'");',
+                          " ".join(body.split()))
+            self.assertNotIn("start==Open::Start::Completed", body)
+
     def test_only_current_tab_presents_launch_result(self):
         code = WINDOW.read_text(encoding="utf-8-sig")
         launch = code.split("void MainWindow::OpenSelectedFolder(int side)", 1)[1].split(

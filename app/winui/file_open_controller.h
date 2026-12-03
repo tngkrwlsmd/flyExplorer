@@ -16,7 +16,7 @@ namespace fxfile::previewops {
 class FileOpenController final {
 public:
     enum class Result { Opened, NoAssociation, AppUnavailable, Failed, TimedOut };
-    enum class Start { Started, Busy, Invalid };
+    enum class Start { Started, Busy, Invalid, Completed };
     enum class Mode { Default, ChooseApp };
     FileOpenController() : state_(std::make_shared<State>()) {}
     ~FileOpenController() { prepareForClose(); }
@@ -66,7 +66,9 @@ public:
             s->timer.Start();
             run(s,ticket,winrt::hstring(path),mode);
         } catch(...) { finish(s,ticket,Result::Failed); }
-        return Start::Started;
+        // A timer/launcher failure can publish a result inline. Callers
+        // must not replace that result with their in-progress message.
+        return s->busy&&s->ticket==ticket?Start::Started:Start::Completed;
     }
 
     void prepareForClose() noexcept {
@@ -102,7 +104,7 @@ private:
             const bool notify=live(s,ticket);
             s->busy=false;
             ++s->ticket;
-            if(s->timer)s->timer.Stop();
+            try { if(s->timer)s->timer.Stop(); } catch(...) {}
             auto pending=std::exchange(s->pending,nullptr);
             auto completed=std::move(s->completed);
             s->current={};
