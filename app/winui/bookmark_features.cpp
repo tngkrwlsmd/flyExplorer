@@ -64,9 +64,15 @@ void MainWindow::RefreshBookmarks()
         AutomationProperties::SetName(
             button, hstring(L"북마크 " + item.name));
         const auto target = item.path;
-        button.Click([weak, target](IInspectable const&,
+        button.Click([weak, target](IInspectable const& sender,
                                    RoutedEventArgs const&) {
             if (auto ui = weak.get()) {
+                if(ui->mClosing)return;
+                auto currentButton=sender.try_as<Button>();
+                std::uint32_t index=0;
+                if(!currentButton||
+                   !ui->BookmarkButtonsPanel().Children().IndexOf(currentButton,index))
+                    return;
                 if (!ui->OpenFolder(target))
                     ui->StatusText().Text(
                         L"북마크 위치를 열 수 없습니다.");

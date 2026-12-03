@@ -1,4 +1,7 @@
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,6 +80,26 @@ class BookmarkContracts(unittest.TestCase):
             "ORIGINAL_BOOKMARK_TEST_USER_CONFIG_SHA256_IDENTICAL",
         ):
             self.assertIn(token, gui)
+
+    def test_detached_bookmark_button_cannot_navigate(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        body = read(APP / "bookmark_features.cpp")
+        start = body.index("        button.Click([weak, target]")
+        end = body.index("        children.Append(button);", start)
+        fixture = Path(__file__).with_name("native_bookmark_button.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-bookmark-button-") as temp:
+            temp = Path(temp)
+            (temp / "bookmark-click.inc").write_text(body[start:end], encoding="utf-8")
+            exe = temp / "probe.exe"
+            build = subprocess.run([compiler, "-std=c++20", "-I", str(temp),
+                                    str(fixture), "-o", str(exe)], capture_output=True,
+                                   text=True, timeout=40)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.count("PASS "), 5)
 
 if __name__ == "__main__":
     unittest.main()
