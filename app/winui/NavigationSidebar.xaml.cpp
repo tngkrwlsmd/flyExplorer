@@ -26,6 +26,8 @@ void NavigationSidebar::PrepareForClose() noexcept{
  if(mTreeCancel)mTreeCancel->store(true);
  ++mTreeGeneration;
  mTreePending=false;
+ mTreeWaiting.clear();
+ mTreeLoadingPath.clear();
  // Drop callbacks into MainWindow before XAML/window ownership is released.
  mHandler={};
  mTreeCurrent={};
@@ -165,6 +167,8 @@ void NavigationSidebar::ResetTree(){
  if(mTreeCancel)mTreeCancel->store(true);
  ++mTreeGeneration;
  mTreePending=false;
+ mTreeLoadingPath.clear();
+ mTreeWaiting.clear();
  FolderTreeView().RootNodes().Clear();
  mTreeNodes.clear();
  mTreeOwner={};
@@ -206,11 +210,28 @@ void NavigationSidebar::OnFolderTreeToggleClicked(
  ResetTree();
  if(mTreeVisible)SyncTreeContext();
 }
+void NavigationSidebar::StartWaitingTreeLoad(){
+ if(!IsCurrentTreeOwner()||mTreePending||mTreeBusy->load())return;
+ while(!mTreeWaiting.empty()){
+  auto node=mTreeWaiting.front();
+  mTreeWaiting.erase(mTreeWaiting.begin());
+  if(node.IsExpanded()&&node.HasUnrealizedChildren()&&!TreePath(node).empty()){
+   BeginTreeLoad(node);
+   return;
+  }
+ }
+}
 void NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
- if(mClosing||!IsCurrentTreeOwner()||!node||!node.HasUnrealizedChildren()||
-    mTreePending||mTreeBusy->load())return;
+ if(mClosing||!IsCurrentTreeOwner()||!node||!node.HasUnrealizedChildren())return;
  auto path=TreePath(node);
  if(!fxfile::foldertree::normalizedDrivePath(path))return;
+ if(mTreePending||mTreeBusy->load()){
+  if(path!=mTreeLoadingPath&&
+     std::find(mTreeWaiting.begin(),mTreeWaiting.end(),node)==mTreeWaiting.end())
+   mTreeWaiting.push_back(node);
+  return;
+ }
+ mTreeLoadingPath=path;
  const auto next=mTreeCurrent();
  fxfile::foldertree::RequestIdentity request{
   next.side,next.tab,next.route,++mTreeGeneration};
@@ -230,25 +251,21 @@ void NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
    if(auto self=weak.get();self&&!self->mClosing){
     if(request.generation!=self->mTreeGeneration ||
        cancel->load() || !self->IsCurrentTreeOwner()){
-      // Another expanded node may have been waiting for the one worker.
-      if(!self->mTreePending && self->IsCurrentTreeOwner()){
-       for(auto const& candidate:self->mTreeNodes){
-        if(candidate.node.IsExpanded()&&
-           candidate.node.HasUnrealizedChildren()){
-         self->BeginTreeLoad(candidate.node);
-         break;
-        }
-       }
-      }
+      self->StartWaitingTreeLoad();
       return;
     }
     self->mTreePending=false;
+    self->mTreeLoadingPath.clear();
     TreeViewNode parent{nullptr};
     for(auto const& entry:self->mTreeNodes)
      if(entry.path==path){parent=entry.node;break;}
-    if(!parent||!parent.IsExpanded())return;
+    if(!parent||!parent.IsExpanded()){
+     self->StartWaitingTreeLoad();
+     return;
+    }
     if(!result.complete){
      self->FolderTreeStatus().Text(L"폴더를 안전하게 확인할 수 없습니다.");
+     self->StartWaitingTreeLoad();
      return;
     }
     for(auto const& leaf:result.names){
@@ -264,6 +281,7 @@ void NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
     self->FolderTreeStatus().Text(
      result.limited?L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.":
      result.names.empty()?L"하위 폴더가 없습니다.":L"");
+    self->StartWaitingTreeLoad();
    }
   });
  }).detach();
@@ -279,17 +297,27 @@ void NavigationSidebar::OnTreeCollapsed(
  auto node=args.Node();
  auto path=TreePath(node);
  if(path.empty())return;
- if(mTreeCancel)mTreeCancel->store(true);
- ++mTreeGeneration;
- mTreePending=false;
  const auto prefix=path.back()==L'\\'?path:path+L'\\';
+ auto isDescendant=[&prefix](std::wstring const& candidate){
+  return candidate.size()>prefix.size()&&candidate.compare(0,prefix.size(),prefix)==0;
+ };
+ if(mTreePending&&(mTreeLoadingPath==path||isDescendant(mTreeLoadingPath))){
+  if(mTreeCancel)mTreeCancel->store(true);
+  ++mTreeGeneration;
+  mTreePending=false;
+  mTreeLoadingPath.clear();
+ }
+ mTreeWaiting.erase(std::remove_if(mTreeWaiting.begin(),mTreeWaiting.end(),
+  [&](TreeViewNode const& waiting){
+   return waiting==node||isDescendant(TreePath(waiting));
+  }),mTreeWaiting.end());
  mTreeNodes.erase(std::remove_if(mTreeNodes.begin(),mTreeNodes.end(),
-  [&prefix](TreeEntry const& entry){
-   return entry.path.size()>prefix.size() &&
-      entry.path.compare(0,prefix.size(),prefix)==0;
+  [&isDescendant](TreeEntry const& entry){
+   return isDescendant(entry.path);
   }),mTreeNodes.end());
  node.Children().Clear();
  node.HasUnrealizedChildren(true);
+ StartWaitingTreeLoad();
 }
 void NavigationSidebar::OnTreeSelectionChanged(
  TreeView const& sender,TreeViewSelectionChangedEventArgs const&){

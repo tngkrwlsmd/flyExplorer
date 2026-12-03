@@ -51,6 +51,7 @@ namespace winrt::FlyExplorer::implementation {
     std::wstring path;
   };
   void BeginTreeLoad(Microsoft::UI::Xaml::Controls::TreeViewNode const& node);
+  void StartWaitingTreeLoad();
   void ResetTree();
   bool IsCurrentTreeOwner() const;
   std::wstring TreePath(Microsoft::UI::Xaml::Controls::TreeViewNode const& node) const;
@@ -58,6 +59,8 @@ namespace winrt::FlyExplorer::implementation {
   std::function<void(std::wstring const&)> mTreeNavigate;
   TreeContext mTreeOwner;
   std::vector<TreeEntry> mTreeNodes;
+  std::vector<Microsoft::UI::Xaml::Controls::TreeViewNode> mTreeWaiting;
+  std::wstring mTreeLoadingPath;
   std::shared_ptr<std::atomic_bool> mTreeBusy=std::make_shared<std::atomic_bool>(false);
   std::shared_ptr<std::atomic_bool> mTreeCancel;
   std::uint64_t mTreeGeneration=1;

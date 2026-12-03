@@ -1,5 +1,8 @@
 """F04-B opt-in tree must stay scoped to the current pane and safe local roots."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,7 +62,8 @@ class F04SidebarTreeContracts(unittest.TestCase):
                          read("app/winui/NavigationSidebar.xaml"))
         self.assertNotIn("OnTreeItemInvoked(",side)
         self.assertIn("cancel->load() || !self->IsCurrentTreeOwner()",side)
-        self.assertIn("!self->mTreePending && self->IsCurrentTreeOwner()",side)
+        self.assertIn("self->StartWaitingTreeLoad();", side)
+        self.assertIn("!IsCurrentTreeOwner()||mTreePending||mTreeBusy->load()", side)
         self.assertIn("FLY_F04_TREE_ONLY", (ROOT / "tests/winui/test_shell_gui.py").read_text(encoding="utf-8"))
         harness = read("tests/winui/test_shell_gui.py")
         initial = harness.index('print("REAL_WINUI_SHELL_CONTROLS"')
@@ -125,6 +129,30 @@ class F04SidebarTreeContracts(unittest.TestCase):
         self.assertNotIn("FindFirstFileW(",side)
         self.assertNotIn("DeleteFile",worker)
         self.assertNotIn("ShellExecute",worker)
+
+    def test_expansion_waits_for_existing_worker_without_losing_intent(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        sidebar = read("app/winui/NavigationSidebar.xaml.cpp")
+        path_begin = sidebar.index("std::wstring NavigationSidebar::TreePath")
+        path_end = sidebar.index("void NavigationSidebar::ResetTree", path_begin)
+        load_begin = sidebar.index("void NavigationSidebar::StartWaitingTreeLoad")
+        load_end = sidebar.index("void NavigationSidebar::OnTreeSelectionChanged", load_begin)
+        methods = sidebar[path_begin:path_end] + sidebar[load_begin:load_end]
+        # Virtualize only the worker and dispatcher timing; compile the actual event handlers.
+        fixture = Path(__file__).with_name("native_f04_tree_expansion.cpp").read_text(encoding="utf-8")
+        methods = methods.replace("std::thread(", "MockThread(", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "probe.cpp"
+            binary = Path(tmp) / "probe.exe"
+            source.write_text(fixture.replace("// @@METHODS@@", methods), encoding="utf-8")
+            result = subprocess.run([compiler, "-std=c++20", str(source), "-o", str(binary)],
+                                    capture_output=True, text=True, timeout=40)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 6)
 
 if __name__=="__main__":
     unittest.main()
