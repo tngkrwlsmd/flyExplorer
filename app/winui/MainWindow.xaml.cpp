@@ -1672,7 +1672,8 @@ namespace winrt::FlyExplorer::implementation
             return std::filesystem::path(buffer);
         return StartFolder();
     }
-    std::uint64_t MainWindow::QueuePath(int side,std::wstring path)
+    std::uint64_t MainWindow::QueuePath(
+        int side,std::wstring path,bool refreshSearchTarget)
     {
         if(side==0)TraceG01OwnedStartup("LEFT_SUBMIT_BEGIN");
         else if(side==1)TraceG01OwnedStartup("RIGHT_SUBMIT_BEGIN");
@@ -1682,15 +1683,27 @@ namespace winrt::FlyExplorer::implementation
         auto& model=ActiveWindowTab().model;
         auto& pane=model.panes[side];
         std::uint64_t id=0;
+        const auto* current=refreshSearchTarget&&
+            pane.active<pane.tabs.size()&&pane.active<pane.filesystemPaths.size()?
+            &pane.tabs[pane.active].snapshot():nullptr;
+        if(current&&current->folder.valid()&&
+           (current->parsingName==path||pane.filesystemPaths[pane.active]==path)){
+            // A same-folder Open can be a no-op and keep old rows. Refresh
+            // this known folder without changing its address or history.
+            id=mShellNavigation->submitActive(
+                model,side,fxfile::shellnav::Location(current->folder),
+                fxfile::shellnav::NavigationAction::Refresh);
+        }else{
 #if defined(_DEBUG)
-        if(mOwnedComExhaustOnVirtual && side==0 &&
-           path==L"shell:MyComputerFolder")
-            id=mShellNavigation->submitOwnedComDelay(
-                model,side,pane.active,std::move(path),true,true);
-        else
+            if(mOwnedComExhaustOnVirtual && side==0 &&
+               path==L"shell:MyComputerFolder")
+                id=mShellNavigation->submitOwnedComDelay(
+                    model,side,pane.active,std::move(path),true,true);
+            else
 #endif
-            id=mShellNavigation->submitParsing(
-                model,side,pane.active,std::move(path),true);
+                id=mShellNavigation->submitParsing(
+                    model,side,pane.active,std::move(path),true);
+        }
         if(side==0)TraceG01OwnedStartup(id?
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
         else if(side==1)TraceG01OwnedStartup(id?
@@ -1947,7 +1960,8 @@ namespace winrt::FlyExplorer::implementation
                         !staleSearchPresentation&&
                         (completed.kind==Kind::Applied||
                          completed.kind==Kind::NoChange)&&
-                            completed.action==Action::Open,
+                            (completed.action==Action::Open||
+                             completed.action==Action::Refresh),
                         sameFolder);
                     if(reveal.afterRefresh){
                         reveal.folder=pane.tabs[pane.active].snapshot().parsingName;

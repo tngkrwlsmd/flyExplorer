@@ -527,6 +527,21 @@ class SearchControllerContracts(unittest.TestCase):
                       main)
 
 class SearchLocatePresentationContract(unittest.TestCase):
+    def test_locating_in_the_current_folder_uses_fresh_owned_snapshot(self):
+        app=Path(__file__).resolve().parents[2]/"app/winui"
+        ui=(app/"MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        features=(app/"m19_features.cpp").read_text(encoding="utf-8-sig")
+        self.assertIn("QueuePath(mSearchResultContext.side,containingFolder,true)",features)
+        queue=ui.split("std::uint64_t MainWindow::QueuePath(",1)[1].split(
+            "void MainWindow::QueuePidl(",1)[0]
+        self.assertIn("if(current&&current->folder.valid()",queue)
+        self.assertIn("current->parsingName==path||pane.filesystemPaths[pane.active]==path",queue)
+        self.assertIn("fxfile::shellnav::NavigationAction::Refresh",queue)
+        self.assertIn("mShellNavigation->submitParsing(",queue)
+        delivery=ui.split("reveal.completeNavigation(",1)[1].split("sameFolder);",1)[0]
+        self.assertIn("(completed.action==Action::Open||",delivery)
+        self.assertIn("completed.action==Action::Refresh",delivery)
+
     def test_only_accepted_search_reveal_without_rows_reports_not_shown(self):
         source=(Path(__file__).resolve().parents[2]/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
         result=source.split("void MainWindow::OnNativeResult(",1)[1].split(

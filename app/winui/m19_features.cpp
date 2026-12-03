@@ -1145,7 +1145,7 @@ void MainWindow::OnLocateSearchMatch(
     // QueuePath uses the established isolated Shell navigation, including
     // late-result and failed-navigation guards; never call Shell on the UI
     // thread or launch the file merely to reveal its parent.
-    const auto request=QueuePath(mSearchResultContext.side,containingFolder);
+    const auto request=QueuePath(mSearchResultContext.side,containingFolder,true);
     if(!request)return;
     auto& reveal=ActiveWindowTab().fileLists[mSearchResultContext.side]
         .fileCommandReveal;

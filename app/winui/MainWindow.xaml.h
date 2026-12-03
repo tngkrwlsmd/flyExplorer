@@ -461,7 +461,7 @@ namespace winrt::FlyExplorer::implementation
         void ApplySearchPresetToUi(fxfile::searchpresets::Preset const& value);
         void EnsureExpandedPanelFits();
         void InitializeM19();
-        std::uint64_t QueuePath(int side,std::wstring path);
+        std::uint64_t QueuePath(int side,std::wstring path,bool refreshSearchTarget=false);
         void QueuePidl(int side,fxfile::shellnav::Location target,
                        fxfile::shellnav::NavigationAction action);
         bool QueueNextFolderPage(int side,bool completeFolder);
