@@ -422,7 +422,7 @@ void MainWindow::OnRenameSelected(
  IInspectable const&,RoutedEventArgs const&){
  BeginFileNameCommand(fxfile::filecommand::Kind::RenameSelected);
 }
-bool MainWindow::IsCurrentNameCommandSelection(
+bool MainWindow::IsCurrentFileListSelection(
  int side,ListView const& view,IInspectable const& picked){
  if(mClosing||mPopulatingFileLists||side<0||side>1||!picked)return false;
  auto const& window=ActiveWindowTab();
@@ -486,7 +486,7 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
    return;
   }
   const auto picked=view.SelectedItem();
-  if(!IsCurrentNameCommandSelection(side,view,picked)){
+  if(!IsCurrentFileListSelection(side,view,picked)){
    StatusText().Text(L"현재 목록에서 파일 또는 폴더를 다시 선택하세요.");
    return;
   }
@@ -601,7 +601,7 @@ void MainWindow::ExecuteFileCommand(fxfile::filecommand::Kind kind){
          return;
      }
      const auto picked=view.SelectedItem();
-     if(!IsCurrentNameCommandSelection(side,view,picked)){
+     if(!IsCurrentFileListSelection(side,view,picked)){
       mPendingNameEdit.reset();
       fileBar()->EndNameEdit();
       StatusText().Text(L"현재 목록에서 파일 또는 폴더를 다시 선택하세요.");

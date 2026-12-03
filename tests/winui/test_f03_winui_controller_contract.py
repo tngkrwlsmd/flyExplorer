@@ -12,6 +12,18 @@ HEADER=(APP/"MainWindow.xaml.h").read_text(encoding="utf-8")
 XAML=(APP/"MainWindow.xaml").read_text(encoding="utf-8")
 
 class F03WinUIControllerContract(unittest.TestCase):
+    def test_live_row_is_required_before_read_and_before_display(self):
+        preview=(APP / "m24_preview.cpp").read_text(encoding="utf-8-sig")
+        queue=preview.split("void MainWindow::QueueTextPreview()",1)[1]
+        start,complete=queue.split("PreviewController::Completion result",1)
+        self.assertLess(start.index("IsCurrentFileListSelection(side,view,picked)"),
+                        start.index("selected.Tag()"))
+        self.assertLess(complete.index("IsCurrentFileListSelection(result.side,view,picked)"),
+                        complete.index("selected.Tag()"))
+        details=MAIN.split("void MainWindow::UpdateFileInfoPane()",1)[1]
+        self.assertLess(details.index("IsCurrentFileListSelection(side,view,picked)"),
+                        details.index("selected.Tag()"))
+
     def test_no_implicit_reads_in_existing_details_pane(self):
         self.assertIn('mTextPreviewEnabled=false',HEADER)
         self.assertIn('Click="OnToggleTextPreview"',XAML)

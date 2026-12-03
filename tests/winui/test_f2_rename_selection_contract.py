@@ -48,7 +48,7 @@ class RenameSelectionContract(unittest.TestCase):
 
     def test_name_command_resolves_selected_index_only_in_the_live_list(self):
         commands=(APP / "m21_commands.cpp").read_text(encoding="utf-8-sig")
-        guard, remainder=commands.split("bool MainWindow::IsCurrentNameCommandSelection(",1)[1].split(
+        guard, remainder=commands.split("bool MainWindow::IsCurrentFileListSelection(",1)[1].split(
             "void MainWindow::BeginFileNameCommand(",1)
         for check in ("mPopulatingFileLists", "window.model.activePane!=side",
                       "visible.visibleRoute!=pane.routeIds[pane.active]",
@@ -59,9 +59,9 @@ class RenameSelectionContract(unittest.TestCase):
         start,submit=remainder.split("void MainWindow::ExecuteFileCommand(",1)
         submit=submit.split("void MainWindow::OnFileCommandCompleted(",1)[0]
         for body in (start,submit):
-            check=body.index("if(!IsCurrentNameCommandSelection(side,view,picked))")
+            check=body.index("if(!IsCurrentFileListSelection(side,view,picked))")
             self.assertLess(check,body.index("pane.tabs[tab].indexedItem("))
-        rejected=submit.split("if(!IsCurrentNameCommandSelection(side,view,picked)){",1)[1].split(
+        rejected=submit.split("if(!IsCurrentFileListSelection(side,view,picked)){",1)[1].split(
             "const auto row=",1)[0]
         self.assertLess(rejected.index("fileBar()->EndNameEdit();"),rejected.index("return;"))
 

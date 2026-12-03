@@ -4520,7 +4520,9 @@ namespace winrt::FlyExplorer::implementation
                 FileInfoHint().Text(L"항목 하나만 선택하면 상세 정보를 표시합니다.");
             return;
         }
-        auto selected=view.SelectedItems().GetAt(0).try_as<ListViewItem>();
+        const auto picked=view.SelectedItems().GetAt(0);
+        if(!IsCurrentFileListSelection(side,view,picked))return;
+        auto selected=picked.try_as<ListViewItem>();
         if(!selected||!selected.Tag())return;
         const auto logical=unbox_value<std::uint64_t>(selected.Tag());
         auto const& state=window.fileLists[side];

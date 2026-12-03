@@ -95,7 +95,9 @@ void MainWindow::QueueTextPreview() {
     if(files.visibleRoute!=route||files.visibleTab!=tab)return;
     auto view=side==0?LeftFiles():RightFiles();
     if(view.SelectedItems().Size()!=1)return;
-    auto selected=view.SelectedItems().GetAt(0).try_as<ListViewItem>();
+    const auto picked=view.SelectedItems().GetAt(0);
+    if(!IsCurrentFileListSelection(side,view,picked))return;
+    auto selected=picked.try_as<ListViewItem>();
     if(!selected||!selected.Tag())return;
     const auto logical=winrt::unbox_value<std::uint64_t>(selected.Tag());
     const auto entry=std::find(
@@ -173,7 +175,9 @@ void MainWindow::QueueTextPreview() {
                files.visibleTab!=pane.active)return;
             auto view=result.side==0?ui->LeftFiles():ui->RightFiles();
             if(view.SelectedItems().Size()!=1)return;
-            auto selected=view.SelectedItems().GetAt(0).try_as<ListViewItem>();
+            const auto picked=view.SelectedItems().GetAt(0);
+            if(!ui->IsCurrentFileListSelection(result.side,view,picked))return;
+            auto selected=picked.try_as<ListViewItem>();
             if(!selected||!selected.Tag())return;
             const auto logical=winrt::unbox_value<std::uint64_t>(selected.Tag());
             const auto index=std::find(
