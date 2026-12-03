@@ -1,3 +1,22 @@
+# 2026-12-03 — 검색 전환·파일 열기·최근 활동 검증 현황
+
+아래는 **열린 PR이나 공개 배포 없이** `main`에 반영한 변경의 확인 범위다. 각 행은 해당 실행이 검증한 소스에만 적용한다. 최신 일반 Release의 집중 검색 검사와 이전 전체 GUI 검사를 섞어 전체 수용으로 읽지 않는다.
+
+| 변경 | 정확한 Windows 근거와 확인 범위 |
+| --- | --- |
+| 검색창 취소·이탈 | [#47110875353](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47110875353), `a90c1e95f43fa5bfc4dc011ef9f47eaa38de6f51`. 취소 후 늦은 결과가 새 결과를 덮지 않고, 북마크로 이동했다 검색창을 다시 열면 빈 상태에서 새 검색이 된다. |
+| 주소 편집 중 F5 · Ctrl+R | [#47113404212](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47113404212), `9b945fbe6829b927da4da1393788af730227d18d`. 실제 초안과 포커스를 보존하고 파일 목록의 F5는 새로고침한다. 통합 GUI도 통과했다. 첫 [#47112733544](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47112733544)는 오래된 실행 파일 검사 입력 때문에 빌드 전에 실패했으며 제품의 검사 기준은 낮추지 않았다. |
+| 최근 파일 기록 보호 | [#47115812014](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47115812014), `85d0f078d6077903c9ada3cbfd27a4082a1ca965`. 일반 Release와 홈 화면 기본 동작 통과. 파일 열기 요청 당시 기록 동의와 전체/개별 기록 삭제를 반영하도록 바꿨다. 동의·초기화 전환은 C++와 소스에서 확인했으나, Windows GUI에서 늦은 완료가 삭제와 경합하는 순간을 재현하지는 않았다. |
+| 즉시 완료한 파일 열기 안내 | [#47117218518](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47117218518)에서 소스·일반 Release PASS. 이후 최근 파일·연결 프로그램 화면에서 잘못된 경로 안내까지 덮어쓰지 않도록 보완했고 [#47119475287](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47119475287), `b025c087e805826c08b61c3d1754a1452929590e`에서 새 Release로 컴파일했다. 실제 Windows 파일 연결 서비스 오류를 강제로 발생시키지는 않았다. |
+| 홈→빠른 검색, ‘내 PC’의 검색 범위 | [#47119475287](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47119475287)에서 홈 화면을 닫고 빠른 검색으로 전환해 정확한 소유 파일을 찾았다. [#47121012976](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47121012976), `df5e0587baec3ea200bf56131e6d7ab6ab3c45ca`에서는 ‘내 PC’가 이전 폴더를 검색 범위로 재사용하지 않고, 빈 검색을 거절하며, 직접 지정한 소유 폴더에서는 정확히 한 건을 반환했다. |
+| 정식 소스 회귀 | [#47118590104](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47118590104), `15d7e4ee15392e15999a6ae38f4489b5463f717a`. 홈·최근 활동·파일 열기를 정식 검사에 포함했다. 구조·제품·도구·운영 소스 검사 510개 통과. 새 실행 파일은 만들지 않았다. |
+
+- **R07 범위:** 소유 테스트 파일의 정상 복원 및 완료 등록 거절 시 파일 보존은 [#47104358038](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47104358038)과 [#47105842825](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47105842825)에서 확인했다. 일반 사용자용 Undo/Redo 또는 실제 사용자 파일 복원과는 연결하지 않았다.
+- **G01 범위:** 최신 정상 시작과 높은 비트가 있는 상태 코드 보존은 과거 간헐적 `0x8007006D`의 발생 이유가 해결됐다는 뜻이 아니다. 새 증거 없이 원인을 단정하거나 이미 통과한 정상 시작만 반복하지 않는다.
+- **보관:** 정식 실행은 작은 결과·로그를 보존한 뒤 소유 임시 빌드를 정리했다. 테스트만 바뀌는 작업은 불필요하게 새 실행 파일을 만들지 않는다. 후속 우선순위는 [개발 계획](NEXT_DEVELOPMENT_GOALS.md)을 따른다.
+
+---
+
 # 2026-11-21 — 최신 일반 Release 통합 GUI 및 소유 화면 픽셀 검토
 
 **수용 기준 소스:** `cb923da7f06d1db3e5130343c42160e51156cfd3`. 이번 제품 C++·XAML·테스트 변경은 없으며 아래 결과는 이 SHA의 일반 x64 Release와 명시한 환경에 한정한다. 새 문서 커밋 자체를 새 빌드/GUI 실행으로 표시하지 않는다. 이 절이 아래의 전체 GUI/픽셀 미실행 서술보다 우선하며, 이전 M19 집중 성공과 준비 실패 이력은 보존한다.
