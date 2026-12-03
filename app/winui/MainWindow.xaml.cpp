@@ -2034,6 +2034,9 @@ namespace winrt::FlyExplorer::implementation
             continueRestore();
             return;
         }
+        const bool historyStatusOwner=
+            (completed.action!=Action::Back&&completed.action!=Action::Forward)||
+            (completed.active&&completed.side==ActiveWindowTab().model.activePane);
         if(completed.kind==Kind::Failed){
             if(completed.active&&continuation){
                 auto& state=ActiveWindowTab().fileLists[completed.side];
@@ -2050,7 +2053,7 @@ namespace winrt::FlyExplorer::implementation
                     L"추가 폴더 항목을 불러오지 못했습니다. 이미 불러온 항목은 유지됩니다.");
                 return;
             }
-            if(completed.active&&!staleSearchPresentation){
+            if(completed.active&&!staleSearchPresentation&&historyStatusOwner){
                 if(completed.timedOut)
                     StatusText().Text(
                         L"Shell 폴더가 4.5초씩 두 번 응답하지 않았습니다. "
@@ -2083,7 +2086,7 @@ namespace winrt::FlyExplorer::implementation
                     L"폴더 상태가 바뀌어 추가 페이지를 무시했습니다. 새로 고침 후 다시 시도하세요.");
                 return;
             }
-            if(!staleSearchPresentation)
+            if(!staleSearchPresentation&&historyStatusOwner)
                 StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
             if(completed.active)UpdateNavigationChrome();
             continueRestore();

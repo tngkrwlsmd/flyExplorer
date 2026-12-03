@@ -1,0 +1,60 @@
+#include <string>
+#include <algorithm>
+#include <iostream>
+enum class Kind { Failed, Rejected };
+enum class Action { Open, Back, Forward, Continue };
+struct Completion {
+ Kind kind; Action action; int side; bool active;
+ bool timedOut=false,networkRequest=false;
+};
+struct Tab {
+ struct Model {
+  int activePane=1;
+  struct Pane {
+   unsigned active=0;
+   struct Folder { struct Snapshot { std::string children; }; Snapshot snapshot() const { return {}; } };
+   Folder tabs[1];
+  };
+  Pane panes[2];
+ } model;
+ struct List { bool streamToComplete=false,indexToComplete=false; std::size_t visibleCount=1; };
+ List fileLists[2];
+};
+struct Window {
+ Tab tab;
+ int writes=0;
+ int restores=0;
+ std::wstring status=L"현재 창";
+ Tab& ActiveWindowTab(){return tab;}
+ Window& StatusText(){return *this;}
+ void Text(wchar_t const* text){status=text;++writes;}
+ void FillFiles(int){}
+ void UpdateFooterSummary(){}
+ void UpdateNavigationChrome(){}
+ void ScheduleFileMetadata(int){}
+ void complete(Completion completed, bool staleSearchPresentation){
+  const bool continuation=completed.action==Action::Continue;
+  auto continueRestore=[&]{++restores;};
+  auto abandonIndexedMetadataPaging=[](int){};
+#include "history-status.inc"
+ }
+};
+int main(){
+ int failed=0;
+ auto check=[&](Completion result,bool stale,int writes,char const* name){
+  Window w;
+  w.complete(result,stale);
+  const bool ok=w.writes==writes&&w.restores==1&&
+   (writes!=0||w.status==L"현재 창");
+  std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';
+  failed+=!ok;
+ };
+ check({Kind::Failed, Action::Back, 0, true},false,0,"background pane back failure");
+ check({Kind::Rejected, Action::Forward, 0, true},false,0,"background pane forward rejection");
+ check({Kind::Rejected, Action::Back, 1, false},false,0,"inactive tab rejection");
+ check({Kind::Failed, Action::Forward, 1, true},false,1,"active forward failure");
+ check({Kind::Rejected, Action::Back, 1, true},false,1,"active back rejection");
+ check({Kind::Failed, Action::Open, 0, true},false,1,"unrelated action unchanged");
+ check({Kind::Rejected, Action::Back, 1, true},true,0,"stale search guard unchanged");
+ return failed?1:0;
+}

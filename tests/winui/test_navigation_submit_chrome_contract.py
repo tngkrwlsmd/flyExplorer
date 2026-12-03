@@ -1,5 +1,8 @@
 """Accepted async requests must publish pending state to navigation chrome."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 CODE=(Path(__file__).resolve().parents[2]/'app/winui/MainWindow.xaml.cpp').read_text(encoding='utf-8-sig')
 
@@ -22,5 +25,26 @@ class NavigationSubmitChrome(unittest.TestCase):
         result=CODE.split('void MainWindow::OnNativeResult(',1)[1].split('void MainWindow::OnNativeChange(',1)[0]
         before=result.split('if(completed.kind==Kind::NoChange)',1)[0]
         self.assertIn('if(completed.active&&continuation)UpdateNavigationChrome();',before)
+
+    def test_history_completion_only_reports_for_its_current_view(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        body = CODE.split("void MainWindow::OnNativeResult(", 1)[1]
+        begin = body.index("        const bool historyStatusOwner=")
+        end = body.index("        if(completed.kind==Kind::Extended){\n            if(completed.active){", begin)
+        fixture = Path(__file__).with_name("native_history_status.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-history-status-") as folder:
+            tmp = Path(folder)
+            (tmp / "history-status.inc").write_text(body[begin:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], capture_output=True,
+                                    text=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 7)
+
 
 if __name__=='__main__':unittest.main()
