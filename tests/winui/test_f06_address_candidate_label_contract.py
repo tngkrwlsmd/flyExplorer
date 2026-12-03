@@ -23,8 +23,10 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
                             "    void MainWindow::HideAddressSuggestions")
         functions += extract("    void MainWindow::OnAddressSuggestionClicked",
                             "    void MainWindow::OnAddressKeyDown")
-        functions += extract("    void MainWindow::OnAddressGotFocus",
-                             "    void MainWindow::OnAddressDisplayClicked")
+        focus_start = SOURCE.index("    void MainWindow::OnAddressGotFocus")
+        display = SOURCE.index("    void MainWindow::OnAddressDisplayClicked", focus_start)
+        focus_end = SOURCE.index("    void MainWindow::", display + 8)
+        functions += SOURCE[focus_start:focus_end]
         handler = SOURCE.index("[weak,candidateIndex]")
         key_start = SOURCE.index("                const auto key=args.Key();", handler)
         key_end = SOURCE.index("            }}),true);", key_start)

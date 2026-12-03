@@ -10,7 +10,7 @@ using hstring=std::wstring;
 struct Boxed {hstring value; explicit operator bool()const{return !value.empty();}};
 template<class T>T unbox_value(Boxed const& v){return v.value;}
 enum class Visibility{Visible,Collapsed};
-enum class FocusState{Keyboard};
+enum class FocusState{Unfocused,Keyboard,Programmatic};
 namespace Windows::System { enum class VirtualKey{Escape,Up,Down}; }
 using Key=Windows::System::VirtualKey;
 struct Button {
@@ -41,7 +41,8 @@ struct Cell{
  void Text(hstring v){text=v;}
  hstring Text()const{return text;}
  void SelectAll(){}
- void Focus(FocusState){*focused=-1;}
+ void Focus(::FocusState){*focused=-1;}
+ auto FocusState()const{return *focused==-1?::FocusState::Keyboard: ::FocusState::Unfocused;}
 };
 struct Rows {
  std::vector<Button> values;
@@ -89,6 +90,7 @@ struct MainWindow {
  void OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&);
  void OnAddressLostFocus(IInspectable const&,RoutedEventArgs const&);
  void OnAddressSuggestionClicked(IInspectable const&,RoutedEventArgs const&);
+ void OnAddressDisplayClicked(IInspectable const&,RoutedEventArgs const&);
 };
 #include "functions.inc"
 void dispatchKey(MainWindow& w,size_t candidateIndex,IInspectable const& sender,Input::KeyRoutedEventArgs const& args){
@@ -101,6 +103,7 @@ int main(){
  w.rows.values={live};w.box.text=L"new draft";
  w.OnAddressLostFocus(nullptr,nullptr);
  assert(w.queue.callbacks.size()==1);
+ w.focused=-1;
  w.OnAddressGotFocus(nullptr,nullptr);
  w.queue.callbacks.front()();
  bool keepsDraft=w.box.text==L"new draft"&&w.panel.value==Visibility::Visible;
@@ -134,5 +137,51 @@ int main(){
  dispatchKey(w,0,live,down);assert(down.handled&&w.focused==3);
  w.OnAddressSuggestionClicked(live,nullptr);
  assert(w.lastOpened==L"new");
+ int failures=0;
+ auto check=[&](bool ok,char const* context){
+  if(!ok){std::cerr<<context<<'\n';++failures;}
+ };
+ {
+  MainWindow z;z.box.text=L"new draft";
+  z.OnAddressLostFocus(nullptr,nullptr);assert(z.queue.callbacks.size()==1);
+  z.focused=-1; // Physical focus returns before its GotFocus event.
+  z.queue.callbacks.front()();
+  check(z.panel.value==Visibility::Visible&&z.box.text==L"new draft",
+        "deferred loss hid a live editor");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";z.focused=-1;
+  z.OnAddressLostFocus(nullptr,nullptr);
+  check(z.queue.callbacks.empty(),"stale loss queued work for a live editor");
+ }
+ {
+  MainWindow z;z.display.value=Visibility::Visible;z.box.opacity=0;
+  z.OnAddressGotFocus(nullptr,nullptr);
+  check(z.display.value==Visibility::Visible&&z.box.opacity==0,
+        "stale gain reopened the editor");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";
+  z.OnAddressLostFocus(nullptr,nullptr);
+  ++z.state.identity;z.queue.callbacks.front()();
+  check(z.panel.value==Visibility::Visible&&z.box.text==L"new draft",
+        "previous window tab callback cleared the editor");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";
+  z.OnAddressLostFocus(nullptr,nullptr);
+  z.OnAddressDisplayClicked(nullptr,nullptr);
+  z.panel.value=Visibility::Visible;z.box.text=L"new draft";z.focused=0;
+  z.queue.callbacks.front()();
+  check(z.panel.value==Visibility::Visible&&z.box.text==L"new draft",
+        "previous callback cleared a later editing session");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";
+  z.OnAddressLostFocus(nullptr,nullptr);z.queue.callbacks.front()();
+  check(z.panel.value==Visibility::Collapsed&&z.box.text==L"committed",
+        "genuine focus loss did not restore committed address");
+ }
+ if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";
 }

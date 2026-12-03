@@ -4969,6 +4969,7 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing||AddressBox().FocusState()==FocusState::Unfocused)return;
         ++mAddressFocusEpoch;
         mAddressSuggestionKeyboardFocus=false;
         AddressDisplayButton().Visibility(Visibility::Collapsed);
@@ -4977,7 +4978,7 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnAddressLostFocus(IInspectable const&,RoutedEventArgs const&)
     {
-        if(mClosing)return;
+        if(mClosing||AddressBox().FocusState()!=FocusState::Unfocused)return;
         // Pointer Click arrives before this deferred focus reconciliation.
         // Keyboard Down+Enter may deliberately keep a candidate focused.
         if(AddressSuggestionPanel().Visibility()==Visibility::Visible){
@@ -4987,7 +4988,9 @@ namespace winrt::FlyExplorer::implementation
                 if(auto ui=weak.get()){
                     if(ui->mClosing||ui->mAddressFocusEpoch!=editEpoch||
                        ui->mAddressSuggestionKeyboardFocus||
-                       ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible)
+                       ui->AddressBox().FocusState()!=FocusState::Unfocused||
+                       ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible||
+                       !ui->AddressSuggestionsMatchEdit())
                         return;
                     ui->HideAddressSuggestions();
                     ui->OnAddressLostFocus(nullptr,nullptr);
@@ -5003,6 +5006,8 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnAddressDisplayClicked(IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing)return;
+        ++mAddressFocusEpoch;
         HideAddressSuggestions();
         AddressDisplayButton().Visibility(Visibility::Collapsed);
         AddressBox().Opacity(1.0);
