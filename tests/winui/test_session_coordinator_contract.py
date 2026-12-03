@@ -39,6 +39,27 @@ class SessionCoordinatorContract(unittest.TestCase):
         close=read(APP/"MainWindow.xaml.cpp")
         self.assertIn("mSessionCoordinator.prepareForClose();",close)
 
+    def test_manual_restore_reports_invalid_session_without_touching_tabs(self):
+        impl=read(APP/"session_coordinator.cpp")
+        load=impl.split("bool SessionCoordinator::load(",1)[1].split(
+            "bool SessionCoordinator::clear(",1)[0]
+        self.assertLess(load.index("if(!ok||payload->states.empty())payload.reset();"),
+                        load.index("post(["))
+        self.assertLess(load.index("ticket!=shared->epoch.load()"),
+                        load.index("completion(std::move(payload))"))
+        self.assertLess(load.rindex("revisionTicket!=shared->revision.load()"),
+                        load.index("completion(std::move(payload))"))
+        ui=read(APP/"m23_session.cpp")
+        self.assertIn("LoadPrivateSession(false);",ui)
+        self.assertIn("LoadPrivateSession(true);",ui)
+        restore=ui.split("void MainWindow::LoadPrivateSession(",1)[1].split(
+            "void MainWindow::OnRestorePrivateSession(",1)[0]
+        failed=restore.split("if(!payload){",1)[1].split("if(ui->mFileOperations.busy())",1)[0]
+        self.assertIn("if(explicitRequest)ui->StatusText().Text(",failed)
+        self.assertIn("return;",failed)
+        self.assertLess(restore.index("if(!payload){"),
+                        restore.index("ui->SuspendActiveWindowTab();"))
+
     def test_workspace_and_schema_owners_remain_separate(self):
         workspace=read(APP/"window_workspace_controller.h")
         coordinator=read(APP/"session_coordinator.h")

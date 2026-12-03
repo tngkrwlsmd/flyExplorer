@@ -42,6 +42,7 @@ public:
     using UiTask=std::function<void()>;
     using Post=std::function<void(UiTask)>;
     using Completion=std::function<void(bool)>;
+    // A null payload means no usable session; invalidated requests never complete.
     using RestoreCompletion=
         std::function<void(std::shared_ptr<RestorePayload>)>;
 

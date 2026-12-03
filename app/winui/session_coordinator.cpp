@@ -277,10 +277,10 @@ bool SessionCoordinator::load(Post post,RestoreCompletion completion)
                 if(uninit)::CoUninitialize();
             }
 
-            if(
-                !ok||payload->states.empty()||
-                revisionTicket!=shared->revision.load())
-                return;
+            if(revisionTicket!=shared->revision.load())return;
+            // Post failure as well as success. The caller decides whether
+            // no usable saved session needs an on-screen message.
+            if(!ok||payload->states.empty())payload.reset();
 
             try{
                 post([

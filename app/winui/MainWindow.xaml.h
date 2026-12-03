@@ -305,7 +305,7 @@ namespace winrt::FlyExplorer::implementation
         void ClearFileDetails(int side);
         Microsoft::UI::Dispatching::DispatcherQueueTimer mTransferTimer{nullptr};
         void InitializePrivateSession();
-        void LoadPrivateSession();
+        void LoadPrivateSession(bool explicitRequest);
         std::vector<std::wstring> mClipboardSources;
         std::wstring mClipboardParent;
         bool mClipboardMove=false;

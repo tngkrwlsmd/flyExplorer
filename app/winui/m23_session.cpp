@@ -37,7 +37,7 @@ void MainWindow::InitializePrivateSession()
     if(!mSessionCoordinator.autoRestoreAllowed())return;
     // Only an explicitly saved private profile opt-in restores on future
     // default starts. Empty/nonexistent/invalid sessions have no effect.
-    LoadPrivateSession();
+    LoadPrivateSession(false);
 }
 
 void MainWindow::OnSavePrivateSession(
@@ -103,15 +103,24 @@ void MainWindow::OnSavePrivateSession(
     }
 }
 
-void MainWindow::LoadPrivateSession()
+void MainWindow::LoadPrivateSession(bool explicitRequest)
 {
     auto weak=get_weak();
     auto post=sessionPost(DispatcherQueue());
     if(!mSessionCoordinator.load(
         std::move(post),
-        [weak](std::shared_ptr<SessionCoordinator::RestorePayload> payload){
-            if(auto ui=weak.get()){
-                if(ui->mFileOperations.busy())return;
+        [weak,explicitRequest](std::shared_ptr<SessionCoordinator::RestorePayload> payload){
+            if(auto ui=weak.get();ui&&!ui->mClosing){
+                if(!payload){
+                    if(explicitRequest)ui->StatusText().Text(
+                        L"복원할 수 있는 개인 세션이 없습니다. 저장된 세션과 폴더 위치를 확인하세요.");
+                    return;
+                }
+                if(ui->mFileOperations.busy()){
+                    if(explicitRequest)ui->StatusText().Text(
+                        L"진행 중인 작업이 끝난 후 세션을 복원하세요.");
+                    return;
+                }
                 ui->SuspendActiveWindowTab();
                 for(std::size_t i=0;i<ui->mWorkspace.count();++i){
                     ui->ReleaseWindowTabRoutes(ui->mWorkspace.state(i));
@@ -129,7 +138,7 @@ void MainWindow::LoadPrivateSession()
                 ui->RefreshWindowTabs();
             }
         })){
-        StatusText().Text(L"개인 세션 복원 스레드를 시작하지 못했습니다.");
+        if(explicitRequest)StatusText().Text(L"개인 세션 복원을 시작하지 못했습니다.");
     }
 }
 
@@ -141,7 +150,7 @@ void MainWindow::OnRestorePrivateSession(
             L"진행 중인 작업이 끝난 후 세션을 복원하세요.");
         return;
     }
-    LoadPrivateSession();
+    LoadPrivateSession(true);
 }
 
 void MainWindow::OnClearPrivateSession(
