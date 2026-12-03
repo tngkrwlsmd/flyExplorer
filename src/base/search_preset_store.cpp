@@ -228,13 +228,14 @@ bool Store::saveTo(std::wstring const& path) const noexcept{
 }
 
 bool Store::load() noexcept{
-    mItems.clear();
     const auto p=privatePath();
     if(p.empty())return false;
     const DWORD a=::GetFileAttributesW(p.c_str());
     if(a==INVALID_FILE_ATTRIBUTES){
         const auto e=::GetLastError();
-        return e==ERROR_FILE_NOT_FOUND||e==ERROR_PATH_NOT_FOUND;
+        if(e!=ERROR_FILE_NOT_FOUND&&e!=ERROR_PATH_NOT_FOUND)return false;
+        mItems.clear();
+        return true;
     }
     if(a&FILE_ATTRIBUTE_DIRECTORY)return false;
     return loadFrom(p);
@@ -248,7 +249,18 @@ bool Store::save() const noexcept{
     if(a==INVALID_FILE_ATTRIBUTES||
        !(a&FILE_ATTRIBUTE_DIRECTORY)||
        (a&FILE_ATTRIBUTE_REPARSE_POINT))return false;
-    return saveTo(privatePath());
+    const auto p=privatePath();
+    const DWORD existing=::GetFileAttributesW(p.c_str());
+    if(existing==INVALID_FILE_ATTRIBUTES){
+        const auto e=::GetLastError();
+        if(e!=ERROR_FILE_NOT_FOUND&&e!=ERROR_PATH_NOT_FOUND)return false;
+    }else{
+        if(existing&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))return false;
+        // A failed startup load must not turn the next save into a silent overwrite.
+        Store onDisk;
+        if(!onDisk.loadFrom(p))return false;
+    }
+    return saveTo(p);
 }
 
 } // namespace fxfile::searchpresets

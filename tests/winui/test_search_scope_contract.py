@@ -155,6 +155,70 @@ int main() {
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("STRICT_ENUMS_ATOMIC_REJECT=PASS", run.stdout)
 
+    def test_preset_profile_write_refuses_to_replace_unreadable_existing_file(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        relative = "src/base/search_preset_store"
+        store = src(relative + ".cpp")
+        suffix = store.split("bool Store::load() noexcept", 1)[1].split(
+            "} // namespace fxfile::searchpresets", 1)[0]
+        with tempfile.TemporaryDirectory(prefix="fly-search-preset-write-") as tmp:
+            root = Path(tmp)
+            (root / "search_preset_store.h").write_text(src(relative + ".h"), encoding="utf-8")
+            (root / "safe-save.inc").write_text("bool Store::load() noexcept" + suffix, encoding="utf-8")
+            (root / "probe.cpp").write_text(r'''#include "search_preset_store.h"
+#include <cassert>
+#include <iostream>
+using DWORD=unsigned;
+constexpr DWORD INVALID_FILE_ATTRIBUTES=~0u, FILE_ATTRIBUTE_DIRECTORY=16, FILE_ATTRIBUTE_REPARSE_POINT=1024;
+constexpr DWORD ERROR_FILE_NOT_FOUND=2,ERROR_PATH_NOT_FOUND=3,ERROR_ALREADY_EXISTS=183;
+static DWORD state=0,last=0,attrError=ERROR_FILE_NOT_FOUND;
+static std::wstring shadow=L"damaged bytes";
+static int writes=0;
+DWORD GetFileAttributesW(const wchar_t* p) {if(std::wstring(p)==L"owned-dir")return FILE_ATTRIBUTE_DIRECTORY; if(state==INVALID_FILE_ATTRIBUTES)last=attrError; return state;}
+DWORD GetLastError() {return last;}
+bool CreateDirectoryW(const wchar_t*,void*) {last=ERROR_ALREADY_EXISTS;return false;}
+namespace fxfile::searchpresets {
+std::wstring directory(){return L"owned-dir";}
+std::wstring Store::privatePath(){return L"owned-dir\\test";}
+bool Store::loadFrom(std::wstring const&) noexcept {
+ if(shadow != L"valid bytes")return false;
+ mItems={Preset{}};
+ mItems.front().name=L"valid on disk";
+ return true;
+}
+bool Store::saveTo(std::wstring const&) const noexcept {++writes;shadow=L"replacement";return true;}
+#include "safe-save.inc"
+}
+int main(){
+ using namespace fxfile::searchpresets;
+ Store s;
+ // Represents the list before the next reload; no real profile was opened.
+ state=0;shadow=L"valid bytes";assert(s.load());
+ shadow=L"damaged bytes";assert(!s.load());
+ bool kept=s.items().size()==1;
+ bool overwritten=s.save()||writes||shadow!=L"damaged bytes";
+ if(!kept)std::cerr<<"existing selection discarded on read failure\n";
+ if(overwritten)std::cerr<<"corrupt input overwritten\n";
+ if(!kept||overwritten)return 1;
+ shadow=L"valid bytes";assert(s.save()&&writes==1);
+ state=INVALID_FILE_ATTRIBUTES;last=ERROR_FILE_NOT_FOUND;
+ assert(s.load()&&s.items().empty());
+ assert(s.save()&&writes==2);
+ attrError=5;assert(!s.save()&&writes==2);
+ state=FILE_ATTRIBUTE_REPARSE_POINT;assert(!s.save()&&writes==2);
+ std::cout<<"PRESET_RELOAD_AND_CORRUPT_SAVE_PRESERVATION=PASS\n";
+}
+''', encoding="utf-8")
+            exe = root / "probe.exe"
+            subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                            str(root / "probe.cpp"), "-o", str(exe)],
+                           check=True, capture_output=True, text=True, timeout=45)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("CORRUPT_SAVE_PRESERVATION=PASS", run.stdout)
+
     def test_production_lexical_scope_and_context_bodies_compile_and_execute(self):
         compiler = shutil.which("g++")
         if not compiler:
