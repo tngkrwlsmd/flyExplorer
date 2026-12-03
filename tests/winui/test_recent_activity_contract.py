@@ -122,7 +122,7 @@ class RecentActivityContracts(unittest.TestCase):
         code=source("app/winui/m19_features.cpp")
         completion=code.split("void MainWindow::OpenRecentActivityFilePath(",1)[1].split(
             "void MainWindow::OnOpenRecentActivityFolder(",1)[0]
-        self.assertIn("[weak,path,context,historyTicket](Open::Result result)",completion)
+        self.assertIn("[weak,path,context,fromHome,historyTicket](Open::Result result)",completion)
         self.assertIn("if(!ui||ui->mClosing)return;",completion)
         self.assertIn("ui->mRecentActivity.recordFile(path);",completion)
         for token in (
@@ -140,6 +140,21 @@ class RecentActivityContracts(unittest.TestCase):
         # Opt-out still prevents a successful late open from recreating history.
         model=source("app/winui/recent_activity_controller.h")
         self.assertIn("if(!enabled_||!acceptable(path))return;",model)
+
+    def test_leaving_the_origin_panel_preserves_history_without_repainting(self):
+        code=source("app/winui/m19_features.cpp")
+        launch=code.split("void MainWindow::OpenRecentActivityFilePath(",1)[1].split(
+            "void MainWindow::OnOpenRecentActivityFolder(",1)[0]
+        request,completion=launch.split("[weak,path,context,fromHome,historyTicket](Open::Result result)",1)
+        self.assertIn("const bool fromHome=HomeOverviewPanel().Visibility()==Visibility::Visible;",request)
+        self.assertIn(
+            "const bool sourceVisible=fromHome ? ui->HomeOverviewPanel().Visibility()==Visibility::Visible "
+            ": ui->RecentActivityPanel().Visibility()==Visibility::Visible;",
+            " ".join(completion.split()))
+        guard=completion.index("if(!sourceVisible)return;")
+        self.assertLess(completion.index("ui->mRecentActivity.recordFile(path);"),guard)
+        for change in ("switch(result)", "ui->RefreshRecentActivityPanel();", "ui->RefreshHomeOverview();"):
+            self.assertLess(guard,completion.index(change))
 
     def test_async_recent_open_preserves_explicit_history_removal(self):
         code=source("app/winui/m19_features.cpp")

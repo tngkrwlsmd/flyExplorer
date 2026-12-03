@@ -480,6 +480,8 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
     if(mClosing||!mRecentActivity.enabled()||mFileOperations.busy()||
        !fxfile::previewactivity::RecentActivityController::acceptable(path))
         return;
+    const bool fromHome=HomeOverviewPanel().Visibility()==Visibility::Visible;
+    if(!fromHome&&RecentActivityPanel().Visibility()!=Visibility::Visible)return;
     // Reject a stale home tile after opt-out, removal or a recent-list update.
     const auto& recent=mRecentActivity.files();
     if(std::find(recent.begin(),recent.end(),path)==recent.end()){
@@ -501,7 +503,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             return live.tab==context.tab&&live.route==context.route&&
                    live.visibleFolder==context.visibleFolder;
         },
-        [weak,path,context,historyTicket](Open::Result result){
+        [weak,path,context,fromHome,historyTicket](Open::Result result){
             auto ui=weak.get();
             if(!ui||ui->mClosing)return;
             // A user removal, clear or opt-out must win over a late open.
@@ -519,11 +521,15 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             const auto live=ui->FileOperationContext(context.side);
             if(live.tab!=context.tab||live.route!=context.route||
                live.visibleFolder!=context.visibleFolder)return;
+            // Opening search or another panel can leave the folder route
+            // unchanged. Only the panel that initiated the open owns its UI.
+            const bool sourceVisible=fromHome
+                ? ui->HomeOverviewPanel().Visibility()==Visibility::Visible
+                : ui->RecentActivityPanel().Visibility()==Visibility::Visible;
+            if(!sourceVisible)return;
             if(result==Open::Result::Opened&&historyCurrent){
-                if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
-                    ui->RefreshRecentActivityPanel();
-                if(ui->HomeOverviewPanel().Visibility()==Visibility::Visible)
-                    ui->RefreshHomeOverview();
+                if(fromHome)ui->RefreshHomeOverview();
+                else ui->RefreshRecentActivityPanel();
             }
             switch(result){
             case Open::Result::Opened:
