@@ -152,11 +152,11 @@ class FluentShellContract(unittest.TestCase):
         self.assertNotIn("RootShell().CapturePointer(args.Pointer())",impl)
         self.assertNotIn("RootShell().ReleasePointerCapture(args.Pointer())",impl)
         self.assertIn("ApplyDetailColumnLayout(int side)",impl)
-        self.assertIn("DetailLayoutProfile() const",impl)
+        self.assertIn("DetailLayoutProfile(int side) const",impl)
         self.assertIn("DetailColumnWidths(int side) const",impl)
         self.assertIn("GridUnitType::Star",impl)
         self.assertIn("if(pane<340.0)return 1",impl)
-        self.assertIn("GridLength{0.0,GridUnitType::Pixel},GridLength{size,GridUnitType::Pixel}",impl)
+        self.assertIn("if(profile==1)return {star,px(0.0),px((std::min)(size,available-nameMin)),px(0.0)}",impl)
         for thumb in ("LeftNameColumnResizeThumb","LeftTypeColumnResizeThumb",
                       "LeftSizeColumnResizeThumb","RightNameColumnResizeThumb",
                       "RightTypeColumnResizeThumb","RightSizeColumnResizeThumb"):

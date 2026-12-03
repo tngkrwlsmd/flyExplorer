@@ -36,15 +36,17 @@ class F02ReadOnlyDetailsContract(unittest.TestCase):
 
     def test_details_width_drives_narrow_file_list_profile(self):
         main=read("app/winui/MainWindow.xaml.cpp")
-        profile=main.split("double MainWindow::DetailPaneWidth() const",1)[1].split(
+        profile=main.split("double MainWindow::DetailPaneWidth(int side) const",1)[1].split(
             "std::array<GridLength,4> MainWindow::DetailColumnWidths(",1)[0]
         self.assertIn("ActiveWindowTab().fileInfoPaneVisible?260.0:0.0",profile)
         self.assertIn("mShellWidth-nav-17.0-details",profile)
-        self.assertIn("const double pane=DetailPaneWidth();",profile)
+        self.assertIn("const double pane=DetailPaneWidth(side);",profile)
+        self.assertIn("workspace.splitPermille,300u,700u",profile)
+        self.assertIn("side==0?ratio:1.0-ratio",profile)
         toggle=main.split("void MainWindow::OnToggleFileInfoPane(",1)[1].split(
             "void MainWindow::ApplyFileInfoPaneLayout(",1)[0]
         for token in ("ApplyFileInfoPaneLayout();",
-                      "const int profile=DetailLayoutProfile();",
+                      "const int profile=DetailLayoutProfile(side);",
                       "mDetailLayoutProfiles[side]=profile;",
                       "FillFiles(side);","UpdateFileInfoPane();"):
             self.assertIn(token,toggle)
@@ -53,7 +55,7 @@ class F02ReadOnlyDetailsContract(unittest.TestCase):
         source=read("app/winui/MainWindow.xaml.cpp")
         layout=source.split("std::array<GridLength,4> MainWindow::DetailColumnWidths(",1)[1]
         widths, rest=layout.split("void MainWindow::ApplyDetailColumnLayout(",1)
-        for token in ("DetailPaneWidth()-16.0", "available-nameMin",
+        for token in ("DetailPaneWidth(side)-16.0", "available-nameMin",
                       "nameMin+typeMin+sizeMin+dateMin",
                       "(available-totalMinimum)/requestedSurplus",
                       "minimum+(requested-minimum)*scale"):

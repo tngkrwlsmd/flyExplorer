@@ -508,8 +508,8 @@ namespace winrt::FlyExplorer::implementation
         Microsoft::UI::Dispatching::DispatcherQueueTimer mDetailColumnHoverTimer{nullptr};
         double mShellWidth=972.0;
         std::array<int,2> mDetailLayoutProfiles{{-1,-1}};
-        double DetailPaneWidth() const;
-        int DetailLayoutProfile() const;
+        double DetailPaneWidth(int side) const;
+        int DetailLayoutProfile(int side) const;
         std::array<Microsoft::UI::Xaml::GridLength,4> DetailColumnWidths(int side) const;
         void ApplyDetailColumnLayout(int side);
         void ShowExternalWindowsContextMenu(int side,bool propertiesOnly=false,

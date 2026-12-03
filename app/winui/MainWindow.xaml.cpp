@@ -2873,7 +2873,7 @@ namespace winrt::FlyExplorer::implementation
         }else
             StatusText().Text(L"이전 항목 창을 불러올 수 없습니다.");
     }
-    double MainWindow::DetailPaneWidth() const
+    double MainWindow::DetailPaneWidth(int side) const
     {
         const double nav=mShellWidth<1040.0?156.0:188.0;
         // The opt-in Details pane consumes real width inside this shell grid.
@@ -2881,11 +2881,15 @@ namespace winrt::FlyExplorer::implementation
         // and render filenames and sizes into the same visible pixels.
         const double details=ActiveWindowTab().fileInfoPaneVisible?260.0:0.0;
         const double content=(std::max)(0.0,mShellWidth-nav-17.0-details);
-        return ActiveWindowTab().model.split?(std::max)(0.0,(content-1.0)/2.0):content;
+        auto const& workspace=ActiveWindowTab();
+        if(!workspace.model.split)return side==0?content:0.0;
+        const double ratio=static_cast<double>((std::clamp)(
+            workspace.splitPermille,300u,700u))/1000.0;
+        return (std::max)(0.0,content-1.0)*(side==0?ratio:1.0-ratio);
     }
-    int MainWindow::DetailLayoutProfile() const
+    int MainWindow::DetailLayoutProfile(int side) const
     {
-        const double pane=DetailPaneWidth();
+        const double pane=DetailPaneWidth(side);
         if(pane<250.0)return 0;
         if(pane<340.0)return 1;
         if(pane<500.0)return 2;
@@ -2893,12 +2897,12 @@ namespace winrt::FlyExplorer::implementation
     }
     std::array<GridLength,4> MainWindow::DetailColumnWidths(int side) const
     {
-        const int profile=DetailLayoutProfile();
+        const int profile=DetailLayoutProfile(side);
         auto const& state=ActiveWindowTab().fileLists[side];
         constexpr double nameMin=120.0,typeMin=96.0,sizeMin=64.0,dateMin=112.0;
         // The header has horizontal margins and the list can have a scroll
         // gutter. Keep preferences intact; only displayed widths are fitted.
-        const double available=(std::max)(0.0,DetailPaneWidth()-16.0);
+        const double available=(std::max)(0.0,DetailPaneWidth(side)-16.0);
         const auto name=(std::clamp)(state.nameColumnWidth,nameMin,360.0);
         const auto type=(std::clamp)(state.typeColumnWidth,typeMin,320.0);
         const auto size=(std::clamp)(state.sizeColumnWidth,sizeMin,180.0);
@@ -2937,7 +2941,7 @@ namespace winrt::FlyExplorer::implementation
         auto date=side==0?LeftDateHeaderColumn():RightDateHeaderColumn();
         name.Width(widths[0]);type.Width(widths[1]);size.Width(widths[2]);date.Width(widths[3]);
 
-        const auto profile=DetailLayoutProfile();
+        const auto profile=DetailLayoutProfile(side);
         auto setThumbVisibility=[&](
             auto const& nameThumb,auto const& typeThumb,auto const& sizeThumb){
             nameThumb.Visibility(
@@ -3553,7 +3557,7 @@ namespace winrt::FlyExplorer::implementation
             if(state.viewMode==FileViewMode::Details){
             Grid columns;
             const auto widths=DetailColumnWidths(side);
-            const int detailProfile=DetailLayoutProfile();
+            const int detailProfile=DetailLayoutProfile(side);
             const auto displayNameWidth=detailProfile>=2?
                 (detailProfile==2?(std::min)(ActiveWindowTab().fileLists[side].nameColumnWidth,168.0):ActiveWindowTab().fileLists[side].nameColumnWidth):168.0;
             auto addColumn=[&](GridLength const& width){
@@ -4319,8 +4323,8 @@ namespace winrt::FlyExplorer::implementation
         ApplyFileInfoPaneLayout();
         // The host Width is unchanged when the Details column expands.
         // Re-evaluate each file list as if its viewport had been resized.
-        const int profile=DetailLayoutProfile();
         for(int side=0;side<2;++side){
+            const int profile=DetailLayoutProfile(side);
             if(mDetailLayoutProfiles[side]!=profile){
                 mDetailLayoutProfiles[side]=profile;
                 if(mColumnControlsReady&&
@@ -4953,8 +4957,8 @@ namespace winrt::FlyExplorer::implementation
         const auto width=args.NewSize().Width;mShellWidth=width;
         NavigationColumn().Width(GridLength{width<1040?156.0:188.0,GridUnitType::Pixel});
         QuickSearchBox().Width(width<820?120.0:(width<1060?150.0:220.0));
-        const int profile=DetailLayoutProfile();
         for(int side=0;side<2;++side){
+            const int profile=DetailLayoutProfile(side);
             if(mDetailLayoutProfiles[side]!=profile){
                 mDetailLayoutProfiles[side]=profile;
                 if(mColumnControlsReady&&!ActiveWindowTab().model.panes[side].tabs.empty())FillFiles(side);
@@ -5141,8 +5145,11 @@ namespace winrt::FlyExplorer::implementation
         mFileOperations.invalidateRenameOwnerOnNavigation();
         SecondaryPane().Visibility(ActiveWindowTab().model.split?Visibility::Visible:Visibility::Collapsed);
         PaneDivider().Visibility(ActiveWindowTab().model.split?Visibility::Visible:Visibility::Collapsed);
-        SecondaryColumn().Width(ActiveWindowTab().model.split?
-            GridLength{1.0,GridUnitType::Star}:GridLength{0.0,GridUnitType::Pixel});
+        auto const& workspace=ActiveWindowTab();
+        const auto ratio=static_cast<double>((std::clamp)(workspace.splitPermille,300u,700u));
+        PrimaryColumn().Width(GridLength{workspace.model.split?ratio:1000.0,GridUnitType::Star});
+        SecondaryColumn().Width(workspace.model.split?
+            GridLength{1000.0-ratio,GridUnitType::Star}:GridLength{0.0,GridUnitType::Pixel});
         auto splitButton=SplitButton();
         auto splitLabel=hstring(ActiveWindowTab().model.split?
             L"\uB2E8\uC77C \uCC3D":L"\uBD84\uD560 \uCC3D");
