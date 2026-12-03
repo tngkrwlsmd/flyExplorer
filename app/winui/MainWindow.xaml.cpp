@@ -1048,8 +1048,16 @@ namespace winrt::FlyExplorer::implementation
                 auto envelope=std::make_shared<fxfile::shellnav::IsolatedResult>(
                     std::move(answer));
                 const bool queued=dispatch.TryEnqueue([weak,envelope] {
-                    if(auto ui=weak.get();ui&&!ui->mClosing)
+                    if(auto ui=weak.get();ui&&!ui->mClosing){
+                        auto deferred=ui->mShellNavigation->takeDeferredWatchChange(
+                            ui->ActiveWindowTab().model,envelope->route,envelope->request);
                         ui->OnNativeResult(std::move(*envelope));
+                        // Normal presentation or restore may have queued more work.
+                        if(!ui->mClosing&&deferred.route&&
+                           !ui->mWorkspaceRestore.active(deferred.side))
+                            ui->mShellNavigation->replayDeferredWatchChange(
+                                ui->ActiveWindowTab().model,deferred);
+                    }
                 });
                 TraceG01OwnedStartup(queued?
                     "RESULT_ENQUEUE_OK":"RESULT_ENQUEUE_REJECTED");

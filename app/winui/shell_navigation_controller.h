@@ -89,6 +89,17 @@ public:
         fxfile::explorerui::Model& model,
         std::uint64_t route,std::uint64_t token);
 
+    struct DeferredWatchChange {
+        int side=-1;
+        std::uint64_t route=0;
+        std::wstring path;
+    };
+    DeferredWatchChange takeDeferredWatchChange(
+        fxfile::explorerui::Model const& model,
+        std::uint64_t route,std::uint64_t request);
+    void replayDeferredWatchChange(
+        fxfile::explorerui::Model& model,DeferredWatchChange const& change);
+
     void forget(std::uint64_t route);
     void suspend(fxfile::explorerui::Model& model);
     void release(fxfile::explorerui::Model& model);
@@ -116,6 +127,9 @@ private:
     std::array<std::uint64_t,2> watchedRoutes_{};
     std::array<std::uint64_t,2> watchTokens_{};
     std::array<std::wstring,2> watchedPaths_{};
+    std::array<bool,2> watchedDirectory_{};
+    std::array<std::uint64_t,2> refreshRequests_{};
+    std::array<bool,2> refreshDirty_{};
 };
 
 } // namespace fxfile::previewnav

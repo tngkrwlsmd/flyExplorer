@@ -241,6 +241,9 @@ void ShellNavigationController::clearWatch(int side) noexcept
     watchedRoutes_[side]=0;
     watchTokens_[side]=0;
     watchedPaths_[side].clear();
+    watchedDirectory_[side]=false;
+    refreshRequests_[side]=0;
+    refreshDirty_[side]=false;
 }
 
 void ShellNavigationController::clearWatchForRoute(std::uint64_t route) noexcept
@@ -271,7 +274,8 @@ void ShellNavigationController::updateWatch(
     if(path.empty()&&!location.valid())return;
 
     const auto token=nextWatchToken_++;
-    if(!path.empty()&&!(forceShellNamespace&&side==0))
+    const bool watchDirectory=!path.empty()&&!(forceShellNamespace&&side==0);
+    if(watchDirectory)
         watcher_->watch(route,token,path);
     else if(location.valid())
         shellWatcher_->watch(route,token,location.get());
@@ -281,6 +285,7 @@ void ShellNavigationController::updateWatch(
     watchedRoutes_[side]=route;
     watchTokens_[side]=token;
     watchedPaths_[side]=path;
+    watchedDirectory_[side]=watchDirectory;
 }
 
 ShellNavigationController::ChangeDisposition
@@ -292,18 +297,65 @@ ShellNavigationController::handleChange(
         if(route!=watchedRoutes_[side]||token!=watchTokens_[side])continue;
         auto& pane=model.panes[static_cast<std::size_t>(side)];
         if(!validTab(model,side,pane.active)||
-           pane.routeIds[pane.active]!=route||
-           pane.pending[pane.active])
+           pane.routeIds[pane.active]!=route)
             return ChangeDisposition::Ignored;
+        if(const auto pending=pane.pending[pane.active]){
+            // Only coalesce changes during our own filesystem refresh.
+            if(watchedDirectory_[side]&&pending==refreshRequests_[side])
+                refreshDirty_[side]=true;
+            return ChangeDisposition::Ignored;
+        }
+        refreshRequests_[side]=0;
+        refreshDirty_[side]=false;
         auto target=pane.tabs[pane.active].target(
             fxfile::shellnav::HistoryAction::Refresh);
         if(!target.valid())return ChangeDisposition::InvalidTarget;
-        return submitActive(
+        const auto request=submitActive(
             model,side,std::move(target),
-            fxfile::shellnav::NavigationAction::Refresh)?
-            ChangeDisposition::Queued:ChangeDisposition::SubmitFailed;
+            fxfile::shellnav::NavigationAction::Refresh);
+        if(watchedDirectory_[side])refreshRequests_[side]=request;
+        return request?ChangeDisposition::Queued:ChangeDisposition::SubmitFailed;
     }
     return ChangeDisposition::Ignored;
+}
+
+ShellNavigationController::DeferredWatchChange
+ShellNavigationController::takeDeferredWatchChange(
+    fxfile::explorerui::Model const& model,
+    std::uint64_t route,std::uint64_t request)
+{
+    if(!route||!request)return {};
+    for(int side=0;side<2;++side){
+        if(watchedRoutes_[side]!=route||refreshRequests_[side]!=request)
+            continue;
+        refreshRequests_[side]=0;
+        if(!std::exchange(refreshDirty_[side],false))return {};
+        auto const& pane=model.panes[side];
+        if((side==1&&!model.split)||!validTab(model,side,pane.active)||
+           pane.routeIds[pane.active]!=route||pane.pending[pane.active]!=request||
+           pane.filesystemPaths[pane.active]!=watchedPaths_[side])
+            return {};
+        return {side,route,watchedPaths_[side]};
+    }
+    return {};
+}
+
+void ShellNavigationController::replayDeferredWatchChange(
+    fxfile::explorerui::Model& model,DeferredWatchChange const& change)
+{
+    const auto side=change.side;
+    if(side<0||side>1||(side==1&&!model.split)||
+       !watchedDirectory_[side]||watchedRoutes_[side]!=change.route||
+       watchedPaths_[side]!=change.path)
+        return;
+    auto const& pane=model.panes[side];
+    if(!validTab(model,side,pane.active)||pane.pending[pane.active]||
+       pane.routeIds[pane.active]!=change.route||
+       pane.filesystemPaths[pane.active]!=change.path)
+        return;
+    // A fresh registration for the same path may have a new token.
+    // Attempt one follow-up; a refused submission is not retried here.
+    handleChange(model,change.route,watchTokens_[side]);
 }
 
 void ShellNavigationController::forget(std::uint64_t route)
