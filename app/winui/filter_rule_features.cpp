@@ -24,6 +24,7 @@ void MainWindow::RefreshFilterRuleManager(int selected)
         ~Guard(){flag=false;}
     } guard(mPopulatingFilterRules);
 
+    mFilterRuleEditorItem=nullptr;
     auto rows=FilterRuleManagerBox().Items();
     rows.Clear();
     for(auto const& rule:mFilterRules.items()){
@@ -48,6 +49,7 @@ void MainWindow::RefreshFilterRuleManager(int selected)
        static_cast<std::size_t>(selected)>=mFilterRules.items().size())
         selected=0;
     FilterRuleManagerBox().SelectedIndex(selected);
+    mFilterRuleEditorItem=rows.GetAt(static_cast<std::uint32_t>(selected));
     auto const& rule=mFilterRules.items()[static_cast<std::size_t>(selected)];
     FilterRuleNameEdit().Text(hstring(rule.name));
     FilterRuleMasksEdit().Text(hstring(rule.masks));
@@ -74,14 +76,33 @@ void MainWindow::OnToggleFilterRules(
     }
 }
 
-void MainWindow::OnFilterRuleSelectionChanged(
-    IInspectable const&,SelectionChangedEventArgs const&)
+bool MainWindow::FilterRuleEditorMatchesSelection(int selected)
 {
-    if(mPopulatingFilterRules)return;
-    const int selected=FilterRuleManagerBox().SelectedIndex();
-    if(selected<0||
-       static_cast<std::size_t>(selected)>=mFilterRules.items().size())
-        return;
+    if(mClosing||mPopulatingFilterRules)return false;
+    const auto box=FilterRuleManagerBox();
+    const auto current=box.SelectedItem();
+    if(selected==-1)return !current&&!mFilterRuleEditorItem;
+    const auto rows=box.Items();
+    return selected>=0&&static_cast<std::size_t>(selected)<mFilterRules.items().size()&&
+           static_cast<std::uint32_t>(selected)<rows.Size()&&current&&
+           current==rows.GetAt(static_cast<std::uint32_t>(selected))&&
+           current==mFilterRuleEditorItem;
+}
+
+void MainWindow::OnFilterRuleSelectionChanged(
+    IInspectable const&,SelectionChangedEventArgs const& args)
+{
+    if(mClosing||mPopulatingFilterRules)return;
+    const auto box=FilterRuleManagerBox();
+    const int selected=box.SelectedIndex();
+    const auto rows=box.Items();
+    if(selected<0||static_cast<std::size_t>(selected)>=mFilterRules.items().size()||
+       static_cast<std::uint32_t>(selected)>=rows.Size())return;
+    const auto current=box.SelectedItem();
+    const auto added=args.AddedItems();
+    if(!current||current!=rows.GetAt(static_cast<std::uint32_t>(selected))||
+       added.Size()!=1||added.GetAt(0)!=current||current==mFilterRuleEditorItem)return;
+    mFilterRuleEditorItem=current;
     auto const& rule=mFilterRules.items()[static_cast<std::size_t>(selected)];
     FilterRuleNameEdit().Text(hstring(rule.name));
     FilterRuleMasksEdit().Text(hstring(rule.masks));
@@ -92,7 +113,9 @@ void MainWindow::OnFilterRuleSelectionChanged(
 void MainWindow::OnNewFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing||mPopulatingFilterRules)return;
     mPopulatingFilterRules=true;
+    mFilterRuleEditorItem=nullptr;
     FilterRuleManagerBox().SelectedIndex(-1);
     mPopulatingFilterRules=false;
     FilterRuleNameEdit().Text(L"");
@@ -107,12 +130,16 @@ void MainWindow::OnNewFilterRule(
 void MainWindow::OnSaveFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
+    const int selected=FilterRuleManagerBox().SelectedIndex();
+    if(!FilterRuleEditorMatchesSelection(selected)){
+        StatusText().Text(L"편집할 필터 프리셋을 다시 선택하세요.");
+        return;
+    }
     const auto name=std::wstring(FilterRuleNameEdit().Text().c_str());
     const auto masks=std::wstring(FilterRuleMasksEdit().Text().c_str());
     const int color=FilterRuleColorBox().SelectedIndex();
     const int icon=FilterRuleIconBox().SelectedIndex();
     auto backup=mFilterRules;
-    const int selected=FilterRuleManagerBox().SelectedIndex();
     const auto result=selected>=0?
         mFilterRules.update(static_cast<std::size_t>(selected),name,masks,color,icon):
         mFilterRules.add(name,masks,color,icon);
@@ -145,6 +172,10 @@ void MainWindow::OnSaveFilterRule(
 void MainWindow::OnApplyFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(!FilterRuleEditorMatchesSelection(FilterRuleManagerBox().SelectedIndex())){
+        StatusText().Text(L"적용할 필터 프리셋을 다시 선택하세요.");
+        return;
+    }
     const auto masks=fxfile::filterrules::Store::normalizeExpression(
         std::wstring(FilterRuleMasksEdit().Text().c_str()));
     if(masks.empty()){
@@ -169,6 +200,10 @@ void MainWindow::OnDeleteFilterRule(
     const int selected=FilterRuleManagerBox().SelectedIndex();
     if(selected<0){
         StatusText().Text(L"삭제할 필터 프리셋을 선택하세요.");
+        return;
+    }
+    if(!FilterRuleEditorMatchesSelection(selected)){
+        StatusText().Text(L"삭제할 필터 프리셋을 다시 선택하세요.");
         return;
     }
     auto backup=mFilterRules;

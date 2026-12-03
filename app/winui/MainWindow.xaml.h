@@ -445,6 +445,8 @@ namespace winrt::FlyExplorer::implementation
         void RefreshBookmarkManager(int selected);
         fxfile::filterrules::Store mFilterRules{};
         bool mPopulatingFilterRules=false;
+        IInspectable mFilterRuleEditorItem{nullptr};
+        bool FilterRuleEditorMatchesSelection(int selected);
         void InitializeFilterRules();
         void RefreshFilterRuleManager(int selected);
         fxfile::previewfolderview::FolderViewController mFolderViews{};

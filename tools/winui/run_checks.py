@@ -82,6 +82,7 @@ PRODUCT_SUITES = {
     "search": [
         "tests/winui/test_search_controller_contract.py",
         "tests/winui/test_filter_preset_contract.py",
+        "tests/winui/test_filter_rule_editor_owner_contract.py",
     ],
     "file-operations": [
         *FILE_OPEN_ACTIVITY_CONTRACTS,
