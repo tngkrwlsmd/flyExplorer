@@ -842,8 +842,9 @@ void MainWindow::OnToggleSearch(
 }
 void MainWindow::OnRunSearch(
     IInspectable const&,RoutedEventArgs const&) {
-    // A new request invalidates old row-to-path mappings even when the
-    // request itself fails validation.
+    // A new submission owns this panel even when validation fails.
+    // Cancel the old worker before it can overwrite the new error state.
+    mSearchController.invalidate();
     mSearchResultValid=false;
     mSearchResultPaths.clear();
     SearchMatches().Items().Clear();
@@ -883,6 +884,7 @@ void MainWindow::OnRunSearch(
     SearchRunButton().IsEnabled(true);
     SearchActiveScopeText().Text(
         L"검색을 시작하지 않았습니다 · 입력 조건을 확인하세요.");
+    SearchCountText().Text(L"검색 결과 없음");
     if(status==Start::InvalidRequest){
         StatusText().Text(
            L"검색 폴더와 하나 이상의 이름/확장자/크기/수정일/내용 조건을 입력하세요.");

@@ -248,6 +248,39 @@ def main(config="Release"):
             x.window_text() for x in search("SearchMatches").descendants())
         print("PX06_QUICK_SEARCH_REPLACES_HOME=PASS", flush=True)
 
+        # An invalid toolbar replacement must cancel the in-flight query,
+        # not leave its busy summary or allow a late stale-context notice.
+        set_search_text("SearchScopeBox", str(slow))
+        set_search_text("SearchTermBox", "px06-cancel-")
+        set_search_text("SearchContentBox", "an-owned-needle-not-present-in-any-file")
+        regex = search("SearchRegexBox")
+        assert not regex.get_toggle_state()
+        regex.iface_toggle.Toggle()
+        editor.iface_value.SetValue("[")
+        win.set_focus()
+        editor.set_focus()
+        eventually(lambda: user.GetForegroundWindow() == hwnd
+                   and owner_pid(hwnd) == app.pid and editor.has_keyboard_focus(),
+                   "Refusing invalid test input without owned editor focus", 5)
+        invoke(search("SearchRunButton"), app.pid)
+        eventually(lambda: element("SearchCancelButton").is_enabled(),
+                   "Search finished before the invalid replacement", 4)
+        assert user.GetForegroundWindow() == hwnd and owner_pid(hwnd) == app.pid
+        assert editor.has_keyboard_focus()
+        send_keys("{ENTER}")
+        eventually(lambda: "정규식 문법을 확인하세요." in
+                   element("StatusText").window_text(),
+                   "Malformed replacement did not report its own validation error")
+        assert search("SearchCountText").window_text() == "검색 결과 없음"
+        assert not search("SearchCancelButton").is_enabled()
+        time.sleep(3)
+        assert "정규식 문법을 확인하세요." in element("StatusText").window_text()
+        assert not search("SearchMatches").descendants(control_type="ListItem")
+        print("PX06_INVALID_REPLACEMENT_CANCELS_OLD_SEARCH=PASS", flush=True)
+        search("SearchRegexBox").iface_toggle.Toggle()
+        set_search_text("SearchContentBox", "")
+        set_search_text("SearchTermBox", "px06-accepted-one")
+
         # Move to an actual virtual location after the local scope is set.
         # Reopening Search must not silently reuse the prior owned path.
         invoke(element("SearchPanelButton").wrapper_object(), app.pid)

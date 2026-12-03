@@ -401,6 +401,21 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("SearchScopeBox().Text(hstring(path));",quick)
         self.assertIn("SearchTermBox().Text(hstring(term));",quick)
 
+    def test_invalid_replacement_owns_search_panel_before_validation(self):
+        features=src("app/winui/m19_features.cpp")
+        submit=features.split("void MainWindow::OnRunSearch(",1)[1].split(
+            "void MainWindow::OnCancelSearch(",1)[0]
+        self.assertIn("mSearchController.invalidate();",submit)
+        self.assertLess(submit.index("mSearchController.invalidate();"),
+                        submit.index("mSearchController.start("))
+        rejected=submit.split("    if(status==Start::InvalidRequest)",1)[0]
+        self.assertIn('SearchCountText().Text(L"검색 결과 없음");',rejected)
+        self.assertLess(rejected.index("SearchCancelButton().IsEnabled(false);"),
+                        rejected.index('SearchCountText().Text(L"검색 결과 없음");'))
+        completed=features.split("void MainWindow::OnSearchCompleted(",1)[1]
+        self.assertLess(completed.index("Disposition::Ignored)return;"),
+                        completed.index("SearchCountText().Text("))
+
     def test_search_on_virtual_pane_clears_previous_filesystem_scope(self):
         features=src("app/winui/m19_features.cpp")
         toggle=features.split("void MainWindow::OnToggleSearch(",1)[1].split(
