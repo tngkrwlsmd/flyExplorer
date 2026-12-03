@@ -39,8 +39,8 @@ class ContextContract(unittest.TestCase):
   self.assertIn("ShowExternalWindowsContextMenu(side,true)",app)
   self.assertIn("!ctrl&&!shift&&alt&&vk==Windows::System::VirtualKey::Enter",app)
   window=src("app/winui/MainWindow.xaml.cpp")
-  # Bare Enter still opens an item, while modified Enter must bubble to the
-  # list shortcut handler so Alt+Enter can reach the properties route.
+  # A live row routes plain Enter to open and Alt+Enter to properties.
+  # Ctrl or Shift combinations must still fall through to the list shortcut.
   row_key=window.split("row.KeyDown([weak,side]",1)[1].split("row.CanDrag(true)",1)[0]
   for token in ("GetKeyState(VK_CONTROL)","GetKeyState(VK_SHIFT)",
                 "GetKeyState(VK_MENU)","OpenSelectedFolder(side)",
@@ -48,7 +48,15 @@ class ContextContract(unittest.TestCase):
    self.assertIn(token,row_key)
   self.assertLess(row_key.index("ShowExternalWindowsContextMenu(side,true)"),
                   row_key.index("OpenSelectedFolder(side)"))
-  self.assertIn("if(alt&&!control&&!shift)",row_key)
+  modifier_guard=row_key.index("if(control||shift)return;")
+  consume=row_key.index("args.Handled(true);")
+  live_row=row_key.index("if(!view.Items().IndexOf(sender,currentIndex))return;")
+  properties=row_key.index("if(alt)ui->ShowExternalWindowsContextMenu(side,true);")
+  opens=row_key.index("else ui->OpenSelectedFolder(side);")
+  self.assertLess(modifier_guard,consume)
+  self.assertLess(consume,live_row)
+  self.assertLess(live_row,properties)
+  self.assertLess(properties,opens)
   left_key=window.split("void MainWindow::OnLeftFileKeyDown(",1)[1].split(
       "void MainWindow::OnRightFileKeyDown(",1)[0]
   right_key=window.split("void MainWindow::OnRightFileKeyDown(",1)[1]
