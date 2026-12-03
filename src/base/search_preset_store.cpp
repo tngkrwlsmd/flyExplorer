@@ -98,6 +98,12 @@ bool writeAtomic(std::wstring const& path,std::string const& body){
     if(!good)::DeleteFileW(tmp.c_str());
     return good;
 }
+// The on-disk selector tokens are the canonical single digits 0, 1, 2.
+bool readSelector(std::wstring const& token,int& value) noexcept{
+    if(token.size()!=1||token.front()<L'0'||token.front()>L'2')return false;
+    value=static_cast<int>(token.front()-L'0');
+    return true;
+}
 std::vector<std::wstring> split(std::wstring const& line){
     std::vector<std::wstring> out;
     std::size_t start=0;
@@ -177,7 +183,7 @@ bool Store::loadFrom(std::wstring const& path) noexcept{
             p.name=f[i++];p.term=f[i++];
             if(schema2||schema3||schema4)p.contentTerm=f[i++];
             if(schema3||schema4){
-                try{p.contentEncoding=std::stoi(f[i++]);}catch(...){return false;}
+                if(!readSelector(f[i++],p.contentEncoding))return false;
             }
             p.extension=f[i++];
             auto readBool=[&](bool& value){
@@ -188,7 +194,7 @@ bool Store::loadFrom(std::wstring const& path) noexcept{
             if(!readBool(p.regex))return false;
             if(schema4&&!readBool(p.contentRegex))return false;
             if(!readBool(p.caseSensitive))return false;
-            try{p.kind=std::stoi(f[i++]);}catch(...){return false;}
+            if(!readSelector(f[i++],p.kind))return false;
             p.minSizeKb=f[i++];p.maxSizeKb=f[i++];
             p.modifiedAfter=f[i++];p.modifiedBefore=f[i++];
             if(i!=f.size()||

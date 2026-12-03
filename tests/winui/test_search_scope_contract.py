@@ -62,6 +62,99 @@ class SearchScopeContracts(unittest.TestCase):
         self.assertNotIn("includeSubfolders", src("src/base/search_preset_store.h"))
         self.assertNotIn("SearchSubfoldersBox", src("app/winui/search_preset_features.cpp"))
 
+    def test_saved_preset_selectors_reject_malformed_rows_atomically(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        relative = "src/base/search_preset_store"
+        store = src(relative + ".cpp")
+
+        def between(start, end):
+            first = store.index(start)
+            return store[first:store.index(end, first)]
+
+        # Stub only file I/O, ASCII decoding and Windows ordinal comparison;
+        # loadFrom, the field splitter and candidate validation are production.
+        bodies = (
+            between("bool bad(", "bool sameNoCase")
+            + "bool sameNoCase(std::wstring const& a,std::wstring const& b){return a==b;}\n"
+            + between("bool valid(Preset", "bool toUtf8")
+            + between("std::vector<std::wstring> split(", "} // namespace\n")
+            + "} // namespace\n"
+            + between("MutationResult Store::add", "MutationResult Store::update")
+            + between("bool Store::loadFrom", "bool Store::saveTo")
+        )
+        if "bool readSelector(" in store:
+            bodies = between("bool readSelector(", "std::vector<std::wstring> split(") + bodies
+        with tempfile.TemporaryDirectory(prefix="fly-search-preset-schema-") as tmp:
+            root = Path(tmp)
+            (root / "search_preset_store.h").write_text(src(relative + ".h"), encoding="utf-8")
+            (root / "extracted.inc").write_text(bodies, encoding="utf-8")
+            (root / "probe.cpp").write_text(r'''#include "search_preset_store.h"
+#include <algorithm>
+#include <cassert>
+#include <sstream>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+namespace fxfile::searchpresets {
+namespace {
+std::string fixture;
+bool readBytes(std::wstring const&,std::vector<unsigned char>& bytes) {
+ bytes.assign(fixture.begin(),fixture.end());return true;
+}
+bool fromUtf8(std::string const& bytes,std::wstring& text) {
+ text.assign(bytes.begin(),bytes.end());return true;
+}
+#include "extracted.inc"
+}
+int main() {
+ using namespace fxfile::searchpresets;
+ Store store;
+ auto row=[](int version,const std::string& encoding,const std::string& kind) {
+  std::string x="schema="+std::to_string(version)+"\r\n"+"sample\tpattern\t";
+  if(version>=2)x+="term\t";
+  if(version>=3)x+=encoding+"\t";
+  x+=".txt\t0\t";
+  if(version==4)x+="0\t";
+  return x+"1\t"+kind+"\t\t\t\t\r\n";
+ };
+ for(int schema=1;schema<=4;++schema) {
+  for(int option=0;option<=2;++option) {
+   auto v=std::to_string(option);
+   fixture=row(schema,v,v);
+   assert(store.loadFrom(L"owned-only"));
+   assert(store.items().size()==1 && store.items()[0].kind==option);
+   assert(store.items()[0].contentEncoding==(schema>=3?option:0));
+  }
+  if (schema>=3) {
+   fixture=row(schema,"2garbage","0");
+   if(store.loadFrom(L"owned-only")) {
+    std::cerr<<"accepted corrupt encoding at schema "<<schema<<"\n";return 1;
+   }
+   assert(store.items().size()==1 && store.items()[0].kind==2);
+  }
+  for(auto value: { std::string("1garbage"),std::string(" 1"),std::string("+1"),
+                  std::string("01"),std::string("1\x00z",3),std::string("3"),std::string("") }) {
+   fixture=row(schema,"0",value);
+   if(store.loadFrom(L"owned-only")) {
+    std::cerr<<"accepted corrupt kind at schema "<<schema<<"\n";return 1;
+   }
+   assert(store.items().size()==1 && store.items()[0].kind==2);
+  }
+ }
+ std::cout<<"SEARCH_PRESET_SCHEMA_1_TO_4_STRICT_ENUMS_ATOMIC_REJECT=PASS\n";
+}
+''', encoding="utf-8")
+            exe = root / "probe.exe"
+            subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                            str(root / "probe.cpp"), "-o", str(exe)],
+                           check=True, capture_output=True, text=True, timeout=45)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("STRICT_ENUMS_ATOMIC_REJECT=PASS", run.stdout)
+
     def test_production_lexical_scope_and_context_bodies_compile_and_execute(self):
         compiler = shutil.which("g++")
         if not compiler:
