@@ -256,5 +256,23 @@ int main(){
             self.assertEqual(run.returncode,0,f"unexpected completion class: {run.returncode}")
 
 
+    def test_interrupted_indexed_metadata_pages_restore_resident_rows(self):
+        window=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        result=window.split("void MainWindow::OnNativeResult(",1)[1].split(
+            "void MainWindow::OnNativeChange(",1)[0]
+        fallback=result.split("auto abandonIndexedMetadataPaging=",1)[1].split(
+            "if(completed.kind==Kind::NoChange)",1)[0]
+        for part in ("!state.indexToComplete||!state.indexedMetadataSort",
+                     "state.indexedMetadataSort=false;",
+                     "state.indexedNameProjection=false;",
+                     "state.invalidateMetadata();",
+                     "state.sortMode=0;"):
+            self.assertIn(part,fallback)
+        self.assertNotIn("filenameFilter.clear()",fallback)
+        for key in ("if(completed.kind==Kind::Failed)",
+                    "if(completed.kind==Kind::Rejected)"):
+            branch=result.split(key,1)[1].split("state.indexToComplete=false;",1)[0]
+            self.assertIn("abandonIndexedMetadataPaging(completed.side);",branch)
+
 if __name__=="__main__":
     unittest.main()

@@ -1976,6 +1976,19 @@ namespace winrt::FlyExplorer::implementation
         auto continueRestore=[&]{
             if(restoreSettled)QueueNextWorkspaceTab(completed.side);
         };
+        auto abandonIndexedMetadataPaging=[&](int side){
+            auto& state=ActiveWindowTab().fileLists[side];
+            if(!state.indexToComplete||!state.indexedMetadataSort)return;
+            // No complete index is available. Stop advertising the pending
+            // metadata sort and expose the resident rows again.
+            state.indexedMetadataSort=false;
+            state.indexedNameProjection=false;
+            state.indexedNameSort=false;
+            state.invalidateMetadata();
+            state.sortMode=0;
+            if(side==ActiveWindowTab().model.activePane)
+                fileBar()->SetSortIndex(0);
+        };
         if(completed.kind==Kind::NoChange){
             if(completed.active&&ActiveWindowTab().fileLists[completed.side]
                     .fileCommandReveal.afterRefresh){
@@ -1998,6 +2011,7 @@ namespace winrt::FlyExplorer::implementation
             if(completed.active&&continuation){
                 auto& state=ActiveWindowTab().fileLists[completed.side];
                 auto const& pane=ActiveWindowTab().model.panes[completed.side];
+                abandonIndexedMetadataPaging(completed.side);
                 state.streamToComplete=false;
                 state.indexToComplete=false;
                 state.visibleCount=(std::min)(
@@ -2033,6 +2047,7 @@ namespace winrt::FlyExplorer::implementation
         if(completed.kind==Kind::Rejected){
             if(completed.active&&continuation){
                 auto& state=ActiveWindowTab().fileLists[completed.side];
+                abandonIndexedMetadataPaging(completed.side);
                 state.streamToComplete=false;
                 state.indexToComplete=false;
                 FillFiles(completed.side);
