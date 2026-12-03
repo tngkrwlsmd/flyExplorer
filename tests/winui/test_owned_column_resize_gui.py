@@ -98,24 +98,32 @@ def main(config="Release", pane="left"):
         eventually(lambda:window().rectangle().width()>=1100,
                    "owned window did not maximize for Details columns",6)
 
-        # L08 requires enough actual Details width, not a split-button
-        # transition. On smaller desktop sessions (e.g. 1280x768), forcing
-        # an unnecessary split click can fail before the hover oracle runs.
+        # Exercise physical travel in a roomy viewport. Then re-split with
+        # the same preferences to test fit and restore as a distinct invariant.
+        user32.GetForegroundWindow.restype=wintypes.HWND
+        def owned_foreground():
+            return int(user32.GetForegroundWindow() or 0)==int(hwnd or 0)
+        def owned_right_visible():
+            right=element("RightFiles")
+            return right.exists(timeout=.2) and right.is_visible()
+        def toggle_owned_split():
+            window().set_focus()
+            assert owned_foreground()
+            button=element("SplitButton")
+            assert button.wrapper_object().element_info.process_id==proc.pid
+            button.invoke()
+
         initial_width=element(pane_prefix+"Files").rectangle().width()
         rect=window().rectangle()
         print("L08_INITIAL_PANE_GEOMETRY",pane,initial_width,
               (rect.left,rect.top,rect.right,rect.bottom),flush=True)
-        if initial_width<500 and pane=="right":
-            raise AssertionError("right pane too narrow for three Details handles")
-        if initial_width<500:
-            eventually(lambda:element("SplitButton").exists(timeout=.2) and
-                       element("SplitButton").is_visible(),
-                       "split toggle unavailable",6)
-            element("SplitButton").click_input()
-            eventually(lambda:element("LeftFiles").rectangle().width()>=500,
-                       "split toggle did not provide enough Details width",8)
-        eventually(lambda:element(pane_prefix+"Files").rectangle().width()>=500,
-                   pane+" pane is too narrow for all Details columns",6)
+        if pane=="left" and owned_right_visible():
+            toggle_owned_split()
+            eventually(lambda:not owned_right_visible(),
+                       "owned split did not close for roomy drag",8)
+        required_width=720 if pane=="left" else 500
+        eventually(lambda:element(pane_prefix+"Files").rectangle().width()>=required_width,
+                   pane+" pane is too narrow for unconstrained Details drag",6)
 
         for auto_id in (pane_prefix+"NameColumnResizeThumb",pane_prefix+"TypeColumnResizeThumb",
                         pane_prefix+"SizeColumnResizeThumb",pane_prefix+"NameSortButton",
@@ -124,10 +132,6 @@ def main(config="Release", pane="left"):
             eventually(lambda a=auto_id:element(a).exists(timeout=.2) and
                        element(a).is_visible(),auto_id+" not visible",10)
         # Capture only while the exact owned app window is in the foreground.
-        user32=ctypes.windll.user32
-        user32.GetForegroundWindow.restype=wintypes.HWND
-        def owned_foreground():
-            return int(user32.GetForegroundWindow() or 0)==int(hwnd or 0)
         window().set_focus()
         eventually(owned_foreground,"owned window is not foreground for capture",3)
         rect=window().rectangle()
@@ -342,6 +346,33 @@ def main(config="Release", pane="left"):
                 "left pane width changed during right pane resize",
                 opposite_before,opposite_after)
             print("PX10_RIGHT_OPPOSITE_WIDTH_UNCHANGED",True,flush=True)
+        if pane=="left":
+            def header_tuple():
+                return tuple(element("Left"+name+"SortButton").rectangle()
+                             for name in ("Name","Type","Size","Date"))
+            def left_pane_width():
+                return element("LeftFiles").rectangle().width()
+            wide=header_tuple()
+            wide_width=left_pane_width()
+            toggle_owned_split()
+            eventually(lambda:owned_right_visible() and left_pane_width()<wide_width-100,
+                       "owned split did not create a narrower viewport",8)
+            def fitted():
+                pane_rect=element("LeftFiles").rectangle()
+                name,type_,size,date=header_tuple()
+                return (date.width()>=60 and size.width()>=45 and
+                        name.left < type_.left < size.left < date.left and
+                        date.right<=pane_rect.right+2 and
+                        date.left<wide[-1].left-8)
+            eventually(fitted,"narrow Details headers overflowed or lost readable columns",8)
+            print("L08_NARROW_DETAIL_COLUMNS_FIT True",flush=True)
+            toggle_owned_split()
+            eventually(lambda:not owned_right_visible() and
+                       abs(left_pane_width()-wide_width)<=4 and
+                       all(abs(now.left-was.left)<=4 and abs(now.width()-was.width())<=4
+                           for now,was in zip(header_tuple(),wide)),
+                       "return to roomy Details did not restore preferred widths",8)
+            print("L08_WIDE_DETAIL_PREFERENCES_RESTORED True",flush=True)
         # An I-beam is a useful *independent* OS cursor reference only when
         # UIA confirms our own enabled Edit at the test-owned cursor point.
         # A failed reference is inconclusive; do not remove the strict SIZEWE

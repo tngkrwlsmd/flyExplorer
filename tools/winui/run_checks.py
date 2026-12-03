@@ -863,6 +863,9 @@ def run_gui(area, configuration, env, tag):
             "SIX_ORIGINAL_MFC_SETTINGS_IDENTICAL True",
             "OWNED_COLUMN_RESIZE_FIXTURE_REMOVED True",
         )
+        if area=="column-resize":
+            required+=("L08_NARROW_DETAIL_COLUMNS_FIT True",
+                       "L08_WIDE_DETAIL_PREFERENCES_RESTORED True")
         if area=="column-resize-right":
             required+=(
                 "L08_OWNED_PANE right",
