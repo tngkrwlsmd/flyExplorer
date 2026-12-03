@@ -5069,7 +5069,7 @@ namespace winrt::FlyExplorer::implementation
                     auto target=sender.try_as<Button>();
                     if(!target||!target.Tag()||
                        !args.GetCurrentPoint(target).Properties().IsMiddleButtonPressed())return;
-                    if(auto ui=weak.get()){
+                    if(auto ui=weak.get();ui&&ui->IsLiveBreadcrumbButton(target)){
                         const auto path=std::wstring(
                             unbox_value<hstring>(target.Tag()).c_str());
                         ui->OpenFolderInNewPaneTab(
@@ -5087,9 +5087,17 @@ namespace winrt::FlyExplorer::implementation
             for(size_t i=segments.size()-3;i<segments.size();++i){add(segments[i],i+1==segments.size());if(i+1<segments.size())separator();}
         }else for(size_t i=0;i<segments.size();++i){add(segments[i],i+1==segments.size());if(i+1<segments.size())separator();}
     }
+    bool MainWindow::IsLiveBreadcrumbButton(Button const& button)
+    {
+        if(mClosing||!button||AddressDisplayButton().Visibility()!=Visibility::Visible)
+            return false;
+        // Rebuilding even the same address replaces the whole button list.
+        std::uint32_t index{};
+        return BreadcrumbPanel().Children().IndexOf(button,index);
+    }
     void MainWindow::OnBreadcrumbSegmentClicked(IInspectable const& sender,RoutedEventArgs const&)
     {
-        auto button=sender.try_as<Button>();if(!button||!button.Tag())return;
+        auto button=sender.try_as<Button>();if(!IsLiveBreadcrumbButton(button)||!button.Tag())return;
         OpenFolder(std::wstring(winrt::unbox_value<hstring>(button.Tag()).c_str()));
     }
     void MainWindow::OnQuickSearchKeyDown(IInspectable const&,
