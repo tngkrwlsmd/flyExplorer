@@ -74,12 +74,14 @@ class FileCommandFeedbackContract(unittest.TestCase):
             "void FileToolbar::OnClearFileSelection(",1)[0]
         self.assertNotIn("CreateFileW",new_menu_handlers)
 
-    def test_stale_completion_is_not_silent_or_claimed_success(self):
+    def test_stale_completion_does_not_overwrite_navigation_status(self):
         body=(APP/"m21_commands.cpp").read_text(encoding="utf-8-sig")
         completion=body.split("void MainWindow::OnFileCommandCompleted(",1)[1]
         stale=completion.split("if(disposition==Disposition::StaleContext)",1)[1].split(
             "if(disposition==Disposition::Failed)",1)[0]
-        self.assertIn("StatusText().Text(",stale)
+        self.assertNotIn("StatusText().Text(",stale)
+        self.assertIn("if(originActive)return;",stale)
+        self.assertIn("rememberOrigin(notice,true);",stale)
         self.assertIn("원본 폴더에서 결과를 확인하세요.",stale)
         self.assertIn("return;",stale)
         self.assertNotIn("성공",stale)
@@ -119,9 +121,25 @@ class FileCommandFeedbackContract(unittest.TestCase):
         self.assertIn("파일 작업이 완료됐지만 화면이 변경됐습니다.",stale)
         self.assertIn("파일 작업에 실패했고 화면이 변경됐습니다.",stale)
         self.assertIn("std::to_wstring(completion.result.error)",stale)
-        self.assertIn("rememberOrigin(notice);",stale)
-        self.assertIn("if(originActive)StatusText().Text(hstring(notice));",stale)
+        self.assertIn("rememberOrigin(notice,true);",stale)
+        self.assertIn("if(originActive)return;",stale)
+        self.assertNotIn("StatusText().Text(",stale)
         self.assertNotIn("QueuePidl(",stale)
+
+    def test_stale_notice_cached_only_when_background_origin_still_matches(self):
+        source=(APP/"m21_commands.cpp").read_text(encoding="utf-8-sig")
+        completion=source.split("void MainWindow::OnFileCommandCompleted(",1)[1]
+        guard=completion.split("if(onlyOriginalFolder){",1)[1].split(
+            "state.fileOperationNotice=message;",1)[0]
+        for required in ("state.model.activePane!=owner.side",
+                         "owner.side==1&&!state.model.split",
+                         "pane.active!=owner.tab",
+                         "pane.pending[owner.tab]",
+                         "pane.routeIds[owner.tab]!=owner.route",
+                         "pane.filesystemPaths[owner.tab]!=owner.visibleFolder",
+                         "pane.tabs[owner.tab].snapshot().parsingName!=",
+                         "owner.visibleShellFolder"):
+            self.assertIn(required,guard)
 
     def test_create_rename_success_survives_shell_refresh_in_origin_tab(self):
         source=(APP/"m21_commands.cpp").read_text(encoding="utf-8-sig")

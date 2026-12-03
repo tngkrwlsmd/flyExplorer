@@ -692,10 +692,25 @@ void MainWindow::OnFileCommandCompleted(
  if(disposition==Disposition::Ignored)return;
  const bool originActive=completion.context.windowTabIdentity==
                          ActiveWindowTab().identity;
- auto rememberOrigin=[&](std::wstring const& message){
+ auto rememberOrigin=[&](std::wstring const& message,bool onlyOriginalFolder=false){
      for(std::size_t i=0;i<mWorkspace.count();++i){
          auto& state=mWorkspace.state(i);
          if(state.identity==completion.context.windowTabIdentity){
+             if(onlyOriginalFolder){
+                 auto const& owner=completion.context;
+                 if(owner.side<0||owner.side>1||!owner.route||
+                    state.model.activePane!=owner.side||
+                    (owner.side==1&&!state.model.split))return;
+                 auto const& pane=state.model.panes[owner.side];
+                 if(pane.active!=owner.tab||owner.tab>=pane.tabs.size()||
+                    owner.tab>=pane.routeIds.size()||
+                    owner.tab>=pane.pending.size()||
+                    owner.tab>=pane.filesystemPaths.size()||
+                    pane.pending[owner.tab]||pane.routeIds[owner.tab]!=owner.route||
+                    pane.filesystemPaths[owner.tab]!=owner.visibleFolder||
+                    pane.tabs[owner.tab].snapshot().parsingName!=
+                        owner.visibleShellFolder)return;
+             }
              state.fileOperationNotice=message;
              return;
          }
@@ -703,15 +718,16 @@ void MainWindow::OnFileCommandCompleted(
  };
  SetFileButtonsBusy(false,false);
  if(disposition==Disposition::StaleContext){
-     // Switching WindowTab, PaneTab or folder must never update another
-     // workspace's visible status. Keep the warning in its original tab.
+     // The active view already moved on. Do not replace navigation status
+     // now or through a later refresh of that WindowTab. A background tab
+     // may retain the notice only while it still shows the original folder.
+     if(originActive)return;
      const std::wstring notice=completion.result.error==ERROR_SUCCESS?
          L"파일 작업이 완료됐지만 화면이 변경됐습니다. 원본 폴더에서 결과를 확인하세요.":
          L"파일 작업에 실패했고 화면이 변경됐습니다. "
          L"원본 폴더에서 결과를 확인하세요. Windows 오류: "+
          std::to_wstring(completion.result.error);
-     rememberOrigin(notice);
-     if(originActive)StatusText().Text(hstring(notice));
+     rememberOrigin(notice,true);
      return;
  }
  if(disposition==Disposition::Failed){
