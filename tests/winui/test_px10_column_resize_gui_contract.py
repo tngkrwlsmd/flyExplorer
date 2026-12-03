@@ -3,6 +3,7 @@ from pathlib import Path
 import ast
 import re
 import sys
+from types import SimpleNamespace
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -11,6 +12,25 @@ import run_checks
 
 
 class PX10ColumnResizeGuiContract(unittest.TestCase):
+    def test_narrow_geometry_uses_cells_not_button_caption_width(self):
+        path=ROOT/"tests/winui/l08_detail_layout_oracle.py"
+        scope={}
+        exec(compile(path.read_text("utf-8"),str(path),"exec"),scope)
+        fit=scope["narrow_geometry_ok"]
+        rect=lambda l,r:SimpleNamespace(left=l,right=r)
+        viewport=rect(194,732)
+        headers=(rect(199,227),rect(374,404),rect(528,559),rect(607,650))
+        self.assertTrue(fit(viewport,headers,714))
+        broken=(
+            (*headers[:3],rect(651,693)),  # date cell loses its available width
+            (*headers[:3],rect(607,739)),  # caption extends outside owned viewport
+            (headers[0],headers[1],rect(559,579),rect(591,633)),  # size cell collapses
+            (headers[0],rect(230,265),headers[2],headers[3]),  # name cell collapses
+        )
+        for widths in broken:
+            self.assertFalse(fit(viewport,widths,714))
+        self.assertFalse(fit(viewport,headers,610))  # no response to the narrower view
+
     def test_dedicated_area_without_unrelated_gui_flags(self):
         cmd,env,limit=run_checks.gui_command("column-resize","Release",{})
         self.assertEqual(Path(cmd[-2]).name,"test_owned_column_resize_gui.py")

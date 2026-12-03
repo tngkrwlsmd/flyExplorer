@@ -5,6 +5,7 @@ from uia_polling import wait_until
 from l08_pointer_oracle import parse_l08_pointer_help, classify_l08_hover
 from l08_pointer_oracle import classify_l08_cursor_reference
 from l08_sendinput_mouse import sendinput_mouse_move
+from l08_detail_layout_oracle import narrow_geometry_ok
 from PIL import ImageGrab
 import ctypes,hashlib,os,re,shutil,subprocess,sys,tempfile,time
 from ctypes import wintypes
@@ -358,13 +359,15 @@ def main(config="Release", pane="left"):
             eventually(lambda:owned_right_visible() and left_pane_width()<wide_width-100,
                        "owned split did not create a narrower viewport",8)
             def fitted():
-                pane_rect=element("LeftFiles").rectangle()
-                name,type_,size,date=header_tuple()
-                return (date.width()>=60 and size.width()>=45 and
-                        name.left < type_.left < size.left < date.left and
-                        date.right<=pane_rect.right+2 and
-                        date.left<wide[-1].left-8)
-            eventually(fitted,"narrow Details headers overflowed or lost readable columns",8)
+                viewport=element("LeftFiles").rectangle()
+                headers=header_tuple()
+                return narrow_geometry_ok(viewport,headers,wide[-1].left)
+            try:
+                eventually(fitted,"narrow Details headers overflowed or lost readable columns",8)
+            finally:
+                print("L08_NARROW_DETAIL_GEOMETRY",
+                      "pane",element("LeftFiles").rectangle(),
+                      "headers",header_tuple(),"wide-date",wide[-1],flush=True)
             print("L08_NARROW_DETAIL_COLUMNS_FIT True",flush=True)
             toggle_owned_split()
             eventually(lambda:not owned_right_visible() and
