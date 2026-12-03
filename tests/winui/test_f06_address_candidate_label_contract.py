@@ -1,5 +1,8 @@
 """F06: compact visible suggestion labels must not change the full target."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -7,6 +10,37 @@ SOURCE=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
 
 
 class F06AddressCandidateLabelContract(unittest.TestCase):
+    def test_obsolete_focus_and_candidate_events_do_not_change_current_edit(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+
+        def extract(start, end):
+            at = SOURCE.index(start)
+            return SOURCE[at:SOURCE.index(end, at)]
+
+        functions = extract("    void MainWindow::OnAddressSuggestionClicked",
+                            "    void MainWindow::OnAddressKeyDown")
+        functions += extract("    void MainWindow::OnAddressGotFocus",
+                             "    void MainWindow::OnAddressDisplayClicked")
+        handler = SOURCE.index("[weak,candidateIndex]")
+        key_start = SOURCE.index("                const auto key=args.Key();", handler)
+        key_end = SOURCE.index("            }}),true);", key_start)
+        with tempfile.TemporaryDirectory(prefix="fly-address-events-") as folder:
+            temp = Path(folder)
+            (temp/"functions.inc").write_text(functions, encoding="utf-8")
+            (temp/"keys.inc").write_text(SOURCE[key_start:key_end], encoding="utf-8")
+            probe = Path(__file__).with_name("native_f06_address_events.cpp")
+            exe = temp/"probe.exe"
+            cc = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra",
+                                 "-Werror", "-I", str(temp), str(probe), "-o", str(exe)],
+                                text=True, capture_output=True, timeout=45)
+            self.assertEqual(cc.returncode, 0, cc.stderr)
+            run = subprocess.run([str(exe)], text=True, capture_output=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS",
+                          run.stdout)
+
     def test_candidate_tail_visible_and_full_path_preserved(self):
         source=SOURCE.split("void MainWindow::UpdateAddressSuggestions()",1)[1].split(
             "void MainWindow::OnAddressTextChanged(",1)[0]

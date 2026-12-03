@@ -1,0 +1,109 @@
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <functional>
+#include <iostream>
+#include <string>
+#include <vector>
+using hstring=std::wstring;
+struct Boxed {hstring value; explicit operator bool()const{return !value.empty();}};
+template<class T>T unbox_value(Boxed const& v){return v.value;}
+enum class Visibility{Visible,Collapsed};
+enum class FocusState{Keyboard};
+namespace Windows::System { enum class VirtualKey{Escape,Up,Down}; }
+using Key=Windows::System::VirtualKey;
+struct Button {
+ int id=0;hstring path;int* focused=nullptr;
+ explicit operator bool() const{return id!=0;}
+ Boxed Tag()const{return {path};}
+ void Focus(FocusState)const{*focused=id;}
+};
+struct IInspectable{
+ Button button{};
+ IInspectable(std::nullptr_t){}
+ IInspectable(Button b):button(b){}
+ template<class T>T try_as() const{return button;}
+};
+struct RoutedEventArgs{RoutedEventArgs(std::nullptr_t){}};
+namespace Input {
+struct KeyRoutedEventArgs{
+ Windows::System::VirtualKey key;mutable bool handled=false;
+ auto Key()const{return key;}
+ void Handled(bool v)const{handled=v;}
+};}
+struct Cell{
+ ::Visibility value=Visibility::Visible;hstring text;double opacity=1;
+ int* focused=nullptr;
+ auto Visibility()const{return value;}
+ void Visibility(::Visibility x){value=x;}
+ void Opacity(double x){opacity=x;}
+ void Text(hstring v){text=v;}
+ void SelectAll(){}
+ void Focus(FocusState){*focused=-1;}
+};
+struct Rows {
+ std::vector<Button> values;
+ const Rows& Children()const{return *this;}
+ bool IndexOf(Button const& b,std::uint32_t& i)const{
+  for(i=0;i<values.size();++i)if(values[i].id==b.id)return true;
+  return false;
+ }
+ size_t Size()const{return values.size();}
+ IInspectable GetAt(std::uint32_t i)const{return values.at(i);}
+};
+struct WindowSnapshot{hstring parsingName=L"committed";};
+struct FolderModel{WindowSnapshot snapshot()const{return {};}};
+struct Queue{std::vector<std::function<void()>> callbacks;void TryEnqueue(std::function<void()> f){callbacks.push_back(f);}};
+struct MainWindow {
+ bool mClosing=false,mAddressSuggestionKeyboardFocus=false;
+ std::uint64_t mAddressFocusEpoch=0;
+ int focused=0;Cell panel,display,box;Rows rows;Queue queue;
+ hstring lastOpened;
+ MainWindow(){box.focused=&focused;}
+ struct Weak{MainWindow* ptr;MainWindow* get()const{return ptr;}};
+ Weak get_weak(){return {this};}
+ auto& AddressSuggestionPanel(){return panel;}
+ auto& AddressSuggestionRows(){return rows;}
+ auto& AddressDisplayButton(){return display;}
+ auto& AddressBox(){return box;}
+ auto& DispatcherQueue(){return queue;}
+ FolderModel Current(){return {};}
+ hstring FriendlyAddress(hstring v){return v;}
+ void UpdateBreadcrumb(hstring const&){}
+ void OpenFolder(hstring s){lastOpened=std::move(s);}
+ void HideAddressSuggestions(){panel.value=Visibility::Collapsed;rows.values.clear();}
+ void OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&);
+ void OnAddressLostFocus(IInspectable const&,RoutedEventArgs const&);
+ void OnAddressSuggestionClicked(IInspectable const&,RoutedEventArgs const&);
+};
+#include "functions.inc"
+void dispatchKey(MainWindow& w,size_t candidateIndex,IInspectable const& sender,Input::KeyRoutedEventArgs const& args){
+ auto weak=w.get_weak();
+ (void)sender;
+ #include "keys.inc"
+}
+int main(){
+ MainWindow w; Button stale{1,L"old",&w.focused},live{2,L"new",&w.focused},next{3,L"next",&w.focused};
+ w.rows.values={live};w.box.text=L"new draft";
+ w.OnAddressLostFocus(nullptr,nullptr);
+ assert(w.queue.callbacks.size()==1);
+ w.OnAddressGotFocus(nullptr,nullptr);
+ w.queue.callbacks.front()();
+ bool keepsDraft=w.box.text==L"new draft"&&w.panel.value==Visibility::Visible;
+ w.panel.value=Visibility::Visible;w.rows.values={live,next};
+ w.OnAddressSuggestionClicked(stale,nullptr);
+ bool refusesOldClick=w.lastOpened.empty()&&w.rows.Size()==2;
+ w.panel.value=Visibility::Visible;w.rows.values={live,next};
+ Input::KeyRoutedEventArgs escape{Key::Escape};
+ dispatchKey(w,0,stale,escape);
+ bool refusesOldEscape=!escape.handled&&w.rows.Size()==2;
+ if(!keepsDraft)std::cerr<<"old focus callback erased new draft\n";
+ if(!refusesOldClick)std::cerr<<"removed candidate opened old path\n";
+ if(!refusesOldEscape)std::cerr<<"removed candidate hid current rows\n";
+ if(!keepsDraft||!refusesOldClick||!refusesOldEscape)return 1;
+ Input::KeyRoutedEventArgs down{Key::Down};
+ dispatchKey(w,0,live,down);assert(down.handled&&w.focused==3);
+ w.OnAddressSuggestionClicked(live,nullptr);
+ assert(w.lastOpened==L"new");
+ std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";
+}

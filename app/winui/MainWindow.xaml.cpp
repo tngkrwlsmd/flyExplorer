@@ -4665,7 +4665,7 @@ namespace winrt::FlyExplorer::implementation
             // Candidate Buttons can handle arrows for default focus navigation.
             // The handled-event path keeps focus within the bounded candidate set.
             button.AddHandler(UIElement::KeyDownEvent(),
-                winrt::box_value(Input::KeyEventHandler{[weak,candidateIndex](IInspectable const&,
+                winrt::box_value(Input::KeyEventHandler{[weak,candidateIndex](IInspectable const& sender,
                 Input::KeyRoutedEventArgs const& args){
                 const auto key=args.Key();
                 if(key!=Windows::System::VirtualKey::Escape&&
@@ -4673,16 +4673,20 @@ namespace winrt::FlyExplorer::implementation
                    key!=Windows::System::VirtualKey::Down)return;
                 if(auto ui=weak.get()){
                     if(ui->mClosing)return;
+                    if(ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible)
+                        return;
+                    const auto siblings=ui->AddressSuggestionRows().Children();
+                    if(candidateIndex>=siblings.Size())return;
+                    auto candidate=sender.try_as<Button>();
+                    std::uint32_t liveIndex=0;
+                    if(!candidate||!siblings.IndexOf(candidate,liveIndex)||
+                       liveIndex!=candidateIndex)return;
                     if(key==Windows::System::VirtualKey::Escape){
                         ui->HideAddressSuggestions();
                         ui->AddressBox().Focus(FocusState::Keyboard);
                         args.Handled(true);
                         return;
                     }
-                    if(ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible)
-                        return;
-                    const auto siblings=ui->AddressSuggestionRows().Children();
-                    if(candidateIndex>=siblings.Size())return;
                     if(key==Windows::System::VirtualKey::Up&&candidateIndex==0){
                         // Back to editing, without navigating a pending path.
                         ui->AddressBox().Focus(FocusState::Keyboard);
@@ -4720,7 +4724,10 @@ namespace winrt::FlyExplorer::implementation
         RoutedEventArgs const&)
     {
         auto button=sender.try_as<Button>();
-        if(!button||!button.Tag())return;
+        if(mClosing||!button||!button.Tag()||
+           AddressSuggestionPanel().Visibility()!=Visibility::Visible)return;
+        std::uint32_t liveIndex=0;
+        if(!AddressSuggestionRows().Children().IndexOf(button,liveIndex))return;
         const auto path=std::wstring(unbox_value<hstring>(button.Tag()).c_str());
         HideAddressSuggestions();
         OpenFolder(path);
@@ -4781,6 +4788,7 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&)
     {
+        ++mAddressFocusEpoch;
         mAddressSuggestionKeyboardFocus=false;
         AddressDisplayButton().Visibility(Visibility::Collapsed);
         AddressBox().Opacity(1.0);
@@ -4793,9 +4801,11 @@ namespace winrt::FlyExplorer::implementation
         // Keyboard Down+Enter may deliberately keep a candidate focused.
         if(AddressSuggestionPanel().Visibility()==Visibility::Visible){
             auto weak=get_weak();
-            DispatcherQueue().TryEnqueue([weak]{
+            const auto editEpoch=mAddressFocusEpoch;
+            DispatcherQueue().TryEnqueue([weak,editEpoch]{
                 if(auto ui=weak.get()){
-                    if(ui->mClosing||ui->mAddressSuggestionKeyboardFocus||
+                    if(ui->mClosing||ui->mAddressFocusEpoch!=editEpoch||
+                       ui->mAddressSuggestionKeyboardFocus||
                        ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible)
                         return;
                     ui->HideAddressSuggestions();

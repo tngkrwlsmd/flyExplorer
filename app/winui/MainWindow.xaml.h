@@ -522,6 +522,7 @@ namespace winrt::FlyExplorer::implementation
         void UpdateBreadcrumb(std::wstring const& address);
         void UpdateAddressSuggestions();
         void HideAddressSuggestions();
+        std::uint64_t mAddressFocusEpoch=0;
         bool mAddressSuggestionKeyboardFocus=false;
         void FillFiles(int side);
         bool OpenFolder(std::wstring const& path);
