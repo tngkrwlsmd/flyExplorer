@@ -346,6 +346,11 @@ class ShortcutSemanticsContract(unittest.TestCase):
             "const bool createFolderShortcut", 1
         )[0]
         self.assertIn("model.split", f6)
+        repeat = f6.split("if(args.KeyStatus().WasKeyDown){", 1)[1].split("}", 1)[0]
+        self.assertIn("args.Handled(true)", repeat)
+        self.assertIn("return;", repeat)
+        self.assertLess(f6.index("args.KeyStatus().WasKeyDown"),
+                        f6.index("ActivatePane(other)"))
         self.assertIn("const int other=1-model.activePane", f6)
         self.assertIn("ActivatePane(other)", f6)
         self.assertIn("Focus( Microsoft::UI::Xaml::FocusState::Keyboard)", f6)

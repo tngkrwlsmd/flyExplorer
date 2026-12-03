@@ -842,6 +842,12 @@ namespace winrt::FlyExplorer::implementation
                     if(auto ui=nativeWeak.get()){
                         auto const& model=ui->ActiveWindowTab().model;
                         if(model.split){
+                            // One pane switch per physical F6 press. A held
+                            // key must not toggle focus back and forth.
+                            if(args.KeyStatus().WasKeyDown){
+                                args.Handled(true);
+                                return;
+                            }
                             const int other=1-model.activePane;
                             ui->ActivatePane(other);
                             auto otherView=other==0?
