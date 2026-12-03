@@ -137,7 +137,14 @@ class FluentShellContract(unittest.TestCase):
         constructor=impl[impl.index("MainWindow::MainWindow()"):
                          impl.index("// M2.6 uses the public WinUI 3 custom-titlebar")]
         assert_opt_in_pointer_observer(self, constructor)
-        self.assertNotIn("VisualTreeHelper::GetParent",impl)
+        # Pointer resize uses geometry, not visual-tree ascent. Keyboard
+        # ownership checks outside these paths may inspect their ancestors.
+        resize_registration=constructor.split("RootShell().PreviewKeyDown(",1)[0]
+        resize_handlers=impl.split(
+            "void MainWindow::OnDetailColumnResizePointerPressed(",1)[1].split(
+            "void MainWindow::OnNameFilterChanged(",1)[0]
+        for pointer_code in (resize_registration,resize_handlers):
+            self.assertNotRegex(pointer_code,r"\bGetParent\s*\(")
         self.assertNotIn("ColumnResizeHitTarget",xaml)
         self.assertNotIn("ColumnResizeHitTarget",impl)
         self.assertIn("TransformToVisual(RootShell())",impl)
