@@ -298,10 +298,14 @@ void MainWindow::RefreshHomeOverview(){
         ToolTipService::SetToolTip(button,box_value(hstring(path)));
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
             button,hstring(L"홈 최근 파일 열기 "+label));
-        button.Click([weak,path](IInspectable const&,RoutedEventArgs const&){
+        button.Click([weak,path](IInspectable const& sender,RoutedEventArgs const&){
             if(auto ui=weak.get()){
                 if(ui->mClosing||
                    ui->HomeOverviewPanel().Visibility()!=Visibility::Visible)return;
+                const auto button=sender.try_as<Button>();
+                std::uint32_t index=0;
+                if(!button||!ui->HomeRecentItems().Children().IndexOf(button,index))
+                    return;
                 ui->OpenRecentActivityFilePath(path);
             }
         });
@@ -322,10 +326,14 @@ void MainWindow::RefreshHomeOverview(){
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
             button,hstring(L"홈 자주 방문한 폴더 "+entry.path));
         const auto target=entry.path;
-        button.Click([weak,target](IInspectable const&,RoutedEventArgs const&){
+        button.Click([weak,target](IInspectable const& sender,RoutedEventArgs const&){
             if(auto ui=weak.get()){
                 if(ui->mClosing||!ui->mRecentActivity.enabled()||
                    ui->HomeOverviewPanel().Visibility()!=Visibility::Visible)return;
+                const auto button=sender.try_as<Button>();
+                std::uint32_t index=0;
+                if(!button||!ui->HomeFrequentItems().Children().IndexOf(button,index))
+                    return;
                 const auto& folders=ui->mRecentActivity.folders();
                 const auto found=std::find_if(folders.begin(),folders.end(),
                     [&](auto const& item){return item.path==target;});

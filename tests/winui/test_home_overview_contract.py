@@ -189,5 +189,22 @@ class HomeOverviewContracts(unittest.TestCase):
         self.assertIn('home_privacy("기록 꺼짐")', probe)
         self.assertIn('home_privacy("기록 켜짐")', probe)
 
+    def test_recent_tiles_must_still_belong_to_their_live_sections(self):
+        source = read("app/winui/m19_features.cpp")
+        home = source.split("void MainWindow::RefreshHomeOverview()", 1)[1].split(
+            "void MainWindow::", 1)[0]
+        recents = home.split("for(std::size_t i=0;i<fileLimit", 1)[1].split(
+            "recentButtons.Append(button)", 1)[0]
+        folders = home.split("for(std::size_t i=0;i<folderLimit", 1)[1].split(
+            "frequentButtons.Append(button)", 1)[0]
+        for block, section, action in (
+            (recents, "HomeRecentItems", "OpenRecentActivityFilePath(path)"),
+            (folders, "HomeFrequentItems", "OpenFolder(target)"),
+        ):
+            self.assertIn("sender.try_as<Button>()", block)
+            owns = block.index(section + "().Children().IndexOf(button,index)")
+            self.assertLess(owns, block.index(action))
+
+
 if __name__ == "__main__":
     unittest.main()
