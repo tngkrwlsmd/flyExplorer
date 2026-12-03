@@ -34,7 +34,7 @@ class DefaultFileAssociationContract(unittest.TestCase):
         code = CONTROLLER.read_text(encoding="utf-8-sig")
         for token in (
             "if(!stale)return Start::Busy;",
-            "stale=s->current&&!s->current()",
+            "const bool stale=!live(s,s->ticket)",
             "++s->ticket;",
             "s->pending.Cancel()",
             "if(s->pending)s->pending.Cancel()",
@@ -46,6 +46,20 @@ class DefaultFileAssociationContract(unittest.TestCase):
             self.assertIn(token, code)
         self.assertNotIn("ShellExecute", code)
         self.assertNotIn("std::thread", code)
+
+    def test_unreadable_owner_fails_closed_but_releases_the_request(self):
+        controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        live = controller.split("static bool live(",1)[1].split("static void finish",1)[0]
+        self.assertIn("ticket) noexcept", live)
+        self.assertIn("if(s->closing||!s->busy||s->ticket!=ticket||!s->current)return false;", live)
+        self.assertIn("try { return s->current(); }", live)
+        self.assertIn("catch(...) { return false; }", live)
+        finish = controller.split("static void finish(",1)[1].split(
+            "static winrt::fire_and_forget run(",1)[0]
+        self.assertIn("const bool notify=live(s,ticket);", finish)
+        self.assertLess(finish.index("s->busy=false;"), finish.index("if(notify&&completed)"))
+        self.assertLess(finish.index("s->current={};"), finish.index("if(notify&&completed)"))
+        self.assertIn("const bool stale=!live(s,s->ticket);", controller)
 
     def test_inline_terminal_result_is_not_reported_as_still_pending(self):
         controller = CONTROLLER.read_text(encoding="utf-8-sig")

@@ -38,8 +38,7 @@ public:
             // The old coroutine retains its own state but the ticket makes
             // its late completion inert. A duplicate in the same context
             // remains Busy, so double-click/Enter cannot open twice.
-            bool stale=false;
-            try { stale=s->current&&!s->current(); } catch(...) { stale=false; }
+            const bool stale=!live(s,s->ticket);
             if(!stale)return Start::Busy;
             ++s->ticket;
             s->busy=false;
@@ -94,8 +93,12 @@ private:
     };
     std::shared_ptr<State> state_;
 
-    static bool live(std::shared_ptr<State> const& s,std::uint64_t ticket) {
-        return !s->closing&&s->busy&&s->ticket==ticket&&s->current&&s->current();
+    static bool live(std::shared_ptr<State> const& s,std::uint64_t ticket) noexcept {
+        if(s->closing||!s->busy||s->ticket!=ticket||!s->current)return false;
+        // Fail closed if the original view can no longer be queried.
+        // finish still has to release the active ticket and callback.
+        try { return s->current(); }
+        catch(...) { return false; }
     }
     static void finish(std::shared_ptr<State> const& s,std::uint64_t ticket,
                        Result result) noexcept {
