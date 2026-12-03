@@ -3271,8 +3271,14 @@ namespace winrt::FlyExplorer::implementation
         auto lessName=[&](size_t lhs,size_t rhs){
             const auto& a=labelAt(lhs);
             const auto& b=labelAt(rhs);
-            return ::CompareStringOrdinal(
-                a.c_str(),-1,b.c_str(),-1,TRUE)==CSTR_LESS_THAN;
+            const auto labelOrder=::CompareStringOrdinal(
+                a.c_str(),-1,b.c_str(),-1,TRUE);
+            if(labelOrder!=CSTR_EQUAL)return labelOrder==CSTR_LESS_THAN;
+            // Equal display labels can name different Shell items. Order
+            // those by their exact parsing paths, not enumeration order.
+            // The path comparison stays case-sensitive for case-sensitive folders.
+            return ::CompareStringOrdinal(parsingAt(lhs).c_str(),-1,
+                parsingAt(rhs).c_str(),-1,FALSE)==CSTR_LESS_THAN;
         };
         // Removing hidden and nonmatching rows is a stable subsequence.
         // Filter before sorting to compare only survivors; the final relative

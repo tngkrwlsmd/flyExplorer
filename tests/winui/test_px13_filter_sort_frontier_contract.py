@@ -1,7 +1,11 @@
 """PX13 filtered sort: stable subsequence equivalence, no GUI timing claims."""
 from functools import cmp_to_key
 from pathlib import Path
+import os
 import random
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -44,6 +48,78 @@ class FilterSortFrontier(unittest.TestCase):
         self.assertIn("order.erase(std::remove_if(",fill)
         self.assertIn("snapshot.logicalIndex(index)",fill)
         self.assertIn("indexedProjection?static_cast<std::uint64_t>(index)",fill)
+
+    def test_native_sort_keeps_tied_display_names_stable_across_enumeration_order(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        name=source.split("        auto lessName=",1)[1].split(
+            "        // Removing hidden",1)[0]
+        sort=source.split("        if(mode<=1||metadataReady)\n",1)[1].split(
+            "        // F05",1)[0]
+        fixture=r"""
+#include <algorithm>
+#include <cwctype>
+#include <numeric>
+#include <string>
+#include <vector>
+constexpr bool TRUE=true,FALSE=false;
+constexpr int CSTR_LESS_THAN=1,CSTR_EQUAL=2,CSTR_GREATER_THAN=3;
+int CompareStringOrdinal(const wchar_t* a,int,const wchar_t* b,int,bool fold) {
+    // ASCII test labels only; Windows collation is unchanged.
+    for(;*a&&*b;++a,++b) {
+        auto l=fold?std::towlower(*a):*a;
+        auto r=fold?std::towlower(*b):*b;
+        if(l!=r)return l<r?CSTR_LESS_THAN:CSTR_GREATER_THAN;
+    }
+    return *a==*b?CSTR_EQUAL:*a?CSTR_GREATER_THAN:CSTR_LESS_THAN;
+}
+struct Row {std::wstring label,path; bool folder;};
+std::vector<std::wstring> sorted(std::vector<Row> const& rows,int mode) {
+    struct {struct Metadata {
+        std::wstring typeKey=L".txt";
+        bool sizeKnown=true,dateKnown=true;
+        int bytes=1,modified=1;
+    };std::vector<Metadata> metadata;} state;
+    state.metadata.resize(rows.size());
+    bool metadataReady=true;
+    std::vector<std::size_t> order(rows.size());
+    std::iota(order.begin(),order.end(),std::size_t{0});
+    auto labelAt=[&](std::size_t i)->auto const& {return rows[i].label;};
+    [[maybe_unused]] auto parsingAt=[&](std::size_t i)->auto const& {return rows[i].path;};
+    auto folderAt=[&](std::size_t i){return rows[i].folder;};
+    auto lessName="""+name+"""
+    if(mode<=1||metadataReady)
+"""+sort+r"""
+    std::vector<std::wstring> result;
+    for(auto row:order)result.push_back(rows[row].path);
+    return result;
+}
+int main(){
+    std::vector<Row> rows{{L"same",L"owned/B",false},
+                          {L"SAME",L"owned/b",false},
+                          {L"same",L"owned/A",false},
+                          {L"same",L"owned/C",true}};
+    auto reverse=rows;
+    std::reverse(reverse.begin(),reverse.end());
+    for(int mode=0;mode<8;++mode){
+        auto ordered=sorted(rows,mode);
+        if(ordered!=sorted(reverse,mode)||ordered.front()!=L"owned/C")return mode+1;
+        if(ordered[1]!=(mode==1?L"owned/b":L"owned/A"))return 9+mode;
+    }
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-owned-sort-") as temp:
+            cpp=Path(temp)/"sort.cpp"
+            exe=Path(temp)/("sort.exe" if os.name=="nt" else "sort")
+            cpp.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
+                                  str(cpp),"-o",str(exe)],capture_output=True,text=True,timeout=30)
+            self.assertEqual(build.returncode,0,build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=5)
+            self.assertEqual(run.returncode,0,f"sort mode/expectation failure: {run.returncode}")
 
     def test_filtering_is_stable_subsequence_of_name_type_size_date_sort(self):
         rand=random.Random(29310)
