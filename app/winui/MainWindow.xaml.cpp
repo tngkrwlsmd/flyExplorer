@@ -3175,6 +3175,7 @@ namespace winrt::FlyExplorer::implementation
         const auto& nameIndex=session.nameIndex();
         auto& state=ActiveWindowTab().fileLists[side];
         const auto nextRoute=pane.routeIds[pane.active];
+        const auto groupRenderGeneration=++state.groupRenderGeneration;
         if(!state.fileCommandReveal.target.empty()&&
            (state.fileCommandReveal.route!=nextRoute||
             state.fileCommandReveal.tab!=pane.active))
@@ -3509,17 +3510,24 @@ namespace winrt::FlyExplorer::implementation
                 const auto windowIndex=mWorkspace.activeIndex();
                 const auto route=nextRoute;
                 const auto tab=pane.active;
-                disclosure.Click([weak,side,windowIndex,route,tab,title](
+                const auto windowIdentity=ActiveWindowTab().identity;
+                disclosure.Click([weak,side,windowIndex,windowIdentity,route,tab,
+                                  groupRenderGeneration,title](
                     IInspectable const&,RoutedEventArgs const&){
                     if(auto ui=weak.get()){
                         if(ui->mClosing||
                            ui->mWorkspace.activeIndex()!=windowIndex)return;
                         auto& active=ui->ActiveWindowTab();
+                        if(active.identity!=windowIdentity||
+                           (side==1&&!active.model.split))return;
                         const auto& pane=active.model.panes[side];
                         if(pane.active!=tab||tab>=pane.routeIds.size()||
                            pane.routeIds[tab]!=route)return;
                         auto& files=active.fileLists[side];
-                        if(!files.groupByType||
+                        // Routes can survive address changes and the same
+                        // folder can swap heading buttons on every rebuild.
+                        if(files.groupRenderGeneration!=groupRenderGeneration||
+                           !files.groupByType||
                            !files.groupTabCache.toggle(title))
                             return;
                         files.groupCollapse=files.groupTabCache.collapse();

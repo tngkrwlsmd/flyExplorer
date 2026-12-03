@@ -44,6 +44,16 @@ class F05WinUIGroupIntegrationContract(unittest.TestCase):
         self.assertIn("item.Click(guarded(",background)
         self.assertNotIn("groupTabCache.choose(",background)
 
+    def test_old_disclosure_cannot_toggle_a_rebuilt_or_replaced_view(self):
+        fill=WINDOW_CPP.split("void MainWindow::FillFiles(int side)",1)[1]
+        self.assertIn("groupRenderGeneration=++state.groupRenderGeneration;",fill)
+        click=fill.split("disclosure.Click(",1)[1].split("heading.Content(disclosure)",1)[0]
+        for guard in ("active.identity!=windowIdentity",
+                      "side==1&&!active.model.split",
+                      "pane.routeIds[tab]!=route",
+                      "files.groupRenderGeneration!=groupRenderGeneration"):
+            self.assertLess(click.index(guard),click.index("files.groupTabCache.toggle(title)"))
+
     def test_route_and_complete_model_gate_before_grouping(self):
         for token in ("bool groupByType=false;", "CollapseState groupCollapse{}"):
             self.assertIn(token,STATE)
