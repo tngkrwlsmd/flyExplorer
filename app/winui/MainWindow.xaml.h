@@ -329,6 +329,9 @@ namespace winrt::FlyExplorer::implementation
         void PollFileRowPointerDrag();
         winrt::fire_and_forget StartFileRowDragAsync(
             Microsoft::UI::Xaml::UIElement const&,std::uint32_t pointerId);
+        bool FileListOwnsShortcutInput(
+            Microsoft::UI::Xaml::Controls::ListView const& view,
+            Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args);
         void HandleFileShortcut(int side,
             Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args);
         void StartInternalPaste();

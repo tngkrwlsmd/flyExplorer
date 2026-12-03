@@ -5565,9 +5565,35 @@ namespace winrt::FlyExplorer::implementation
         if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);
         QueueSelectionPresentationUpdate();
     }
+    bool MainWindow::FileListOwnsShortcutInput(
+        ListView const& view,Input::KeyRoutedEventArgs const& args)
+    {
+        if(mClosing||args.Handled()||mFileOperations.pendingConfirmationToken())
+            return false;
+        const auto root=RootShell().XamlRoot();
+        if(!root)return false;
+        // The event can bubble after focus changed. Neither a stale list
+        // nor an editor within a list should own a file command.
+        auto belongs=[&](DependencyObject node){
+            using Microsoft::UI::Xaml::Media::VisualTreeHelper;
+            for(int depth=0;node&&depth<64;++depth){
+                if(node==view)return true;
+                if(node.try_as<TextBox>()||node.try_as<RichEditBox>()||
+                   node.try_as<PasswordBox>()||node.try_as<ComboBox>()||
+                   node.try_as<AutoSuggestBox>()||node.try_as<ContentDialog>()||
+                   node.try_as<MenuFlyoutPresenter>())return false;
+                node=VisualTreeHelper::GetParent(node);
+            }
+            return false;
+        };
+        return belongs(args.OriginalSource().try_as<DependencyObject>())&&
+               belongs(Microsoft::UI::Xaml::Input::FocusManager::GetFocusedElement(root)
+                           .try_as<DependencyObject>());
+    }
     void MainWindow::OnLeftFileKeyDown(
         IInspectable const&,Input::KeyRoutedEventArgs const& a)
     {
+        if(!FileListOwnsShortcutInput(LeftFiles(),a))return;
         const bool modified=(::GetKeyState(VK_CONTROL)&0x8000)!=0||
                             (::GetKeyState(VK_SHIFT)&0x8000)!=0||
                             (::GetKeyState(VK_MENU)&0x8000)!=0;
@@ -5579,6 +5605,7 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnRightFileKeyDown(
         IInspectable const&,Input::KeyRoutedEventArgs const& a)
     {
+        if(!FileListOwnsShortcutInput(RightFiles(),a))return;
         const bool modified=(::GetKeyState(VK_CONTROL)&0x8000)!=0||
                             (::GetKeyState(VK_SHIFT)&0x8000)!=0||
                             (::GetKeyState(VK_MENU)&0x8000)!=0;

@@ -2,6 +2,9 @@
 
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,6 +17,28 @@ def compact(text: str) -> str:
 
 
 class ShortcutSemanticsContract(unittest.TestCase):
+    def test_file_list_shortcuts_require_live_owned_input(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = WINDOW.read_text(encoding="utf-8-sig")
+        start = source.find("    bool MainWindow::FileListOwnsShortcutInput(")
+        if start < 0:
+            start = source.index("    void MainWindow::OnLeftFileKeyDown(")
+        tail = source[start:].rsplit("\n}", 1)[0]
+        probe = Path(__file__).with_name("native_file_shortcut_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-file-shortcut-owner-") as folder:
+            temp = Path(folder)
+            (temp/"file-shortcut-owner.inc").write_text(tail, encoding="utf-8")
+            exe = temp/"probe.exe"
+            cc = subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                 "-I",str(temp),str(probe),"-o",str(exe)],
+                                text=True,capture_output=True,timeout=45)
+            self.assertEqual(cc.returncode,0,cc.stdout+cc.stderr)
+            result = subprocess.run([str(exe)],text=True,capture_output=True,timeout=15)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),11)
+
     def test_owned_f5_gui_refresh_recognizes_only_accepted_local_completions(self):
         # Executable static contract: do not import the GUI driver because it
         # launches a native process on import. Preserve product success wording.
