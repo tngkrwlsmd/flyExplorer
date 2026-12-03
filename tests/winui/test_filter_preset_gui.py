@@ -207,6 +207,21 @@ try:
     print("FILTER_PRESET_STYLED_BADGE_AND_SCHEMA2_PASS",True,flush=True)
     print("FILTER_PRESET_SAVE_APPLY_MASK_PASS",True,flush=True)
 
+    # The only match sits after the old 64-character pane-editor limit.
+    long_masks=("never-first-long-pattern-for-owned-filter.tmp;"
+                "never-second-long-pattern-for-owned-filter.tmp;beta.h")
+    assert long_masks.index("beta.h")>64 and len(long_masks)<=260
+    masks.set_edit_text(long_masks)
+    until(lambda:masks.get_value()==long_masks,
+          "long owned preset did not reach its editor",5)
+    click_owned(win,p,hwnd,"FilterRuleApplyButton")
+    until(lambda:win.child_window(auto_id="LeftNameFilterBox").get_value()==long_masks and
+          any("beta.h" in row for row in row_texts(win)) and
+          all("alpha.cpp" not in row and "notes.txt" not in row for row in row_texts(win)),
+          "long preset lost the last mask or kept old matches",10)
+    assert preset_file.read_text(encoding="utf-8")==saved
+    print("FILTER_PRESET_FULL_EXPRESSION_APPLIED_PASS",True,flush=True)
+
     filt=win.child_window(auto_id="LeftNameFilterBox")
     files=win.child_window(auto_id="LeftFiles")
     files.set_focus()

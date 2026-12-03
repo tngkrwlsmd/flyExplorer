@@ -46,6 +46,18 @@ class FilterPresetContracts(unittest.TestCase):
             "bool Store::matches(",1)[0]
         self.assertIn("if(!splitMasks(expression,tokens))return {};",normalize)
 
+    def test_preset_and_both_pane_editors_share_the_full_mask_bound(self):
+        header=read("src/base/filter_rule_store.h")
+        limit=int(re.search(r"kMaxMasks\s*=\s*(\d+)",header).group(1))
+        xaml=read("app/winui/MainWindow.xaml")
+        for name in ("FilterRuleMasksEdit","LeftNameFilterBox","RightNameFilterBox"):
+            textbox=xaml.split('<TextBox x:Name="'+name+'"',1)[1].split("/>",1)[0]
+            self.assertIn('MaxLength="'+str(limit)+'"',textbox)
+        app=read("app/winui/MainWindow.xaml.cpp")
+        change=app.split("void MainWindow::OnNameFilterChanged(",1)[1].split(
+            "void MainWindow::OnLoadMoreFiles(",1)[0]
+        self.assertIn("if(text.size()>fxfile::filterrules::Store::kMaxMasks)return;",change)
+
     def test_manager_is_user_visible_and_panel_exclusive(self):
         xaml=read("app/winui/MainWindow.xaml")
         features=read("app/winui/filter_rule_features.cpp")

@@ -2772,7 +2772,7 @@ namespace winrt::FlyExplorer::implementation
                        name==L"RightNameFilterBox"?1:-1;
         if(side<0)return;
         auto text=std::wstring(input.Text().c_str());
-        if(text.size()>64)return;
+        if(text.size()>fxfile::filterrules::Store::kMaxMasks)return;
         auto& state=ActiveWindowTab().fileLists[side];
         auto const& pane=ActiveWindowTab().model.panes[side];
         auto const& session=pane.tabs[pane.active];
