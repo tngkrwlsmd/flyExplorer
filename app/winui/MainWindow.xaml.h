@@ -81,6 +81,8 @@ namespace winrt::FlyExplorer::implementation
         void UpdateCaptionButtonTheme();
         void ExecuteFileCommand(fxfile::filecommand::Kind kind);
         void BeginFileNameCommand(fxfile::filecommand::Kind kind);
+        bool IsCurrentNameCommandSelection(int side,
+            Microsoft::UI::Xaml::Controls::ListView const& view,IInspectable const& picked);
         void ToggleNameFilter(int side);
         void OnLeftTabSelectionChanged(IInspectable const&,
             Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);

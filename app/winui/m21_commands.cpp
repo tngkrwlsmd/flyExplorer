@@ -422,6 +422,23 @@ void MainWindow::OnRenameSelected(
  IInspectable const&,RoutedEventArgs const&){
  BeginFileNameCommand(fxfile::filecommand::Kind::RenameSelected);
 }
+bool MainWindow::IsCurrentNameCommandSelection(
+ int side,ListView const& view,IInspectable const& picked){
+ if(mClosing||mPopulatingFileLists||side<0||side>1||!picked)return false;
+ auto const& window=ActiveWindowTab();
+ if(window.model.activePane!=side||(side==1&&!window.model.split))return false;
+ auto const& pane=window.model.panes[side];
+ auto const& visible=window.fileLists[side];
+ if(pane.active>=pane.routeIds.size()||!pane.routeIds[pane.active]||
+    visible.visibleRoute!=pane.routeIds[pane.active]||
+    visible.visibleTab!=pane.active)return false;
+ try{
+  const auto owner=view.Tag();
+  std::uint32_t index{};
+  return owner&&winrt::unbox_value<std::uint64_t>(owner)==window.identity&&
+         view.Items().IndexOf(picked,index);
+ }catch(...){return false;}
+}
 void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
  if(mFileOperations.busy()||mFileOperations.pendingConfirmationToken()){
   StatusText().Text(L"이전 파일 작업이 완료될 때까지 기다려 주세요.");
@@ -469,6 +486,10 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
    return;
   }
   const auto picked=view.SelectedItem();
+  if(!IsCurrentNameCommandSelection(side,view,picked)){
+   StatusText().Text(L"현재 목록에서 파일 또는 폴더를 다시 선택하세요.");
+   return;
+  }
   const auto row=picked.try_as<ListViewItem>();
   if(!row||!row.Tag()){
    StatusText().Text(L"파일 또는 폴더를 선택하세요.");
@@ -580,6 +601,12 @@ void MainWindow::ExecuteFileCommand(fxfile::filecommand::Kind kind){
          return;
      }
      const auto picked=view.SelectedItem();
+     if(!IsCurrentNameCommandSelection(side,view,picked)){
+      mPendingNameEdit.reset();
+      fileBar()->EndNameEdit();
+      StatusText().Text(L"현재 목록에서 파일 또는 폴더를 다시 선택하세요.");
+      return;
+     }
      const auto row=picked.try_as<ListViewItem>();
      if(!row||!row.Tag()){
          StatusText().Text(L"파일 또는 폴더를 선택하세요.");
