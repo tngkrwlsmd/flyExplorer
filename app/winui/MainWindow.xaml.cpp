@@ -2669,7 +2669,12 @@ namespace winrt::FlyExplorer::implementation
            ActiveWindowTab().identity!=mDetailColumnPointerWindowIdentity||
            ActiveWindowTab().model.activePane!=mDetailColumnPointerSide||
            ActiveWindowTab().model.panes[mDetailColumnPointerSide].active!=
-               mDetailColumnPointerPaneTab){
+               mDetailColumnPointerPaneTab||
+           ActiveWindowTab().fileLists[mDetailColumnPointerSide].viewMode!=
+               FileViewMode::Details||
+           DetailLayoutProfile(mDetailColumnPointerSide)<
+               (mDetailColumnPointerColumn==0?2:
+                mDetailColumnPointerColumn==1?3:1)){
             mDetailColumnPointerDrag=false;
             mDetailColumnPointerSide=-1;
             mDetailColumnPointerColumn=-1;

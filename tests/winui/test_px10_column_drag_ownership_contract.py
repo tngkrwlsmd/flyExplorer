@@ -49,6 +49,11 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
             "ActiveWindowTab().model.activePane!=mDetailColumnPointerSide",
             "ActiveWindowTab().model.panes[mDetailColumnPointerSide].active!=",
             "mDetailColumnPointerPaneTab",
+            "ActiveWindowTab().fileLists[mDetailColumnPointerSide].viewMode!=",
+            "FileViewMode::Details",
+            "DetailLayoutProfile(mDetailColumnPointerSide)<",
+            "mDetailColumnPointerColumn==0?2:",
+            "mDetailColumnPointerColumn==1?3:1",
         ):
             self.assertIn(predicate, body)
         for canceled in (
@@ -58,8 +63,11 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
             "mDetailColumnDragTimer.Stop();",
         ):
             self.assertIn(canceled, body)
-        self.assertLess(body.index("mDetailColumnPointerPaneTab){"),
-                        body.index("POINT next{};"))
+        write_guard = body.split("POINT next{};", 1)[0]
+        self.assertLess(write_guard.index("mDetailColumnPointerPaneTab||"),
+                        write_guard.index("DetailLayoutProfile(mDetailColumnPointerSide)<"))
+        self.assertLess(write_guard.index("DetailLayoutProfile(mDetailColumnPointerSide)<"),
+                        write_guard.index("mDetailColumnPointerDrag=false;"))
         self.assertLess(body.index("POINT next{};"),
                         body.index("auto& state=ActiveWindowTab().fileLists["))
         for prior_limit in (
