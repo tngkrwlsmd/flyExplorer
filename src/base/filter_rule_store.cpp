@@ -73,18 +73,6 @@ bool splitMasks(
     return !result.empty();
 }
 
-std::wstring normalizeMasks(std::wstring const& expression)
-{
-    std::vector<std::wstring> tokens;
-    if(!splitMasks(expression,tokens))return {};
-    std::wstring value;
-    for(auto const& token:tokens){
-        if(!value.empty())value+=L';';
-        value+=token;
-    }
-    return value;
-}
-
 bool wildcardMatch(std::wstring const& value,std::wstring const& pattern)
 {
     std::size_t v=0,p=0,star=std::wstring::npos,retry=0;
@@ -184,12 +172,18 @@ std::wstring Store::privatePath()
     return dir.empty()?L"":dir+L"\\filter-rules-v1.txt";
 }
 
-bool Store::validExpression(std::wstring const& expression) noexcept
+std::wstring Store::normalizeExpression(std::wstring const& expression) noexcept
 {
     try{
         std::vector<std::wstring> tokens;
-        return splitMasks(expression,tokens);
-    }catch(...){return false;}
+        if(!splitMasks(expression,tokens))return {};
+        std::wstring value;
+        for(auto const& token:tokens){
+            if(!value.empty())value+=L';';
+            value+=token;
+        }
+        return value;
+    }catch(...){return {};}
 }
 
 bool Store::matches(
@@ -218,7 +212,7 @@ MutationResult Store::add(
     std::wstring name,std::wstring masks,int color,int icon) noexcept
 {
     try{
-        masks=normalizeMasks(masks);
+        masks=normalizeExpression(masks);
         if(!validName(name)||masks.empty()||
            color<0||color>kMaxColor||icon<0||icon>kMaxIcon)
             return MutationResult::Invalid;
@@ -237,7 +231,7 @@ MutationResult Store::update(
 {
     try{
         if(index>=mItems.size())return MutationResult::NotFound;
-        masks=normalizeMasks(masks);
+        masks=normalizeExpression(masks);
         if(!validName(name)||masks.empty()||
            color<0||color>kMaxColor||icon<0||icon>kMaxIcon)
             return MutationResult::Invalid;

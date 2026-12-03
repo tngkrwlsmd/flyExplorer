@@ -34,6 +34,18 @@ class FilterPresetContracts(unittest.TestCase):
         self.assertIn("fxfile::filterrules::Store::matches(",app)
         self.assertNotIn("std::search(label.begin()",app)
 
+    def test_apply_uses_the_same_normalized_masks_as_save(self):
+        store=read("src/base/filter_rule_store.cpp")
+        features=read("app/winui/filter_rule_features.cpp")
+        apply=features.split("void MainWindow::OnApplyFilterRule(",1)[1].split(
+            "void MainWindow::OnDeleteFilterRule(",1)[0]
+        self.assertIn("const auto masks=fxfile::filterrules::Store::normalizeExpression(",apply)
+        self.assertLess(apply.index("if(masks.empty())"),apply.index("box.Text(hstring(masks));"))
+        self.assertEqual(store.count("masks=normalizeExpression(masks);"),2)
+        normalize=store.split("std::wstring Store::normalizeExpression(",1)[1].split(
+            "bool Store::matches(",1)[0]
+        self.assertIn("if(!splitMasks(expression,tokens))return {};",normalize)
+
     def test_manager_is_user_visible_and_panel_exclusive(self):
         xaml=read("app/winui/MainWindow.xaml")
         features=read("app/winui/filter_rule_features.cpp")

@@ -145,8 +145,9 @@ void MainWindow::OnSaveFilterRule(
 void MainWindow::OnApplyFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
-    const auto masks=std::wstring(FilterRuleMasksEdit().Text().c_str());
-    if(!fxfile::filterrules::Store::validExpression(masks)){
+    const auto masks=fxfile::filterrules::Store::normalizeExpression(
+        std::wstring(FilterRuleMasksEdit().Text().c_str()));
+    if(masks.empty()){
         StatusText().Text(
             L"필터 규칙을 확인하세요. 세미콜론 사이에는 비어 있지 않은 이름/마스크가 필요합니다.");
         return;

@@ -43,7 +43,9 @@ public:
     bool erase(std::size_t index) noexcept;
 
     static std::wstring privatePath();
-    static bool validExpression(std::wstring const& expression) noexcept;
+    // Same validation and whitespace rules for saving and applying a preset.
+    // An empty return denotes an invalid preset expression.
+    static std::wstring normalizeExpression(std::wstring const& expression) noexcept;
     static bool matches(
         std::wstring const& filename,
         std::wstring const& expression) noexcept;
