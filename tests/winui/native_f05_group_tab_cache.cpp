@@ -116,6 +116,21 @@ int main() {
     assert(removed.groupTabCache.route()==0&&
            !removed.groupTabCache.enabled()&&!removed.groupTabCache.pending());
     assert(!removed.groupCollapse.matches(activeRoute,1,0));
+    TabGrouping refresh;
+    refresh.switchTo(404,0,0);
+    assert(!refresh.pauseForRefresh());
+    refresh.choose(fxfile::filegroup::Mode::Type);
+    assert(refresh.toggle(L".txt"));
+    assert(refresh.pauseForRefresh()&&refresh.pending()&&!refresh.enabled());
+    assert(!refresh.toggle(L".txt"));
+    assert(!refresh.onCompleteModel(false,true));
+    assert(!refresh.onCompleteModel(true,false));
+    assert(refresh.onCompleteModel(true,true)&&refresh.isCollapsed(L".txt"));
+    // Opt-out while metadata is pending must not resurrect a group.
+    assert(refresh.pauseForRefresh());
+    refresh.disable();
+    assert(!refresh.onCompleteModel(true,true));
+    std::cout<<"F05_SAME_FOLDER_REFRESH_DISCLOSURE_PASS\n";
     std::cout<<"F05_PANE_TAB_REBASE_NATIVE_PASS\n";
     std::cout<<"F05_NATIVE_PER_TAB_GROUPING_PASS\n";
 }

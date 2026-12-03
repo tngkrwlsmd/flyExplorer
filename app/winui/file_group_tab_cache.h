@@ -61,6 +61,14 @@ public:
             collapse_.shiftTabAfterClose(removed,side);
         }
     }
+    // Preserve disclosure while a same-folder refresh replaces metadata.
+    // The owner has already checked the current route, tab and folder.
+    bool pauseForRefresh() noexcept {
+        if(!enabled_)return false;
+        enabled_=false;
+        pending_=true;
+        return true;
+    }
     // A pending tab resumes only when the exact current model is complete.
     bool onCompleteModel(bool metadataCurrent, bool enumerationComplete) {
         if (pending_ && metadataCurrent && enumerationComplete && route_!=0) {

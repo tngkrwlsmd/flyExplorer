@@ -44,6 +44,20 @@ class F05WinUIGroupIntegrationContract(unittest.TestCase):
         self.assertIn("item.Click(guarded(",background)
         self.assertNotIn("groupTabCache.choose(",background)
 
+    def test_same_folder_refresh_preserves_group_intent_before_cache_invalidation(self):
+        result=WINDOW_CPP.split("void MainWindow::OnNativeResult(",1)[1].split(
+            "void MainWindow::OnNativeChange(",1)[0]
+        rebuild=result.split("files.groupTabCache.pauseForRefresh()",1)[0].rsplit(
+            "if(completed.active){",1)[1]
+        for token in ("files.visibleTab==pane.active",
+                      "files.visibleRoute==pane.routeIds[pane.active]",
+                      "completed.action==Action::Refresh",
+                      "folder==files.renderedFolder"):
+            self.assertIn(token,rebuild)
+        after=result.split("files.groupTabCache.pauseForRefresh()",1)[1]
+        self.assertLess(after.index("files.groupTabCache.disable()"),
+                        after.index("ClearFileDetails(completed.side);"))
+
     def test_old_disclosure_cannot_toggle_a_rebuilt_or_replaced_view(self):
         fill=WINDOW_CPP.split("void MainWindow::FillFiles(int side)",1)[1]
         self.assertIn("groupRenderGeneration=++state.groupRenderGeneration;",fill)

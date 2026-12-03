@@ -2164,6 +2164,25 @@ namespace winrt::FlyExplorer::implementation
                 RefreshHomeOverview();
         }
         if(completed.active){
+            if(completed.kind==Kind::Applied){
+                auto const& pane=ActiveWindowTab().model.panes[completed.side];
+                auto& files=ActiveWindowTab().fileLists[completed.side];
+                if(files.visibleTab==pane.active&&
+                   files.visibleRoute==pane.routeIds[pane.active]&&
+                   !files.renderedFolder.empty()){
+                    auto const& folder=pane.tabs[pane.active].snapshot().parsingName;
+                    if(completed.action==Action::Refresh&&
+                       folder==files.renderedFolder&&
+                       files.groupTabCache.pauseForRefresh()){
+                        files.groupByType=false;
+                    }else if(folder!=files.renderedFolder&&
+                             files.groupTabCache.pending()){
+                        // A different folder on the same route must not
+                        // restore disclosure retained for the old folder.
+                        files.groupTabCache.disable();
+                    }
+                }
+            }
             ClearFileDetails(completed.side);
             // PaneTab activity is not the active pane. An inactive right
             // result must not replace the left pane's real failure with a
