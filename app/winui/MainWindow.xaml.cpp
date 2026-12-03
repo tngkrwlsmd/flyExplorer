@@ -3971,21 +3971,23 @@ namespace winrt::FlyExplorer::implementation
                     ui->QueueSelectionPresentationUpdate();
                 }
             });
-            row.KeyDown([weak,side](IInspectable const&,
+            row.KeyDown([weak,side](IInspectable const& sender,
                 Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args){
                 if(args.Key()!=Windows::System::VirtualKey::Enter)return;
                 const bool control=(::GetKeyState(VK_CONTROL)&0x8000)!=0;
                 const bool shift=(::GetKeyState(VK_SHIFT)&0x8000)!=0;
                 const bool alt=(::GetKeyState(VK_MENU)&0x8000)!=0;
-                if(alt&&!control&&!shift){
-                    if(auto ui=weak.get())
-                        ui->ShowExternalWindowsContextMenu(side,true);
-                    args.Handled(true);
-                    return;
-                }
-                if(control||shift||alt)return;
-                if(auto ui=weak.get())ui->OpenSelectedFolder(side);
+                if(control||shift)return;
+                // Consume a late Enter even for a discarded row so it
+                // cannot bubble to the ListView and open its new selection.
                 args.Handled(true);
+                const auto ui=weak.get();
+                if(!ui||ui->mClosing)return;
+                auto view=side==0?ui->LeftFiles():ui->RightFiles();
+                std::uint32_t currentIndex=0;
+                if(!view.Items().IndexOf(sender,currentIndex))return;
+                if(alt)ui->ShowExternalWindowsContextMenu(side,true);
+                else ui->OpenSelectedFolder(side);
             });
             row.CanDrag(true);
             using Microsoft::UI::Xaml::Input::PointerEventHandler;
