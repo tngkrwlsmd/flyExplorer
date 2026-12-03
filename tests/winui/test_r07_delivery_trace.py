@@ -40,6 +40,14 @@ class R07DeliveryTraceTests(unittest.TestCase):
              "POST_RESULT_CONFLICT"),
             (["POST_CALLED", "POST_ACCEPTED", "POST_EXCEPTION"],
              "POST_RESULT_CONFLICT"),
+            (["POST_CALLED", "POST_REJECTED", "POST_EXCEPTION"],
+             "POST_RESULT_CONFLICT"),
+            (["POST_CALLED", "POST_REJECTED", "UI_TASK_ENTERED"],
+             "POST_RESULT_CONFLICT"),
+            (["POST_CALLED", "POST_EXCEPTION", "UI_TASK_DISPATCH"],
+             "POST_RESULT_CONFLICT"),
+            (["POST_CALLED", "POST_REJECTED", "ON_FILE_COMPLETION"],
+             "POST_RESULT_CONFLICT"),
         ):
             with self.subTest(stages=stages):
                 self.assertEqual(observed_delivery_boundary(stages), expected)

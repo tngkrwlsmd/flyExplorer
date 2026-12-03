@@ -17,9 +17,15 @@ def observed_delivery_boundary(lines: list[str] | None) -> str:
     observed = set(lines)
     if any(line and line not in _STAGES for line in observed):
         return "TRACE_INVALID"
-    if "POST_ACCEPTED" in observed and (
-        "POST_REJECTED" in observed or "POST_EXCEPTION" in observed
-    ):
+    outcomes = observed & {"POST_ACCEPTED", "POST_REJECTED", "POST_EXCEPTION"}
+    ui_seen = bool(observed & {
+        "UI_TASK_ENTERED", "UI_TASK_DISPATCH", "ON_FILE_COMPLETION",
+    })
+    if len(outcomes) > 1 or (ui_seen and bool(
+        outcomes & {"POST_REJECTED", "POST_EXCEPTION"}
+    )):
+        # For one operation a rejected enqueue cannot run the UI task.
+        # Mixed evidence must not be mistaken for a real queue failure.
         return "POST_RESULT_CONFLICT"
     if "POST_CALLED" not in observed:
         return "POST_NOT_OBSERVED"
