@@ -71,6 +71,10 @@ def classify(paths: list[str], message: str) -> tuple[str, str]:
 
 def _test_area(path: str) -> set[str]:
     name = PurePosixPath(path).name.lower()
+    if name in {"test_file_open_association_contract.py",
+                "test_recent_activity_contract.py",
+                "test_home_overview_contract.py"}:
+        return {"core"}
     if any(token in name for token in ("search", "filter_preset")):
         return {"search"}
     if any(token in name for token in ("session", "workspace_restore")):

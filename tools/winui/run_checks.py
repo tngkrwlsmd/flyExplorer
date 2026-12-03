@@ -37,8 +37,15 @@ FULL_GUI_CI_MAX_TIMEOUT_SECONDS = 940
 FULL_GUI_CI_FOCUSED_PLUS_CHAIN_SECONDS = 1140
 GUI_CHAIN_BUDGET_ENV = "FLY_OWNED_GUI_CHAIN_BUDGET_SECONDS"
 
+FILE_OPEN_ACTIVITY_CONTRACTS = [
+    "tests/winui/test_file_open_association_contract.py",
+    "tests/winui/test_recent_activity_contract.py",
+    "tests/winui/test_home_overview_contract.py",
+]
+
 PRODUCT_SUITES = {
     "core": [
+        *FILE_OPEN_ACTIVITY_CONTRACTS,
         "tests/winui/test_arch_contract.py",
         "tests/winui/test_m26_fluent_contract.py",
         "tests/winui/test_file_display_options_contract.py",
@@ -77,6 +84,7 @@ PRODUCT_SUITES = {
         "tests/winui/test_filter_preset_contract.py",
     ],
     "file-operations": [
+        *FILE_OPEN_ACTIVITY_CONTRACTS,
         "tests/winui/test_file_operation_controller_contract.py",
         "tests/winui/test_transfer_confirmation_identity_contract.py",
         "tests/winui/test_shell_explorer_delegate_contract.py",

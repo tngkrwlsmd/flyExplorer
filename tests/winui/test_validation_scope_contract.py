@@ -1,6 +1,8 @@
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "tools/winui/resolve_validation_scope.py"
@@ -70,6 +72,32 @@ class ValidationScopeContractTests(unittest.TestCase):
             {"identity-settings"},
             self.areas(["src/base/ui_preferences.cpp"]),
         )
+
+    def test_recent_history_and_file_open_contracts_follow_both_call_sites(self):
+        with patch.object(sys, "path", [str(MODULE_PATH.parent), *sys.path]):
+            import run_checks
+        contracts = [
+            "tests/winui/test_file_open_association_contract.py",
+            "tests/winui/test_recent_activity_contract.py",
+            "tests/winui/test_home_overview_contract.py",
+        ]
+        for path in (
+            "app/winui/MainWindow.xaml.cpp",
+            "app/winui/m19_features.cpp",
+            "app/winui/m22_transfers.cpp",
+            "app/winui/recent_activity_controller.h",
+            "app/winui/file_open_controller.h",
+            *contracts,
+        ):
+            with self.subTest(path=path):
+                selected = run_checks.product_contracts(self.areas([path]))
+                for contract in contracts:
+                    self.assertEqual(selected.count(contract), 1)
+                self.assertEqual(self.classify([path]),
+                                 "source" if path in contracts else "release")
+        selected = run_checks.product_contracts({"core", "file-operations"})
+        for contract in contracts:
+            self.assertEqual(selected.count(contract), 1)
 
     def test_unknown_base_source_fails_conservatively_to_all_product_areas(self):
         self.assertEqual(
