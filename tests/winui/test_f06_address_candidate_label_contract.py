@@ -43,6 +43,14 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
             self.assertIn("F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS",
                           run.stdout)
 
+    def test_suggestion_owner_reuses_the_render_pane_snapshot(self):
+        render = SOURCE.split("void MainWindow::UpdateAddressSuggestions()", 1)[1].split(
+            "void MainWindow::OnAddressTextChanged(", 1)[0]
+        self.assertEqual(render.count("const int activeSide=model.activePane;"), 1)
+        self.assertIn("activePane.routeIds[activePane.active],activeSide", render)
+        self.assertLess(render.index("offerChildren(activeSide,activePane.active)"),
+                        render.index("mAddressSuggestionOwner={draft"))
+
     def test_candidate_tail_visible_and_full_path_preserved(self):
         source=SOURCE.split("void MainWindow::UpdateAddressSuggestions()",1)[1].split(
             "void MainWindow::OnAddressTextChanged(",1)[0]

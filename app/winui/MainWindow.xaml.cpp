@@ -4887,13 +4887,9 @@ namespace winrt::FlyExplorer::implementation
         // existing Enter submission usable without disk or network probing.
         AddressSuggestionEmptyText().Visibility(
             choices.empty()?Visibility::Visible:Visibility::Collapsed);
-        const int activeSide=model.activePane;
-        if(activeSide>=0&&activeSide<=1){
-            auto const& pane=model.panes[activeSide];
-            if(pane.active<pane.routeIds.size())
-                mAddressSuggestionOwner={draft,ActiveWindowTab().identity,
-                    pane.routeIds[pane.active],activeSide};
-        }
+        if(activePane.active<activePane.routeIds.size())
+            mAddressSuggestionOwner={draft,ActiveWindowTab().identity,
+                activePane.routeIds[activePane.active],activeSide};
         panel.Visibility(Visibility::Visible);
     }
     void MainWindow::OnAddressTextChanged(IInspectable const&,
