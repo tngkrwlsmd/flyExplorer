@@ -3,6 +3,9 @@
 Source contracts only; they do not replace owned interactive GUI acceptance.
 """
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -78,6 +81,25 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
         self.assertLess(tail.index("hadSelection&&view.SelectedItems().Size()==0"),
                         tail.index("UpdateFooterSummary();"))
         self.assertIn("QueueTextPreview();",tail)
+
+
+    def test_late_added_item_must_still_be_selected(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start = self.handler.index("        bool newlySelectedFile=false;")
+        end = self.handler.index("        UpdateSelectionChrome();", start)
+        fixture = Path(__file__).with_name("native_px10_selection_focus.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-selection-owner-") as tmp:
+            folder = Path(tmp)
+            (folder / "selection-focus.inc").write_text(self.handler[start:end], encoding="utf-8")
+            exe = folder / "probe.exe"
+            build = subprocess.run([compiler, "-std=c++20", "-I", str(folder), str(fixture),
+                                    "-o", str(exe)], capture_output=True, text=True, timeout=40)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.count("PASS "), 7)
 
 
 if __name__=="__main__":

@@ -4635,9 +4635,10 @@ namespace winrt::FlyExplorer::implementation
             auto row=candidate.try_as<ListViewItem>();
             if(!row||!row.Tag())continue;
             std::uint32_t currentIndex=0;
-            // A stale AddedItems row can still have a valid Shell Tag.
-            // Only a member of the current ListView can change pane focus.
-            if(view.Items().IndexOf(candidate,currentIndex))
+            std::uint32_t selectedIndex=0;
+            // A delayed AddedItems row can still be visible but deselected.
+            if(view.Items().IndexOf(candidate,currentIndex)&&
+               view.SelectedItems().IndexOf(candidate,selectedIndex))
                 newlySelectedFile=true;
         }
         if(newlySelectedFile&&ActiveWindowTab().model.activePane!=side)
