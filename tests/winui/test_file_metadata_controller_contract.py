@@ -67,6 +67,20 @@ class FileMetadataControllerContract(unittest.TestCase):
         self.assertNotIn("sizeKnown",detail)
         self.assertNotIn("dateKnown",detail)
 
+    def test_metadata_settlement_repaints_only_the_selected_pane(self):
+        ui=read("app/winui/MainWindow.xaml.cpp")
+        part=ui.split("void MainWindow::ScheduleFileMetadata(",1)[1].split(
+            "void MainWindow::ScheduleFileDetails(",1)[0]
+        settle=part.split("auto& state=ui->ActiveWindowTab().fileLists[side];",1)[1]
+        self.assertIn("ownsInfoPane=side==ui->ActiveWindowTab().model.activePane;",settle)
+        self.assertEqual(settle.count("if(!ownsInfoPane)return;"),2)
+        self.assertEqual(settle.count("ui->UpdateFileInfoPane();"),2)
+        for branch in settle.split("ui->FillFiles(side);")[1:]:
+            self.assertLess(branch.index("if(!ownsInfoPane)return;"),
+                            branch.index("ui->UpdateFileInfoPane();"))
+            self.assertLess(branch.index("ui->UpdateFileInfoPane();"),
+                            branch.index("ui->StatusText().Text("))
+
     def test_metadata_sort_never_silently_falls_back_to_name_order(self):
         main=read("app/winui/MainWindow.xaml.cpp")
         transfers=read("app/winui/m22_transfers.cpp")

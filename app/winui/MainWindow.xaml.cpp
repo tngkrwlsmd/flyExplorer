@@ -2301,16 +2301,18 @@ namespace winrt::FlyExplorer::implementation
                         snapshot.children.size()==count;
                     if(!indexedComplete&&!residentComplete)return;
                     auto& state=ui->ActiveWindowTab().fileLists[side];
+                    const bool ownsInfoPane=side==ui->ActiveWindowTab().model.activePane;
                     if(completed.error!=ERROR_SUCCESS){
                         state.invalidateMetadata();
                         if(indexedComplete){
                             state.indexedMetadataSort=false;
                             state.indexedNameProjection=false;
                             state.sortMode=0;
-                            if(side==ui->ActiveWindowTab().model.activePane)
-                                ui->fileBar()->SetSortIndex(0);
+                            if(ownsInfoPane)ui->fileBar()->SetSortIndex(0);
                         }
                         ui->FillFiles(side);
+                        if(!ownsInfoPane)return;
+                        ui->UpdateFileInfoPane();
                         ui->StatusText().Text(indexedComplete?
                             L"전체 메타데이터를 확인할 수 없어 정렬을 취소했습니다.":
                             completed.error==ERROR_TIMEOUT?
@@ -2320,6 +2322,10 @@ namespace winrt::FlyExplorer::implementation
                     }
                     state.metadata=std::move(completed.metadata);
                     ui->FillFiles(side);
+                    // FillFiles suppresses SelectionChanged while it restores
+                    // the same row. Repaint its cache-only details explicitly.
+                    if(!ownsInfoPane)return;
+                    ui->UpdateFileInfoPane();
                     if(state.sortMode>1)
                         ui->StatusText().Text(
                             L"파일 메타데이터 정렬을 적용했습니다.");
