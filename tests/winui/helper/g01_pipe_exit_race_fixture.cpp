@@ -17,6 +17,8 @@
 #include <cstdio>
 #include <cwchar>
 
+static constexpr DWORD kSyntheticNtStatus=0xC0000005u;
+
 static HANDLE ownedProcess=nullptr, releaseReply=nullptr;
 static bool scheduleRace=false, raceObserved=false;
 static bool eofMode=false, eofObserved=false, releaseOnPoll=false, cancelOnPoll=false;
@@ -149,6 +151,8 @@ static int helper(){
         ::CloseHandle(ready);
         if(::WaitForSingleObject(finish,3000)!=WAIT_OBJECT_0)return 89;
         ::CloseHandle(finish);
+        // Return a representative exception-class code without crashing the fixture.
+        if(wcscmp(mode,L"eof-ntstatus")==0)::ExitProcess(kSyntheticNtStatus);
         return (wcscmp(mode,L"eof-empty-7")==0||wcscmp(mode,L"eof-header")==0)?7:0;
     }
     return wcscmp(mode,L"nonzero")==0?7:0;
@@ -166,6 +170,7 @@ int wmain(int argc,wchar_t** argv){
         {L"nonzero",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
         {L"eof-empty-7",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
         {L"eof-empty-0",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
+        {L"eof-ntstatus",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
         {L"eof-header",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
         {L"eof-body",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
         {L"eof-hang",HRESULT_FROM_WIN32(ERROR_BROKEN_PIPE)},
@@ -202,7 +207,8 @@ int wmain(int argc,wchar_t** argv){
             result.hr==test.expected;
         if(SUCCEEDED(test.expected))ok=ok&&result.snapshot.folder.valid()&&
             result.snapshot.children.size()==(wcscmp(test.mode,L"large")==0?300u:0u);
-        const DWORD expectedExit=(wcscmp(test.mode,L"nonzero")==0||
+        const DWORD expectedExit=wcscmp(test.mode,L"eof-ntstatus")==0?kSyntheticNtStatus:
+            (wcscmp(test.mode,L"nonzero")==0||
             wcscmp(test.mode,L"eof-empty-7")==0||wcscmp(test.mode,L"eof-header")==0)?7:0;
         // Allow one clock-resolution/scheduling poll beyond the nominal five.
         // The local deterministic test separately asserts the exact 100ms deadline.
@@ -224,6 +230,6 @@ int wmain(int argc,wchar_t** argv){
     ::SetEnvironmentVariableW(L"FLY_G01_REPLY_MODE",nullptr);
     ::SetEnvironmentVariableW(L"FLY_G01_EOF_READY",nullptr);
     ::SetEnvironmentVariableW(L"FLY_G01_EXIT_EVENT",nullptr);
-    std::printf("G01_PIPE_TOTAL=13 FAILED=%d\n",failed);
+    std::printf("G01_PIPE_TOTAL=%zu FAILED=%d\n",sizeof(cases)/sizeof(cases[0]),failed);
     return failed?1:0;
 }
