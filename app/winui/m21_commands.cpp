@@ -231,6 +231,21 @@ MainWindow::StartPendingRenameRestoreForCurrentOwner(
 #endif
         return FileOperationController::StartStatus::StaleConfirmation;
     }
+#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)
+    if(auto rejection=readOwnedR07Environment(L"FLYEXPLORER_R07_OWNED_REJECT_POST_TRACE");
+       mOwnedR07RestoreRuntimeActive&&rejection&&
+       ownedR07PathUnderTemp(*rejection)&&
+       ::GetFileAttributesW(rejection->c_str())==INVALID_FILE_ATTRIBUTES&&
+       ::GetLastError()==ERROR_FILE_NOT_FOUND){
+        // Exercise only the restore's Post=false path, after the exact
+        // owned rename passed its receipt and origin guards. Leave the
+        // initial Rename command's queue delivery untouched.
+        post=[trace=std::move(*rejection)](FileOperationController::UiTask task){
+            if(task)writeOwnedR07Trace(trace,"RESTORE_POST_REJECTED\n",true);
+            return false;
+        };
+    }
+#endif
     const auto status=mFileOperations.startTakenRenameRestoreAsync(
         std::move(*taken),std::move(liveContext),
         std::move(post),std::move(completion));

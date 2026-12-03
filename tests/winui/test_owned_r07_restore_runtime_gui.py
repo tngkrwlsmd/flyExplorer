@@ -89,7 +89,7 @@ def file_identity(path: Path) -> tuple[int, int]:
     return stat.st_dev, stat.st_ino
 
 
-def run(config: str = "Release") -> None:
+def run(config: str = "Release", *, reject_restore_post: bool = False) -> None:
     assert config == "Release"
     # Never fall back to the normal product executable.
     exe = OUT / "winui-r07-owned" / config / "flyExplorer.exe"
@@ -129,6 +129,11 @@ def run(config: str = "Release") -> None:
         "FLYEXPLORER_R07_OWNED_DELIVERY_TRACE": str(delivery_trace),
         "FLYEXPLORER_R07_OWNED_WORKER_TRACE": str(worker_trace),
     }
+    rejection = Path(profile["TEMP"]) / "r07-rejected-post.txt"
+    # Do not inherit a rejection path into the positive case.
+    env.pop("FLYEXPLORER_R07_OWNED_REJECT_POST_TRACE", None)
+    if reject_restore_post:
+        env["FLYEXPLORER_R07_OWNED_REJECT_POST_TRACE"] = str(rejection)
     process = None
     hwnd = None
     passed = False
@@ -206,6 +211,25 @@ def run(config: str = "Release") -> None:
         if not owned_editor_focused():
             raise AssertionError("Refusing Enter outside the test-owned name editor")
         send_keys("{ENTER}")
+
+        if reject_restore_post:
+            wait_until(
+                lambda: rejection.is_file()
+                and rejection.read_text(encoding="ascii") == "RESTORE_POST_REJECTED\n"
+                and trace.is_file()
+                and trace.read_text(encoding="ascii").splitlines()[-1:] == ["STARTED"],
+                "test-owned restore did not reach forced queue rejection",
+                seconds=24, interval=.2,
+            )
+            lines = trace.read_text(encoding="ascii").splitlines()
+            assert lines in (["BEGIN", "STARTED"],
+                             ["BEGIN", "WAIT_NAV_REFRESH", "STARTED"]), lines
+            assert original.is_file() and not target.exists()
+            assert original.read_bytes() == payload
+            assert file_identity(original) == before_identity
+            assert process.poll() is None, "owned app exited during rejected Post"
+            print("R07_OWNED_RESTORE_POST_REJECTED_FILE_PRESERVED=PASS", flush=True)
+            return
 
         try:
             wait_until(
@@ -318,4 +342,6 @@ def run(config: str = "Release") -> None:
 
 
 if __name__ == "__main__":
-    run(sys.argv[1] if len(sys.argv) > 1 else "Release")
+    config = sys.argv[1] if len(sys.argv) > 1 else "Release"
+    run(config)
+    run(config, reject_restore_post=True)

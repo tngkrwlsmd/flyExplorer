@@ -387,6 +387,22 @@ class OwnedRestoreRuntimeBoundaryContract(unittest.TestCase):
         self.assertIn("completed.side,completed.tab,completed.request,settledOwnedRefresh", window)
         self.assertIn("completed.active&&completed.action==Action::Refresh", window)
 
+    def test_restore_post_rejection_is_test_only_and_receipt_gated(self):
+        commands = read("app/winui/m21_commands.cpp")
+        gui = read("tests/winui/test_owned_r07_restore_runtime_gui.py")
+        seam = commands.split("auto taken=mFileOperations.takeRenameRestoreCandidate", 1)[1].split(
+            "const auto status=mFileOperations.startTakenRenameRestoreAsync(", 1)[0]
+        self.assertIn("if(!taken)", seam)
+        self.assertIn("#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)", seam)
+        self.assertIn("mOwnedR07RestoreRuntimeActive&&rejection", seam)
+        self.assertIn("ownedR07PathUnderTemp(*rejection)", seam)
+        self.assertIn('writeOwnedR07Trace(trace,"RESTORE_POST_REJECTED\\n",true)', seam)
+        self.assertIn("return false;", seam)
+        self.assertNotIn("task();", seam)
+        self.assertIn('env.pop("FLYEXPLORER_R07_OWNED_REJECT_POST_TRACE", None)', gui)
+        self.assertIn("run(config, reject_restore_post=True)", gui)
+        self.assertIn("file_identity(original) == before_identity", gui)
+
     def test_runtime_completion_is_traced_once_before_owned_refresh(self):
         source = read("app/winui/m21_commands.cpp")
         callback = source.split(
