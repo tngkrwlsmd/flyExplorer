@@ -522,7 +522,13 @@ namespace winrt::FlyExplorer::implementation
         void UpdateSortPresentation(int side);
         void UpdateBreadcrumb(std::wstring const& address);
         void UpdateAddressSuggestions();
+        bool AddressSuggestionsMatchEdit();
         void HideAddressSuggestions();
+        struct AddressSuggestionOwner {
+            std::wstring draft;
+            std::uint64_t windowIdentity=0,route=0;
+            int side=-1;
+        } mAddressSuggestionOwner{};
         std::uint64_t mAddressFocusEpoch=0;
         bool mAddressSuggestionKeyboardFocus=false;
         void FillFiles(int side);

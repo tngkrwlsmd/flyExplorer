@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <functional>
@@ -38,6 +39,7 @@ struct Cell{
  void Visibility(::Visibility x){value=x;}
  void Opacity(double x){opacity=x;}
  void Text(hstring v){text=v;}
+ hstring Text()const{return text;}
  void SelectAll(){}
  void Focus(FocusState){*focused=-1;}
 };
@@ -59,6 +61,18 @@ struct MainWindow {
  std::uint64_t mAddressFocusEpoch=0;
  int focused=0;Cell panel,display,box;Rows rows;Queue queue;
  hstring lastOpened;
+ struct Active {
+  std::uint64_t identity=1;
+  struct Model {
+   int activePane=0;
+   struct Pane {std::size_t active=0;std::array<std::uint64_t,1> routeIds{7};};
+   std::array<Pane,2> panes;
+  } model;
+ } state;
+ struct Owner {hstring draft=L"new draft";std::uint64_t windowIdentity=1,route=7;int side=0;}
+    mAddressSuggestionOwner;
+ Active& ActiveWindowTab(){return state;}
+ bool AddressSuggestionsMatchEdit();
  MainWindow(){box.focused=&focused;}
  struct Weak{MainWindow* ptr;MainWindow* get()const{return ptr;}};
  Weak get_weak(){return {this};}
@@ -101,6 +115,21 @@ int main(){
  if(!refusesOldClick)std::cerr<<"removed candidate opened old path\n";
  if(!refusesOldEscape)std::cerr<<"removed candidate hid current rows\n";
  if(!keepsDraft||!refusesOldClick||!refusesOldEscape)return 1;
+ // The button still exists but its draft or WindowTab is no longer current.
+ w.box.text=L"another draft";
+ w.OnAddressSuggestionClicked(live,nullptr);
+ if(!w.lastOpened.empty()||w.rows.Size()!=2) {
+   std::cerr<<"retained candidate replaced changed draft\n";return 2;
+ }
+ w.box.text=L"new draft";
+ ++w.state.identity;
+ Input::KeyRoutedEventArgs wrongOwner{Key::Down};
+ dispatchKey(w,0,live,wrongOwner);
+ w.OnAddressSuggestionClicked(live,nullptr);
+ if(wrongOwner.handled||!w.lastOpened.empty()||w.rows.Size()!=2){
+   std::cerr<<"retained candidate changed a different window tab\n";return 3;
+ }
+ --w.state.identity;
  Input::KeyRoutedEventArgs down{Key::Down};
  dispatchKey(w,0,live,down);assert(down.handled&&w.focused==3);
  w.OnAddressSuggestionClicked(live,nullptr);

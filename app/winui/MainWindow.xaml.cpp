@@ -4707,8 +4707,21 @@ namespace winrt::FlyExplorer::implementation
             fxfile::shellnav::HistoryAction::Up),
             fxfile::shellnav::NavigationAction::Up);
     }
+    bool MainWindow::AddressSuggestionsMatchEdit()
+    {
+        auto const& active=ActiveWindowTab();
+        auto const& owner=mAddressSuggestionOwner;
+        const int side=active.model.activePane;
+        if(side<0||side>1||!owner.route||owner.side!=side||
+           owner.windowIdentity!=active.identity||
+           AddressBox().Text()!=hstring(owner.draft))return false;
+        auto const& pane=active.model.panes[side];
+        return pane.active<pane.routeIds.size()&&
+               pane.routeIds[pane.active]==owner.route;
+    }
     void MainWindow::HideAddressSuggestions()
     {
+        mAddressSuggestionOwner={};
         mAddressSuggestionKeyboardFocus=false;
         AddressSuggestionPanel().Visibility(Visibility::Collapsed);
     }
@@ -4719,12 +4732,14 @@ namespace winrt::FlyExplorer::implementation
         auto panel=AddressSuggestionPanel();
         auto rows=AddressSuggestionRows();
         rows.Children().Clear();
+        mAddressSuggestionOwner={};
         if(editor.Opacity()<0.5||
            editor.FocusState()==FocusState::Unfocused){
             panel.Visibility(Visibility::Collapsed);
             return;
         }
-        std::wstring prefix(editor.Text().c_str());
+        const std::wstring draft(editor.Text().c_str());
+        auto prefix=draft;
         if(!prefix.empty()&&prefix[0]==L'"')prefix.erase(0,1);
         if(prefix.size()<3||prefix.size()>1024){
             panel.Visibility(Visibility::Collapsed);
@@ -4832,8 +4847,8 @@ namespace winrt::FlyExplorer::implementation
                    key!=Windows::System::VirtualKey::Down)return;
                 if(auto ui=weak.get()){
                     if(ui->mClosing)return;
-                    if(ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible)
-                        return;
+                    if(ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible||
+                       !ui->AddressSuggestionsMatchEdit())return;
                     const auto siblings=ui->AddressSuggestionRows().Children();
                     if(candidateIndex>=siblings.Size())return;
                     auto candidate=sender.try_as<Button>();
@@ -4872,6 +4887,13 @@ namespace winrt::FlyExplorer::implementation
         // existing Enter submission usable without disk or network probing.
         AddressSuggestionEmptyText().Visibility(
             choices.empty()?Visibility::Visible:Visibility::Collapsed);
+        const int activeSide=model.activePane;
+        if(activeSide>=0&&activeSide<=1){
+            auto const& pane=model.panes[activeSide];
+            if(pane.active<pane.routeIds.size())
+                mAddressSuggestionOwner={draft,ActiveWindowTab().identity,
+                    pane.routeIds[pane.active],activeSide};
+        }
         panel.Visibility(Visibility::Visible);
     }
     void MainWindow::OnAddressTextChanged(IInspectable const&,
@@ -4884,7 +4906,8 @@ namespace winrt::FlyExplorer::implementation
     {
         auto button=sender.try_as<Button>();
         if(mClosing||!button||!button.Tag()||
-           AddressSuggestionPanel().Visibility()!=Visibility::Visible)return;
+           AddressSuggestionPanel().Visibility()!=Visibility::Visible||
+           !AddressSuggestionsMatchEdit())return;
         std::uint32_t liveIndex=0;
         if(!AddressSuggestionRows().Children().IndexOf(button,liveIndex))return;
         const auto path=std::wstring(unbox_value<hstring>(button.Tag()).c_str());

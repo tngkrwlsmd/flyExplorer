@@ -19,7 +19,9 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
             at = SOURCE.index(start)
             return SOURCE[at:SOURCE.index(end, at)]
 
-        functions = extract("    void MainWindow::OnAddressSuggestionClicked",
+        functions = extract("    bool MainWindow::AddressSuggestionsMatchEdit",
+                            "    void MainWindow::HideAddressSuggestions")
+        functions += extract("    void MainWindow::OnAddressSuggestionClicked",
                             "    void MainWindow::OnAddressKeyDown")
         functions += extract("    void MainWindow::OnAddressGotFocus",
                              "    void MainWindow::OnAddressDisplayClicked")
@@ -125,6 +127,24 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
         self.assertIn("}}),true);",candidate)
         for forbidden in ("OpenFolder(", "QueuePidl(", "FindFirstFile"):
             self.assertNotIn(forbidden,constructor)
+
+
+class F06AddressDraftOwnershipContract(unittest.TestCase):
+    def test_candidate_events_require_current_draft_and_context(self):
+        window=(Path(__file__).resolve().parents[2]/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        owns=window.split("bool MainWindow::AddressSuggestionsMatchEdit()",1)[1].split(
+            "void MainWindow::HideAddressSuggestions()",1)[0]
+        for token in ("owner.side!=side", "owner.windowIdentity!=active.identity",
+                      "AddressBox().Text()!=hstring(owner.draft)",
+                      "pane.routeIds[pane.active]==owner.route"):
+            self.assertIn(token,owns)
+        build=window.split("void MainWindow::UpdateAddressSuggestions()",1)[1].split(
+            "void MainWindow::OnAddressTextChanged(",1)[0]
+        self.assertIn("mAddressSuggestionOwner={draft,ActiveWindowTab().identity",build)
+        self.assertIn("!ui->AddressSuggestionsMatchEdit()",build)
+        click=window.split("void MainWindow::OnAddressSuggestionClicked(",1)[1].split(
+            "void MainWindow::OnAddressKeyDown(",1)[0]
+        self.assertLess(click.index("!AddressSuggestionsMatchEdit()"),click.index("OpenFolder(path)"))
 
 
 if __name__=="__main__":
