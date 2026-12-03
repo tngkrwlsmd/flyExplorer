@@ -111,7 +111,8 @@ class SearchControllerContracts(unittest.TestCase):
             "void MainWindow::OnSelectSearchRecent(",1)[0]
         for token in ("SearchController::sameContext(",
                       "mSearchResultContext,SearchContext()", "SelectedIndex()",
-                      "SelectedItem().try_as<TextBlock>()",
+                      "const auto picked=matches.SelectedItem();", "picked.try_as<TextBlock>()",
+                      "matches.Items().IndexOf(picked,liveIndex)",
                       "mSearchResultPaths[static_cast<std::size_t>(index)]",
                       "selected.is_absolute()", "selected.parent_path()",
                       "selected.lexically_normal()!=selected",

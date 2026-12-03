@@ -1118,7 +1118,12 @@ std::wstring MainWindow::SelectedSearchMatchPath(){
     const int index=SearchMatches().SelectedIndex();
     if(index<0||static_cast<std::size_t>(index)>=mSearchResultPaths.size())
         return {};
-    auto row=SearchMatches().SelectedItem().try_as<TextBlock>();
+    const auto matches=SearchMatches();
+    const auto picked=matches.SelectedItem();
+    std::uint32_t liveIndex{};
+    if(!picked||!matches.Items().IndexOf(picked,liveIndex)||
+       liveIndex!=static_cast<std::uint32_t>(index))return {};
+    auto row=picked.try_as<TextBlock>();
     if(!row||std::wstring(row.Text().c_str())!=
        mSearchResultPaths[static_cast<std::size_t>(index)])return {};
     return mSearchResultPaths[static_cast<std::size_t>(index)];

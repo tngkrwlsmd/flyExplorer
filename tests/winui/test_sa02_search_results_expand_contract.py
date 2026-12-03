@@ -157,7 +157,7 @@ class SearchResultsExpandContract(unittest.TestCase):
         self.assertIn("mSearchController.accept(completion,live)", feature)
         self.assertIn("mSearchResultPaths=completion.result.matches;", feature)
         self.assertIn("SearchMatches().SelectedIndex()", feature)
-        self.assertIn("QueuePath(mSearchResultContext.side,containingFolder)", feature)
+        self.assertIn("QueuePath(mSearchResultContext.side,containingFolder,true)", feature)
 
 
 if __name__ == "__main__":

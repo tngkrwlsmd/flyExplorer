@@ -25,6 +25,15 @@ class SearchRevealContracts(unittest.TestCase):
         self.assertNotIn("ShellExecute", command)
         self.assertNotIn("GetFileAttributes", command)
 
+    def test_selected_result_is_the_current_row_not_just_the_same_path(self):
+        feature = src("app/winui/m19_features.cpp")
+        selected = feature.split("std::wstring MainWindow::SelectedSearchMatchPath()", 1)[1].split(
+            "void MainWindow::OnSearchMatchSelectionChanged(", 1)[0]
+        member = selected.index("matches.Items().IndexOf(picked,liveIndex)")
+        self.assertLess(member, selected.index("row.Text()"))
+        self.assertIn("liveIndex!=static_cast<std::uint32_t>(index)", selected)
+        self.assertIn("mSearchResultPaths[static_cast<std::size_t>(index)]", selected)
+
     def test_completion_and_same_folder_open_are_explicit(self):
         ui = src("app/winui/MainWindow.xaml.cpp")
         complete = ui.split("void MainWindow::OnNativeResult(", 1)[1].split("void MainWindow::OnNativeChange(", 1)[0]
@@ -55,8 +64,8 @@ class SearchRevealContracts(unittest.TestCase):
         self.assertIn("!staleSearchPresentation&&",reveal)
         terminal=result.split("const bool continuation=",1)[1].split(
             "if(completed.kind==Kind::Extended)",1)[0]
-        self.assertIn("if(completed.active&&!staleSearchPresentation){",terminal)
-        self.assertIn('if(!staleSearchPresentation)\n                StatusText().Text(L"이전 탐색 결과를 무시했습니다.");',terminal)
+        self.assertIn("if(completed.active&&!staleSearchPresentation&&historyStatusOwner){",terminal)
+        self.assertIn('if(!staleSearchPresentation&&historyStatusOwner)\n                StatusText().Text(L"이전 탐색 결과를 무시했습니다.");',terminal)
         self.assertIn("continueRestore();",terminal)
 
     def test_render_reuses_exact_paths_and_clears_on_context_changes(self):
