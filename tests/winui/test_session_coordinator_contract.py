@@ -39,6 +39,18 @@ class SessionCoordinatorContract(unittest.TestCase):
         close=read(APP/"MainWindow.xaml.cpp")
         self.assertIn("mSessionCoordinator.prepareForClose();",close)
 
+    def test_save_notice_is_owned_even_when_preflight_fails(self):
+        surface=read(APP/"m23_session.cpp")
+        save=surface.split("void MainWindow::OnSavePrivateSession(",1)[1].split(
+            "void MainWindow::LoadPrivateSession(",1)[0]
+        attempt=save.index("const auto notice=++mSessionSaveNotice;")
+        self.assertLess(attempt, save.index("if(mFileOperations.busy())"))
+        self.assertLess(attempt, save.index("mSessionCoordinator.capture("))
+        completion=save.split("[weak,notice](bool ok)",1)[1]
+        self.assertIn("ui&&!ui->mClosing",completion)
+        self.assertLess(completion.index("ui->mSessionSaveNotice==notice"),
+                        completion.index("ui->StatusText().Text("))
+
     def test_manual_restore_reports_invalid_session_without_touching_tabs(self):
         impl=read(APP/"session_coordinator.cpp")
         load=impl.split("bool SessionCoordinator::load(",1)[1].split(

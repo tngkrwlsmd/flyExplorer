@@ -43,6 +43,9 @@ void MainWindow::InitializePrivateSession()
 void MainWindow::OnSavePrivateSession(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing)return;
+    // Even a save refused during preflight owns its own status message.
+    const auto notice=++mSessionSaveNotice;
     if(mFileOperations.busy()){
         StatusText().Text(
             L"진행 중인 파일 작업이 끝난 후 세션을 저장하세요.");
@@ -92,8 +95,9 @@ void MainWindow::OnSavePrivateSession(
         L"WinUI 개인 세션을 별도 스레드에서 안전하게 저장하는 중입니다...");
     if(!mSessionCoordinator.save(
         std::move(captured.value),std::move(post),
-        [weak](bool ok){
-            if(auto ui=weak.get()){
+        [weak,notice](bool ok){
+            if(auto ui=weak.get();ui&&!ui->mClosing&&
+               ui->mSessionSaveNotice==notice){
                 ui->StatusText().Text(ok?
                     L"개인 WinUI 세션을 저장했습니다. 다음 기본 실행에서 자동 복원합니다.":
                     L"개인 세션을 저장하지 못했습니다. 실제 로컬 폴더만 지원합니다.");
