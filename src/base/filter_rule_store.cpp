@@ -343,13 +343,14 @@ bool Store::saveTo(std::wstring const& path) const noexcept
 
 bool Store::load() noexcept
 {
-    mItems.clear();
     const auto path=privatePath();
     if(path.empty())return false;
     const DWORD attrs=::GetFileAttributesW(path.c_str());
     if(attrs==INVALID_FILE_ATTRIBUTES){
         const auto error=::GetLastError();
-        return error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND;
+        if(error!=ERROR_FILE_NOT_FOUND&&error!=ERROR_PATH_NOT_FOUND)return false;
+        mItems.clear();
+        return true;
     }
     if(attrs&FILE_ATTRIBUTE_DIRECTORY)return false;
     return loadFrom(path);
@@ -365,7 +366,18 @@ bool Store::save() const noexcept
     if(attrs==INVALID_FILE_ATTRIBUTES||
        !(attrs&FILE_ATTRIBUTE_DIRECTORY)||
        (attrs&FILE_ATTRIBUTE_REPARSE_POINT))return false;
-    return saveTo(privatePath());
+    const auto path=privatePath();
+    const DWORD existing=::GetFileAttributesW(path.c_str());
+    if(existing==INVALID_FILE_ATTRIBUTES){
+        const auto error=::GetLastError();
+        if(error!=ERROR_FILE_NOT_FOUND&&error!=ERROR_PATH_NOT_FOUND)return false;
+    }else{
+        if(existing&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))return false;
+        // Preserve a profile that could not be loaded instead of overwriting it.
+        Store onDisk;
+        if(!onDisk.loadFrom(path))return false;
+    }
+    return saveTo(path);
 }
 
 } // namespace fxfile::filterrules

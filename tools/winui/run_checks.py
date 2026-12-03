@@ -117,6 +117,7 @@ PRODUCT_SUITES = {
     ],
     "identity-settings": [
         "tests/winui/test_bookmark_contract.py",
+        "tests/winui/test_rule_store_profile_preservation.py",
         "tests/winui/test_preferences_coordinator_contract.py",
         "tests/winui/test_product_identity_contract.py",
     ],
