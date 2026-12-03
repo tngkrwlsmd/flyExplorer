@@ -401,6 +401,17 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("SearchScopeBox().Text(hstring(path));",quick)
         self.assertIn("SearchTermBox().Text(hstring(term));",quick)
 
+    def test_search_on_virtual_pane_clears_previous_filesystem_scope(self):
+        features=src("app/winui/m19_features.cpp")
+        toggle=features.split("void MainWindow::OnToggleSearch(",1)[1].split(
+            "void MainWindow::OnRunSearch(",1)[0]
+        self.assertIn("pane.active<pane.filesystemPaths.size()?",toggle)
+        self.assertIn("pane.filesystemPaths[pane.active]:std::wstring{};",toggle)
+        self.assertIn("    SearchScopeBox().Text(hstring(path));",toggle)
+        self.assertNotIn("if(!path.empty())SearchScopeBox()",toggle)
+        self.assertIn("SearchActiveScopeText().Text(path.empty()?",toggle)
+        self.assertIn("검색할 폴더를 직접 지정하세요.",toggle)
+
     def test_px06_scope_mode_and_partial_result_ui_are_explicit(self):
         xaml=src("app/winui/MainWindow.xaml")
         features=src("app/winui/m19_features.cpp")

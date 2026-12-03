@@ -826,11 +826,15 @@ void MainWindow::OnToggleSearch(
         return;
     }
     ShowSearchPanel();
-    auto& pane=ActiveWindowTab().model.panes[
+    auto const& pane=ActiveWindowTab().model.panes[
         static_cast<size_t>(ActiveWindowTab().model.activePane)];
-    auto const& path=pane.filesystemPaths[pane.active];
-    if(!path.empty())SearchScopeBox().Text(hstring(path));
-    SearchActiveScopeText().Text(
+    const auto path=pane.active<pane.filesystemPaths.size()?
+        pane.filesystemPaths[pane.active]:std::wstring{};
+    // A virtual location has no native search scope. Do not carry the
+    // previous folder into a new search opened from this location.
+    SearchScopeBox().Text(hstring(path));
+    SearchActiveScopeText().Text(path.empty()?
+        L"검색 대기 · 현재 위치는 폴더가 아닙니다. 검색할 폴더를 직접 지정하세요.":
         L"검색 대기 · 검색 위치와 방식을 선택한 뒤 파일 찾기를 누르세요.");
     UpdateSearchModeGuidance();
     StatusText().Text(

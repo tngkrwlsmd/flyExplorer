@@ -247,6 +247,34 @@ def main(config="Release"):
         assert "px06-accepted-one" in " ".join(
             x.window_text() for x in search("SearchMatches").descendants())
         print("PX06_QUICK_SEARCH_REPLACES_HOME=PASS", flush=True)
+
+        # Move to an actual virtual location after the local scope is set.
+        # Reopening Search must not silently reuse the prior owned path.
+        invoke(element("SearchPanelButton").wrapper_object(), app.pid)
+        eventually(lambda: not panel_visible("SearchPanel"),
+                   "Search did not close before the virtual folder test")
+        invoke(element("ThisPCButton").wrapper_object(), app.pid)
+        eventually(lambda: element("AddressBox").get_value() == "내 PC",
+                   "This PC did not become the committed virtual folder")
+        invoke(element("SearchPanelButton").wrapper_object(), app.pid)
+        eventually(lambda: panel_visible("SearchPanel")
+                   and search("SearchScopeBox").iface_value.CurrentValue == ""
+                   and "검색할 폴더를 직접 지정하세요." in
+                   search("SearchActiveScopeText").window_text(),
+                   "Virtual folder reused a previous filesystem search scope")
+        invoke(search("SearchRunButton"), app.pid)
+        eventually(lambda: "검색 폴더와 하나 이상의" in
+                   element("StatusText").window_text(),
+                   "An empty virtual scope started an unintended search")
+        assert not search("SearchCancelButton").is_enabled()
+        assert not search("SearchMatches").descendants(control_type="ListItem")
+        set_search_text("SearchScopeBox", str(quick))
+        invoke(search("SearchRunButton"), app.pid)
+        eventually(lambda: "검색 결과 1개" in search("SearchCountText").window_text(),
+                   "Explicit owned folder could not be searched from This PC")
+        assert "px06-accepted-one" in " ".join(
+            x.window_text() for x in search("SearchMatches").descendants())
+        print("PX06_VIRTUAL_SCOPE_REQUIRES_EXPLICIT_FOLDER=PASS", flush=True)
         assert survivor.is_file()
         assert hashlib.sha256(survivor.read_bytes()).hexdigest() == before_survivor
         assert sample.read_bytes() == sample_bytes
