@@ -320,7 +320,7 @@ void NavigationSidebar::OnTreeCollapsed(
  StartWaitingTreeLoad();
 }
 void NavigationSidebar::OnTreeSelectionChanged(
- TreeView const& sender,TreeViewSelectionChangedEventArgs const&){
+ TreeView const& sender,TreeViewSelectionChangedEventArgs const& args){
  if(mClosing)return;
  // Diagnostic stages contain no folder names or paths and are available
  // only in the explicit owned GUI fixture, not in a normal user session.
@@ -342,6 +342,10 @@ void NavigationSidebar::OnTreeSelectionChanged(
   stage(L"F04_NODE_NULL");
   return;
  }
+ // RootNodes supplies TreeViewNode items. A removal or an old event must
+ // not activate a different node just because it is now selected.
+ auto added=args.AddedItems();
+ if(!added||added.Size()!=1||added.GetAt(0).try_as<TreeViewNode>()!=node)return;
  auto path=TreePath(node);
  if(!fxfile::foldertree::normalizedDrivePath(path)){
   stage(L"F04_PATH_REJECTED");

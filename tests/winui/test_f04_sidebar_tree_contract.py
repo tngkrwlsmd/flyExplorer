@@ -20,6 +20,21 @@ class F04SidebarTreeContracts(unittest.TestCase):
                          'x:Name="HomeButton"', 'x:Name="ThisPCButton"'):
             self.assertIn(required,xaml)
 
+    def test_tree_navigation_requires_the_event_to_select_the_current_node(self):
+        xaml=read("app/winui/NavigationSidebar.xaml")
+        tree=xaml.split('<TreeView x:Name="FolderTreeView"',1)[1].split(">",1)[0]
+        self.assertNotIn("ItemsSource",tree)
+        side=read("app/winui/NavigationSidebar.xaml.cpp")
+        self.assertIn("FolderTreeView().RootNodes().Append(node)",side)
+        handler=side.split("void NavigationSidebar::OnTreeSelectionChanged(",1)[1]
+        added=handler.index("auto added=args.AddedItems();")
+        guard=handler.index(
+            "if(!added||added.Size()!=1||added.GetAt(0).try_as<TreeViewNode>()!=node)return;")
+        self.assertLess(handler.index("sender.SelectedNode()"),added)
+        self.assertLess(added,guard)
+        self.assertLess(guard,handler.index("auto path=TreePath(node);"))
+        self.assertLess(guard,handler.index("mTreeNavigate(path);"))
+
     def test_tree_root_label_keeps_path_identity(self):
         side=read("app/winui/NavigationSidebar.xaml.cpp")
         self.assertIn("std::filesystem::path(next.path).filename().native()",side)
