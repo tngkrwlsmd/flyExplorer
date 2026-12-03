@@ -249,10 +249,13 @@ void MainWindow::RefreshHomeOverview(){
             button,hstring(L"홈 북마크 "+entry.name));
         const auto target=entry.path;
         const auto name=entry.name;
-        button.Click([weak,target,name](IInspectable const&,RoutedEventArgs const&){
+        button.Click([weak,target,name](IInspectable const& sender,RoutedEventArgs const&){
             if(auto ui=weak.get()){
                 if(ui->mClosing||
                    ui->HomeOverviewPanel().Visibility()!=Visibility::Visible)return;
+                const auto button=sender.try_as<Button>();
+                std::uint32_t index{};
+                if(!button||!ui->HomePinnedItems().Children().IndexOf(button,index))return;
                 const auto& current=ui->mBookmarks.items();
                 const auto found=std::find_if(current.begin(),current.end(),
                     [&](auto const& item){
