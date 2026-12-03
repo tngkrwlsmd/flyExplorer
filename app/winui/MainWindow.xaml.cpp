@@ -4971,6 +4971,7 @@ namespace winrt::FlyExplorer::implementation
     {
         if(args.Key()==Windows::System::VirtualKey::Down &&
            AddressSuggestionPanel().Visibility()==Visibility::Visible&&
+           AddressSuggestionsMatchEdit()&&
            AddressSuggestionRows().Children().Size()>0){
             if(auto first=AddressSuggestionRows().Children().GetAt(0)
                     .try_as<Button>()){

@@ -23,6 +23,8 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
                             "    void MainWindow::HideAddressSuggestions")
         functions += extract("    void MainWindow::OnAddressSuggestionClicked",
                             "    void MainWindow::OnAddressKeyDown")
+        functions += extract("    void MainWindow::OnAddressKeyDown",
+                             "    void MainWindow::OnAddressGotFocus")
         focus_start = SOURCE.index("    void MainWindow::OnAddressGotFocus")
         display = SOURCE.index("    void MainWindow::OnAddressDisplayClicked", focus_start)
         focus_end = SOURCE.index("    void MainWindow::", display + 8)

@@ -11,7 +11,7 @@ struct Boxed {hstring value; explicit operator bool()const{return !value.empty()
 template<class T>T unbox_value(Boxed const& v){return v.value;}
 enum class Visibility{Visible,Collapsed};
 enum class FocusState{Unfocused,Keyboard,Programmatic};
-namespace Windows::System { enum class VirtualKey{Escape,Up,Down}; }
+namespace Windows::System { enum class VirtualKey{Escape,Up,Down,Enter}; }
 using Key=Windows::System::VirtualKey;
 struct Button {
  int id=0;hstring path;int* focused=nullptr;
@@ -54,13 +54,14 @@ struct Rows {
  size_t Size()const{return values.size();}
  IInspectable GetAt(std::uint32_t i)const{return values.at(i);}
 };
+hstring ResolveFriendlyAddress(hstring path){return path;}
 struct WindowSnapshot{hstring parsingName=L"committed";};
 struct FolderModel{WindowSnapshot snapshot()const{return {};}};
 struct Queue{std::vector<std::function<void()>> callbacks;void TryEnqueue(std::function<void()> f){callbacks.push_back(f);}};
 struct MainWindow {
  bool mClosing=false,mAddressSuggestionKeyboardFocus=false;
  std::uint64_t mAddressFocusEpoch=0;
- int focused=0;Cell panel,display,box;Rows rows;Queue queue;
+ int focused=0;Cell panel,display,box,status;Rows rows;Queue queue;
  hstring lastOpened;
  struct Active {
   std::uint64_t identity=1;
@@ -81,12 +82,14 @@ struct MainWindow {
  auto& AddressSuggestionRows(){return rows;}
  auto& AddressDisplayButton(){return display;}
  auto& AddressBox(){return box;}
+ auto& StatusText(){return status;}
  auto& DispatcherQueue(){return queue;}
  FolderModel Current(){return {};}
  hstring FriendlyAddress(hstring v){return v;}
  void UpdateBreadcrumb(hstring const&){}
  void OpenFolder(hstring s){lastOpened=std::move(s);}
  void HideAddressSuggestions(){panel.value=Visibility::Collapsed;rows.values.clear();}
+ void OnAddressKeyDown(IInspectable const&,Input::KeyRoutedEventArgs const&);
  void OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&);
  void OnAddressLostFocus(IInspectable const&,RoutedEventArgs const&);
  void OnAddressSuggestionClicked(IInspectable const&,RoutedEventArgs const&);
@@ -181,6 +184,33 @@ int main(){
   z.OnAddressLostFocus(nullptr,nullptr);z.queue.callbacks.front()();
   check(z.panel.value==Visibility::Collapsed&&z.box.text==L"committed",
         "genuine focus loss did not restore committed address");
+ }
+ for(int staleReason=0;staleReason<4;++staleReason){
+  MainWindow z;z.box.text=L"new draft";z.focused=-1;
+  z.rows.values={{2,L"new",&z.focused}};
+  if(staleReason==0)z.box.text=L"newer draft";
+  if(staleReason==1)++z.state.identity;
+  if(staleReason==2)++z.state.model.panes[0].routeIds[0];
+  if(staleReason==3)z.state.model.activePane=1;
+  Input::KeyRoutedEventArgs key{Key::Down};
+  z.OnAddressKeyDown(nullptr,key);
+  check(!key.handled&&z.focused==-1&&!z.mAddressSuggestionKeyboardFocus,
+        "Down focused an outline owned by an earlier edit or tab");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";z.focused=-1;
+  z.rows.values={{2,L"new",&z.focused}};
+  Input::KeyRoutedEventArgs key{Key::Down};
+  z.OnAddressKeyDown(nullptr,key);
+  check(key.handled&&z.focused==2&&z.mAddressSuggestionKeyboardFocus,
+        "Down did not focus the current edit's first candidate");
+ }
+ {
+  MainWindow z;z.box.text=L"typed path";z.focused=-1;
+  Input::KeyRoutedEventArgs key{Key::Enter};
+  z.OnAddressKeyDown(nullptr,key);
+  check(key.handled&&z.lastOpened==L"typed path",
+        "Enter with no matching candidates did not submit the typed path");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";
