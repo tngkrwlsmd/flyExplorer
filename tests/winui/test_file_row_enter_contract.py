@@ -20,5 +20,19 @@ class FileRowEnterContract(unittest.TestCase):
         self.assertIn("if(!ui||ui->mClosing)return;", handler)
 
 
+    def test_common_open_keeps_the_selected_live_pane_across_activation(self):
+        main = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
+        opener = main.split("void MainWindow::OpenSelectedFolder(int side)", 1)[1].split(
+            "void MainWindow::OnLeftFileDoubleTapped(", 1)[0]
+        before, after = opener.split("ActivatePane(side);", 1)
+        self.assertIn("side==1&&!ActiveWindowTab().model.split", before)
+        self.assertIn("view.Items().IndexOf(picked,currentIndex)", before)
+        validate, _ = after.split("auto& session=Current();", 1)
+        self.assertIn("ActiveWindowTab().identity!=identity", validate)
+        self.assertIn("ActiveWindowTab().model.activePane!=side", validate)
+        self.assertIn("view.SelectedItem()!=picked", validate)
+        self.assertIn("view.Items().IndexOf(picked,currentIndex)", validate)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5412,12 +5412,23 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OpenSelectedFolder(int side)
     {
-        ActivatePane(side);
+        if(mClosing||side<0||side>1)return;
+        const auto identity=ActiveWindowTab().identity;
+        if(side==1&&!ActiveWindowTab().model.split)return;
         auto view=side==0?LeftFiles():RightFiles();
         const auto picked=view.SelectedItem();
         if(!picked)return;
+        std::uint32_t currentIndex=0;
+        if(!view.Items().IndexOf(picked,currentIndex))return;
         const auto row=picked.try_as<ListViewItem>();
         if(!row || !row.Tag())return;
+        ActivatePane(side);
+        // Activation can synchronously update the UI. Never resolve the
+        // selected row against another pane, workspace, or replacement row.
+        if(mClosing||ActiveWindowTab().identity!=identity||
+           ActiveWindowTab().model.activePane!=side||
+           view.SelectedItem()!=picked||
+           !view.Items().IndexOf(picked,currentIndex))return;
         const auto logical=winrt::unbox_value<std::uint64_t>(row.Tag());
         auto& session=Current();
         auto const* indexed=session.indexedItem(
