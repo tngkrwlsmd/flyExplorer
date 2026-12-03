@@ -4165,6 +4165,12 @@ namespace winrt::FlyExplorer::implementation
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(SplitButton(),splitLabel);
         ToolTipService::SetToolTip(SplitButton(),winrt::box_value(splitLabel));
         mDetailLayoutProfiles={{-1,-1}};
+        // These controls are shared, but each WindowTab owns its filter.
+        for(int side=0;side<2;++side){
+            auto box=side==0?LeftNameFilterBox():RightNameFilterBox();
+            const auto filter=hstring(state.fileLists[side].filenameFilter);
+            if(box.Text()!=filter)box.Text(filter);
+        }
         Refresh(status);
         if(!state.fileOperationNotice.empty())
             StatusText().Text(hstring(state.fileOperationNotice));

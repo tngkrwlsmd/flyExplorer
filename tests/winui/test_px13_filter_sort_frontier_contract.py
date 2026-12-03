@@ -33,6 +33,19 @@ def compare(a,b,mode):
 
 
 class FilterSortFrontier(unittest.TestCase):
+    def test_workspace_restores_each_filter_before_rendering(self):
+        main=(ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        apply=main.split("void MainWindow::ApplyActiveWindowTab(",1)[1].split(
+            "bool MainWindow::CreateWindowTab(",1)[0]
+        self.assertLess(apply.index("LeftNameFilterBox():RightNameFilterBox()"),apply.index("Refresh(status)"))
+        self.assertIn("for(int side=0;side<2;++side)",apply)
+        self.assertIn("hstring(state.fileLists[side].filenameFilter)",apply)
+        self.assertIn("if(box.Text()!=filter)box.Text(filter);",apply)
+        changed=main.split("void MainWindow::OnNameFilterChanged(",1)[1].split(
+            "void MainWindow::OnLoadMoreFiles(",1)[0]
+        self.assertLess(changed.index("if(state.filenameFilter==text)return;"),
+                        changed.index("state.filenameFilter=std::move(text);"))
+
     def test_source_filters_before_stable_sort_without_changing_paging(self):
         src=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(
             encoding="utf-8-sig")
