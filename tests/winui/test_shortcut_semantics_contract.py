@@ -281,7 +281,7 @@ class ShortcutSemanticsContract(unittest.TestCase):
         for binding in (
             "!control&&!shift&& ((!alt&&key==Windows::System::VirtualKey::F4)|| (alt&&key==Windows::System::VirtualKey::D))",
             "searchAlias=!control&&!shift&&!alt&& key==Windows::System::VirtualKey::F3",
-            "refreshAlias=control&&!shift&&!alt&& key==Windows::System::VirtualKey::R",
+            "refreshAlias=!shift&&!alt&& ((!control&&key==Windows::System::VirtualKey::F5)|| (control&&key==Windows::System::VirtualKey::R))",
         ):
             self.assertIn(binding, aliases)
         # Ctrl+R joins the same active-pane refresh branch, rather than
@@ -289,9 +289,34 @@ class ShortcutSemanticsContract(unittest.TestCase):
         refresh = window.split("key==Windows::System::VirtualKey::F5", 1)[1].split(
             "key==Windows::System::VirtualKey::F6", 1
         )[0]
-        self.assertIn(")||refreshAlias)", refresh)
+        self.assertIn("if(refreshAlias){", refresh)
         self.assertIn("QueuePidl(side", refresh)
         self.assertIn("NavigationAction::Refresh", refresh)
+
+    def test_both_refresh_keys_pass_the_same_editor_and_menu_guards(self):
+        window = compact(WINDOW.read_text(encoding="utf-8"))
+        root = window.split("RootShell().PreviewKeyDown(", 1)[1].split(
+            "})); RefreshWindowTabs();", 1
+        )[0]
+        declaration = root.index("const bool refreshAlias=")
+        guard = root.index("if(addressAlias||searchAlias||refreshAlias||")
+        self.assertIn("if(refreshAlias){", root)
+        action = root.index("if(refreshAlias){")
+        self.assertLess(root.index("pendingConfirmationToken()"), declaration)
+        self.assertLess(declaration, guard)
+        self.assertLess(guard, action)
+        binding = root[declaration:guard]
+        self.assertIn("!control&&key==Windows::System::VirtualKey::F5", binding)
+        self.assertIn("control&&key==Windows::System::VirtualKey::R", binding)
+        guarded = root[guard:action]
+        for token in ("node.try_as<TextBox>();box&& (refreshAlias||",
+                      "node.try_as<ComboBox>()",
+                      "node.try_as<MenuFlyoutPresenter>()",
+                      "node.try_as<ContentDialog>()",
+                      "GetParent(node)"):
+            self.assertIn(token, guarded)
+        self.assertEqual(root.count("VirtualKey::F5"), 1)
+        self.assertEqual(root.count("if(refreshAlias){"), 1)
 
     def test_f5_is_window_preview_refresh_not_file_transfer(self):
         window = compact(WINDOW.read_text(encoding="utf-8"))

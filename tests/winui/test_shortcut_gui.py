@@ -171,6 +171,46 @@ try:
     visit("RightFiles", right, secondary.name)
     visit("LeftFiles", left, source.name)
 
+    # Neither refresh binding may interrupt an uncommitted address draft.
+    # Begin from a settled owned folder and observe the actual focused editor.
+    focus()
+    send_keys("^l")
+    address = element("AddressBox")
+    eventually(lambda: address.has_keyboard_focus(), "address editor not focused")
+    focus()
+    send_keys("{ESC}")
+    status_before = "주소 입력을 취소했습니다."
+    eventually(lambda: element("StatusText").window_text() == status_before,
+               "could not establish a distinct settled navigation status")
+    focus()
+    send_keys("^l")
+    eventually(lambda: address.has_keyboard_focus(), "address editor not refocused")
+    draft = str(left / "uncommitted-refresh-draft")
+    address.set_edit_text(draft)
+    eventually(lambda: address.get_value() == draft and address.has_keyboard_focus(),
+               "owned address draft not ready")
+    assert element("StatusText").window_text() == status_before
+    for keys in ("{F5}", "^r"):
+        focus()
+        send_keys(keys)
+        until = time.monotonic() + 1.0
+        while time.monotonic() < until:
+            assert address.get_value() == draft and address.has_keyboard_focus(), (
+                "refresh shortcut interrupted an address draft", keys)
+            assert element("StatusText").window_text() == status_before, (
+                "refresh shortcut changed navigation status during an address edit", keys)
+            time.sleep(.1)
+    return_row = row("LeftFiles", source.name)
+    assert return_row is not None
+    safe_click(return_row)
+    return_row.set_focus()
+    eventually(
+        lambda: element("AddressBox").get_value().rstrip("\\/").casefold()
+        == str(left).rstrip("\\/").casefold(),
+        "leaving the draft did not restore the committed owned route",
+    )
+    print("REAL_F5_CTRL_R_PRESERVE_ADDRESS_DRAFT", True, flush=True)
+
     # F5: return to left, select a real filesystem row and physically press F5.
     left_surface = element("LeftFiles")
     left_item = row("LeftFiles", source.name)

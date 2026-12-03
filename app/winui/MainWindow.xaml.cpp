@@ -623,8 +623,9 @@ namespace winrt::FlyExplorer::implementation
                      (alt&&key==Windows::System::VirtualKey::D));
                 const bool searchAlias=!control&&!shift&&!alt&&
                     key==Windows::System::VirtualKey::F3;
-                const bool refreshAlias=control&&!shift&&!alt&&
-                    key==Windows::System::VirtualKey::R;
+                const bool refreshAlias=!shift&&!alt&&
+                    ((!control&&key==Windows::System::VirtualKey::F5)||
+                     (control&&key==Windows::System::VirtualKey::R));
                 const bool previewAlias=alt&&!control&&!shift&&
                     key==Windows::System::VirtualKey::P;
                 const bool detailsAlias=alt&&!control&&shift&&
@@ -819,8 +820,7 @@ namespace winrt::FlyExplorer::implementation
                     }
                     return;
                 }
-                if((!control&&!shift&&!alt&&
-                    key==Windows::System::VirtualKey::F5)||refreshAlias){
+                if(refreshAlias){
                     if(auto ui=nativeWeak.get()){
                         const int side=ui->ActiveWindowTab().model.activePane;
                         auto const& pane=ui->ActiveWindowTab().model.panes[side];
