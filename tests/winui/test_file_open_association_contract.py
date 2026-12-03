@@ -96,9 +96,11 @@ class DefaultFileAssociationContract(unittest.TestCase):
         app = (ROOT / "app/winui/m19_features.cpp").read_text(encoding="utf-8-sig")
         callback = app.split("void MainWindow::OpenRecentActivityFilePath(", 1)[1].split(
             "void MainWindow::OnOpenRecentActivityFolder(", 1)[0].split(
-            "[weak,path,context,fromHome,historyTicket](Open::Result result)", 1)[1]
+            "(Open::Result result){", 1)[1]
         guard = "live.visibleFolder!=context.visibleFolder)return;"
-        self.assertLess(callback.index(guard), callback.index("switch(result)"))
+        panel_guard = "if(!sourceVisible)return;"
+        self.assertLess(callback.index(guard), callback.index(panel_guard))
+        self.assertLess(callback.index(panel_guard), callback.index("switch(result)"))
         status = callback.split("switch(result)", 1)[1].split("});", 1)[0]
         for result, message in (
             ("Opened", "기본 앱으로 최근 파일을 열었습니다."),
