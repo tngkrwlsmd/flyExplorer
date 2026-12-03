@@ -168,6 +168,7 @@ GUI_AREAS = (
     "unc-copy-move",
     "file-operations",
     "session",
+    "session-restore-missing",
     "window-tabs",
     "bookmark",
     "filter-preset",
@@ -435,6 +436,7 @@ def gui_command(area, configuration, env, *, focused_elapsed_seconds=None):
         "FLY_V7_WINDOW_TABS_ONLY",
         "FLY_M19_OWNED_FEATURES_ONLY",
         "FLY_G01_INTEGRATED_STARTUP_ONLY",
+        "FLY_M23_MISSING_SESSION_ONLY",
     ):
         gui_env.pop(key, None)
 
@@ -465,6 +467,10 @@ def gui_command(area, configuration, env, *, focused_elapsed_seconds=None):
             str(TESTS / "test_owned_context_properties_gui.py"),
             configuration,
         ], gui_env, 180
+    if area == "session-restore-missing":
+        gui_env["FLY_M23_MISSING_SESSION_ONLY"] = "YES"
+        gui_env["FLY_F05_VISUAL_CAPTURE"] = "NO"
+        return [sys.executable, "-u", str(TESTS / "test_shell_gui.py")], gui_env, 120
     if area == "home-overview":
         return [sys.executable, "-u", str(TESTS / "test_home_overview_gui.py"),
                 configuration], gui_env, 180

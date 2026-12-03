@@ -436,6 +436,30 @@ try:
      for e in element("LeftFiles").descendants()),
      "async native Shell directory items never displayed",12)
  print("REAL_FILE_LIST_IN_LEFT_PANE",True,flush=True)
+ if os.environ.get("FLY_M23_MISSING_SESSION_ONLY")=="YES":
+  profile=localdata/"flyExplorer"/"winui-session-v1.bin"
+  assert not profile.exists(),"fresh owned profile already contains a session"
+  address=element("AddressBox").get_value()
+  assert str(left).casefold() in address.casefold()
+  def invoke_owned(name):
+   peer=element(name).wrapper_object()
+   assert peer.element_info.process_id==p.pid
+   assert peer.is_visible() and peer.is_enabled()
+   peer.iface_invoke.Invoke()
+  if not element("RestoreSessionButton").exists(timeout=.4):
+   invoke_owned("WorkspacePanelButton")
+  eventually(lambda:element("RestoreSessionButton").exists(timeout=.2),
+             "owned Workspace restore control not found",8)
+  invoke_owned("RestoreSessionButton")
+  eventually(lambda:"복원할 수 있는 개인 세션이 없습니다." in
+             element("StatusText").window_text(),
+             "manual restore did not report missing owned session",12)
+  assert element("AddressBox").get_value()==address
+  assert any(row.window_text()=="Nested"
+             for row in element("LeftFiles").descendants())
+  assert not profile.exists(),"failed restore created a session unexpectedly"
+  print("REAL_M23_MISSING_SESSION_RESTORE_NOTICE_AND_ROUTE=PASS",flush=True)
+  raise SystemExit(0)
  if os.environ.get("FLY_R06_SHARE_MENU_ONLY")=="YES":
   from test_r06_share_menu_gui import run as r06_share_menu
   r06_share_menu(win=win,element=element,focus=ensure_owned_focus,
