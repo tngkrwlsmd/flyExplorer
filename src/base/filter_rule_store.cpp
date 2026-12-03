@@ -73,13 +73,27 @@ bool splitMasks(
     return !result.empty();
 }
 
+bool sameFilterCharacter(wchar_t a,wchar_t b) noexcept
+{
+    if(a==b)return true;
+    // Keep the common ASCII path cheap, but use the same Windows ordinal
+    // casing as the file list for non-ASCII names, regardless of C locale.
+    if(a<=0x7f&&b<=0x7f){
+        const auto fold=[](wchar_t ch){
+            return ch>=L'A'&&ch<=L'Z'?ch+(L'a'-L'A'):ch;
+        };
+        return fold(a)==fold(b);
+    }
+    return ::CompareStringOrdinal(&a,1,&b,1,TRUE)==CSTR_EQUAL;
+}
+
 bool wildcardMatch(std::wstring const& value,std::wstring const& pattern)
 {
     std::size_t v=0,p=0,star=std::wstring::npos,retry=0;
     while(v<value.size()){
         if(p<pattern.size()&&
            (pattern[p]==L'?'||
-            std::towlower(pattern[p])==std::towlower(value[v]))){
+            sameFilterCharacter(pattern[p],value[v]))){
             ++p;++v;continue;
         }
         if(p<pattern.size()&&pattern[p]==L'*'){
@@ -196,7 +210,7 @@ bool Store::matches(
             return std::search(filename.begin(),filename.end(),
                 expression.begin(),expression.end(),
                 [](wchar_t a,wchar_t b){
-                    return std::towlower(a)==std::towlower(b);
+                    return sameFilterCharacter(a,b);
                 })!=filename.end();
         }
         std::vector<std::wstring> tokens;

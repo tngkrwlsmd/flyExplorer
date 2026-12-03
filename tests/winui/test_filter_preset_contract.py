@@ -30,6 +30,9 @@ class FilterPresetContracts(unittest.TestCase):
         app=read("app/winui/MainWindow.xaml.cpp")
         self.assertIn('expression.find_first_of(L"*?;")',cpp)
         self.assertIn("wildcardMatch",cpp)
+        self.assertIn("CompareStringOrdinal(&a,1,&b,1,TRUE)==CSTR_EQUAL",cpp)
+        self.assertIn("sameFilterCharacter(pattern[p],value[v])",cpp)
+        self.assertIn("return sameFilterCharacter(a,b);",cpp)
         self.assertIn("std::search(filename.begin()",cpp)
         self.assertIn("fxfile::filterrules::Store::matches(",app)
         self.assertNotIn("std::search(label.begin()",app)
@@ -138,6 +141,7 @@ class FilterPresetContracts(unittest.TestCase):
         for marker in (
             "filter_rule_literal_substring_compat",
             "filter_rule_wildcard_set_case_insensitive",
+            "filter_rule_non_ascii_ordinal_case",
             "filter_rule_atomic_save_reload",
             "filter_rule_bounded_20_items",
         ):

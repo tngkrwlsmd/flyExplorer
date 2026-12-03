@@ -250,6 +250,11 @@ int main(){
  check(FilterStore::matches(L"photo1.JPG",L"photo?.jpg")&&
        !FilterStore::matches(L"photo10.JPG",L"photo?.jpg"),
        "filter_rule_question_wildcard");
+ check(FilterStore::matches(L"\u00c9chantillon.TXT",L"\u00e9chan")&&
+       !FilterStore::matches(L"\u00c9chantillon.TXT",L"echan")&&
+       FilterStore::matches(L"sample.\u00c9XT",L"*.tmp;*.\u00e9xt")&&
+       !FilterStore::matches(L"sample.EXT",L"*.tmp;*.\u00e9xt"),
+       "filter_rule_non_ascii_ordinal_case");
  check(filters.update(0,L"문서",L"*.txt;*.md")==FilterResult::Applied&&
        filters.items()[0].name==L"문서"&&
        filters.items()[0].masks==L"*.txt;*.md",
