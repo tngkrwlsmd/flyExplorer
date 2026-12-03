@@ -126,7 +126,7 @@ void MainWindow::OpenSelectedWith(int side){
              live.visibleFolder==context.visibleFolder&&
              live.visibleShellFolder==context.visibleShellFolder;
      },
-     [weak,openedPath,historyTicket](Open::Result result){
+     [weak,context,openedPath,historyTicket](Open::Result result){
       if(auto ui=weak.get()){
        using Result=Open::Result;
        if(result==Result::Opened&&
@@ -135,6 +135,10 @@ void MainWindow::OpenSelectedWith(int side){
         if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
          ui->RefreshRecentActivityPanel();
        }
+       // Honor successful opt-in history without replacing an in-progress
+       // folder navigation's status with the old view's open result.
+       auto const& livePane=ui->ActiveWindowTab().model.panes[context.side];
+       if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;
        ui->StatusText().Text(
         result==Result::Opened?
          L"선택한 연결 프로그램으로 파일을 열었습니다.":

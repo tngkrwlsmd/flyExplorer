@@ -169,5 +169,25 @@ class OpenWithFileAssociationContract(unittest.TestCase):
         self.assertIn("auto expected=std::make_shared<const std::vector<std::uint64_t>>",menu)
 
 
+class FileOpenPresentationContract(unittest.TestCase):
+    def test_pending_navigation_owns_status_without_losing_success_history(self):
+        transfers=(ROOT/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        targets=(
+            (WINDOW.read_text(encoding="utf-8-sig"),"void MainWindow::OpenSelectedFolder("),
+            (transfers,"void MainWindow::OpenSelectedWith("),
+        )
+        for source, method in targets:
+            with self.subTest(method=method):
+                callback=source.split(method,1)[1].split(
+                    "[weak,context,openedPath,historyTicket](Open::Result result){",1
+                )[1].split("if(start==Open::Start::",1)[0]
+                guard="if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;"
+                self.assertIn("model.panes[context.side]",callback)
+                self.assertLess(callback.index("canRecordOpenedFile(historyTicket)"),
+                                callback.index("recordFile(openedPath)"))
+                self.assertLess(callback.index("recordFile(openedPath)"),callback.index(guard))
+                self.assertLess(callback.index(guard),callback.index("ui->StatusText().Text("))
+
+
 if __name__ == "__main__":
     unittest.main()

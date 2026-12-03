@@ -5348,7 +5348,7 @@ namespace winrt::FlyExplorer::implementation
                            live.tab==context.tab&&live.route==context.route&&
                            live.visibleFolder==context.visibleFolder;
                 },
-                [weak,openedPath,historyTicket](Open::Result result){
+                [weak,context,openedPath,historyTicket](Open::Result result){
                     if(auto ui=weak.get()){
                         using Result=Open::Result;
                         if(result==Result::Opened&&
@@ -5357,6 +5357,10 @@ namespace winrt::FlyExplorer::implementation
                             if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
                                 ui->RefreshRecentActivityPanel();
                         }
+                        // Honor successful opt-in history without replacing an in-progress
+                        // folder navigation's status with the old view's open result.
+                        auto const& livePane=ui->ActiveWindowTab().model.panes[context.side];
+                        if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;
                         const wchar_t* message=
                             result==Result::Opened?
                                 L"기본 앱으로 파일을 열었습니다.":
