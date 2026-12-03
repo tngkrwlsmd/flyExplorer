@@ -2043,7 +2043,8 @@ namespace winrt::FlyExplorer::implementation
             return;
         }
         const bool historyStatusOwner=
-            (completed.action!=Action::Back&&completed.action!=Action::Forward)||
+            (completed.action!=Action::Back&&completed.action!=Action::Forward&&
+             completed.action!=Action::Up)||
             (completed.active&&completed.side==ActiveWindowTab().model.activePane);
         if(completed.kind==Kind::Failed){
             if(completed.active&&continuation){
