@@ -196,6 +196,39 @@ int main(){
        reloaded.items().size()==beforeCorrupt,
        "bookmark_corrupt_load_preserves_model");
 
+ // A truncated final path can remain syntactically valid on its own.
+ const char interrupted[]="schema=1\r\ntruncated\tC:\\Other";
+ check(ownedTemp&&writeOwned(corruptFile,interrupted,sizeof(interrupted)-1)&&
+       !reloaded.loadFrom(corruptFile)&&reloaded.items().size()==1&&
+       reloaded.items()[0].path==L"C:\\Alpha",
+       "bookmark_unterminated_path_cannot_replace_loaded_model");
+ const char lfProfile[]="schema=1\nlf\tC:\\Alpha\n";
+ BookmarkStore lfReload;
+ check(ownedTemp&&writeOwned(corruptFile,lfProfile,sizeof(lfProfile)-1)&&
+       lfReload.loadFrom(corruptFile)&&lfReload.items().size()==1,
+       "bookmark_complete_lf_profile_remains_readable");
+
+ // ASCII uses one UTF-8 byte per character. The header plus these rows
+ // serialize to exactly 256 KiB (dimensions below mirror the public limits).
+ BookmarkStore exactBudget;
+ bool budgetBuilt=true;
+ for(int i=0;i<8;++i){
+  std::wstring path=L"C:\\"+
+      std::wstring(BookmarkStore::kMaxPath-4,L'x')+std::to_wstring(i);
+  budgetBuilt=exactBudget.add(i?L"name":L"id",std::move(path))==
+      BookmarkResult::Applied&&budgetBuilt;
+ }
+ BookmarkStore budgetReload;
+ check(ownedTemp&&budgetBuilt&&exactBudget.saveTo(corruptFile)&&
+       budgetReload.loadFrom(corruptFile)&&budgetReload.items().size()==8,
+       "bookmark_exact_file_budget_roundtrips");
+ check(ownedTemp&&budgetBuilt&&
+       exactBudget.rename(0,L"ids")==BookmarkResult::Applied&&
+       !exactBudget.saveTo(corruptFile)&&
+       budgetReload.loadFrom(corruptFile)&&budgetReload.items().size()==8&&
+       budgetReload.items()[0].name==L"id",
+       "bookmark_oversized_save_preserves_previous_readable_file");
+
  const auto importedDir=bookmarkRoot+L"\\가져온폴더";
  ::CreateDirectoryW(importedDir.c_str(),nullptr);
  const auto legacyFile=bookmarkRoot+L"\\legacy.conf";

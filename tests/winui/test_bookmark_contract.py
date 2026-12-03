@@ -26,6 +26,19 @@ class BookmarkContracts(unittest.TestCase):
         self.assertIn("FILE_ATTRIBUTE_REPARSE_POINT", body)
         self.assertNotIn(r"APPDATA\fxfile", body)
 
+    def test_private_profiles_share_load_and_save_budget_and_boundaries(self):
+        body = read(BASE / "bookmark_store.cpp")
+        self.assertIn("readBytes(path, kBookmarkFileMaxBytes, bytes)", body)
+        self.assertIn(r"text.back() != L'\n'", body)
+        self.assertLess(body.index("utf8.size() > kBookmarkFileMaxBytes"),
+                        body.index("return writeAtomic(path, utf8);"))
+        fixture = read(ROOT / "tests" / "winui" / "m20" / "m20_native_fixture.cpp")
+        for case in ("bookmark_unterminated_path_cannot_replace_loaded_model",
+                     "bookmark_complete_lf_profile_remains_readable",
+                     "bookmark_exact_file_budget_roundtrips",
+                     "bookmark_oversized_save_preserves_previous_readable_file"):
+            self.assertIn(case, fixture)
+
     def test_legacy_import_is_explicit_read_only_source(self):
         body = read(BASE / "bookmark_store.cpp")
         self.assertIn('L"bookmark.item" + std::to_wstring(i)', body)

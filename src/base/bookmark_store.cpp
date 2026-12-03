@@ -17,6 +17,8 @@
 namespace fxfile::bookmarks {
 namespace {
 
+constexpr std::size_t kBookmarkFileMaxBytes = 256 * 1024;
+
 std::wstring directory()
 {
     std::array<wchar_t, 32768> buffer{};
@@ -284,11 +286,14 @@ bool Store::loadFrom(std::wstring const& path) noexcept
 {
     try {
         std::vector<unsigned char> bytes;
-        if (!readBytes(path, 256 * 1024, bytes)) return false;
+        if (!readBytes(path, kBookmarkFileMaxBytes, bytes)) return false;
         std::wstring text;
         const std::string utf8(
             reinterpret_cast<char const*>(bytes.data()), bytes.size());
-        if (!utf8ToWide(utf8, text)) return false;
+        // The private writer terminates the header and every record. Without
+        // the last LF, a partially written path can still look valid.
+        if (!utf8ToWide(utf8, text) || text.empty() || text.back() != L'\n')
+            return false;
 
         std::wistringstream lines(text);
         std::wstring line;
@@ -332,7 +337,8 @@ bool Store::saveTo(std::wstring const& path) const noexcept
             text += L"\r\n";
         }
         std::string utf8;
-        if (!wideToUtf8(text, utf8)) return false;
+        if (!wideToUtf8(text, utf8) || utf8.size() > kBookmarkFileMaxBytes)
+            return false;
         return writeAtomic(path, utf8);
     } catch (...) {
         return false;
