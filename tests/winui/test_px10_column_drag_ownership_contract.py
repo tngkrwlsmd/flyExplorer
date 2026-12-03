@@ -3,6 +3,9 @@
 Source-only, deliberately does not claim native build or pointer GUI acceptance.
 """
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2] / "app" / "winui"
@@ -76,6 +79,79 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
             "state.sizeColumnWidth+delta,64.0,180.0",
         ):
             self.assertIn(prior_limit, body)
+
+    def test_queued_tick_cannot_control_a_new_drag(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        press = read("MainWindow.xaml.cpp").split(
+            "void MainWindow::OnDetailColumnResizePointerPressed(", 1)[1].split(
+            "void MainWindow::ApplyDetailColumnPointerPosition()", 1)[0]
+        callback = press.split("        timer.Tick(", 1)[1].split(
+            "\n        timer.Start();", 1)[0].removesuffix(");")
+        harness = r'''
+#include <iostream>
+constexpr int VK_LBUTTON=1;
+int button=0;
+int GetAsyncKeyState(int) { return button; }
+struct Timer {
+    int id;
+    int* stops;
+    explicit operator bool() const { return id!=0; }
+    bool operator==(Timer const& other) const { return id==other.id; }
+    void Stop() const { ++*stops; }
+};
+struct Window {
+    bool mDetailColumnPointerDrag=true;
+    int mDetailColumnPointerSide=0,mDetailColumnPointerColumn=1;
+    int applied=0,stopped=0;
+    Timer mDetailColumnDragTimer{2,&stopped};
+    void ApplyDetailColumnPointerPosition() { ++applied; }
+};
+struct Weak { Window* window; Window* get() const { return window; } };
+int main() {
+    Window w;
+    Weak weak{&w};
+    auto tick = ''' + callback + r''';
+    int failures=0;
+    auto check=[&](bool ok,char const* label){
+        std::cout<<(ok?"PASS ":"FAIL ")<<label<<'\n';
+        failures+=!ok;
+    };
+    auto reset=[&](){w=Window{};w.mDetailColumnDragTimer.stops=&w.stopped;};
+    Timer old{1,&w.stopped};
+    button=0x8000;
+    tick(old,0);
+    check(w.applied==0&&w.stopped==0&&w.mDetailColumnPointerDrag,"old tick must not move active drag");
+    reset();
+    button=0;
+    tick(old,0);
+    check(w.applied==0&&w.stopped==0&&w.mDetailColumnPointerDrag,"old tick must not stop active drag");
+    reset();
+    w.mDetailColumnPointerDrag=false;
+    tick(old,0);
+    check(w.applied==0&&w.stopped==0,"old tick must not stop a replacement timer");
+    reset();
+    button=0x8000;
+    tick(w.mDetailColumnDragTimer,0);
+    check(w.applied==1&&w.stopped==0&&w.mDetailColumnPointerDrag,"current held drag still ticks");
+    button=0;
+    tick(w.mDetailColumnDragTimer,0);
+    check(w.applied==2&&w.stopped==1&&!w.mDetailColumnPointerDrag,"current release flushes once");
+    return failures?1:0;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="fly-column-drag-ticks-") as folder:
+            temp = Path(folder)
+            unit, exe = temp/"tick.cpp", temp/"probe.exe"
+            unit.write_text(harness, encoding="utf-8")
+            cc = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                                 str(unit), "-o", str(exe)], text=True,
+                                capture_output=True, timeout=45)
+            self.assertEqual(cc.returncode, 0, cc.stdout+cc.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 5)
 
     def test_no_session_or_file_operations_are_involved(self):
         header = read("MainWindow.xaml.h")

@@ -2652,9 +2652,9 @@ namespace winrt::FlyExplorer::implementation
         mDetailColumnDragTimer=timer;
         timer.Interval(std::chrono::milliseconds(16));
         auto weak=get_weak();
-        timer.Tick([weak](auto const&,auto const&){
+        timer.Tick([weak](auto const& sender,auto const&){
             auto ui=weak.get();
-            if(!ui)return;
+            if(!ui||sender!=ui->mDetailColumnDragTimer)return;
             if(!ui->mDetailColumnPointerDrag){
                 if(ui->mDetailColumnDragTimer)ui->mDetailColumnDragTimer.Stop();
                 return;
