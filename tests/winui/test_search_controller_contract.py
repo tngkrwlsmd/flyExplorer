@@ -412,6 +412,14 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn('SearchCountText().Text(L"검색 결과 없음");',rejected)
         self.assertLess(rejected.index("SearchCancelButton().IsEnabled(false);"),
                         rejected.index('SearchCountText().Text(L"검색 결과 없음");'))
+        pattern=submit.split("}else if(status==Start::InvalidPattern){",1)[1].split(
+            "}else",1)[0]
+        error='정규식이 올바르지 않습니다.'
+        self.assertIn('SearchCountText().Text(L"'+error+'");',pattern)
+        gui=src("tests/winui/test_px06_search_cancel_gui.py").split(
+            "PX06_INVALID_REPLACEMENT_SENT_FROM_OWNED_FOCUS=PASS",1)[1].split(
+            "PX06_INVALID_REPLACEMENT_CANCELS_OLD_SEARCH=PASS",1)[0]
+        self.assertEqual(gui.count('window_text() == "'+error+'"'),2)
         completed=features.split("void MainWindow::OnSearchCompleted(",1)[1]
         self.assertLess(completed.index("Disposition::Ignored)return;"),
                         completed.index("SearchCountText().Text("))

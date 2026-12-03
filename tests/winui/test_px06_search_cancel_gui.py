@@ -279,10 +279,11 @@ def main(config="Release"):
         eventually(lambda: "정규식 문법을 확인하세요." in
                    element("StatusText").window_text(),
                    "Malformed replacement did not report its own validation error")
-        assert search("SearchCountText").window_text() == "검색 결과 없음"
+        assert search("SearchCountText").window_text() == "정규식이 올바르지 않습니다."
         assert not search("SearchCancelButton").is_enabled()
         time.sleep(3)
         assert "정규식 문법을 확인하세요." in element("StatusText").window_text()
+        assert search("SearchCountText").window_text() == "정규식이 올바르지 않습니다."
         assert not search("SearchMatches").descendants(control_type="ListItem")
         print("PX06_INVALID_REPLACEMENT_CANCELS_OLD_SEARCH=PASS", flush=True)
         search("SearchRegexBox").iface_toggle.Toggle()
