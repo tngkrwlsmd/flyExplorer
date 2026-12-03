@@ -1919,10 +1919,14 @@ namespace winrt::FlyExplorer::implementation
         }
         // A search locate needs its exact accepted navigation; create/rename
         // still needs its original refresh. Neither can select by an old index.
+        bool staleSearchPresentation=false;
         if(completed.active&&completed.side>=0&&completed.side<2){
             auto const& pane=ActiveWindowTab().model.panes[completed.side];
             auto& reveal=ActiveWindowTab().fileLists[completed.side]
                 .fileCommandReveal;
+            staleSearchPresentation=reveal.navigationRequest!=0&&
+                reveal.navigationRequest==completed.request&&
+                completed.side!=ActiveWindowTab().model.activePane;
             if(!reveal.target.empty()){
                 if(reveal.navigationRequest){
                     const bool validTab=pane.active<pane.tabs.size()&&
@@ -1933,6 +1937,7 @@ namespace winrt::FlyExplorer::implementation
                             -1,TRUE)==CSTR_EQUAL;
                     reveal.completeNavigation(completed.request,
                         validTab?pane.routeIds[pane.active]:0,pane.active,
+                        !staleSearchPresentation&&
                         (completed.kind==Kind::Applied||
                          completed.kind==Kind::NoChange)&&
                             completed.action==Action::Open,
@@ -1995,7 +2000,7 @@ namespace winrt::FlyExplorer::implementation
                     L"추가 폴더 항목을 불러오지 못했습니다. 이미 불러온 항목은 유지됩니다.");
                 return;
             }
-            if(completed.active){
+            if(completed.active&&!staleSearchPresentation){
                 if(completed.timedOut)
                     StatusText().Text(
                         L"Shell 폴더가 4.5초씩 두 번 응답하지 않았습니다. "
@@ -2024,7 +2029,8 @@ namespace winrt::FlyExplorer::implementation
                     L"폴더 상태가 바뀌어 추가 페이지를 무시했습니다. 새로 고침 후 다시 시도하세요.");
                 return;
             }
-            StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
+            if(!staleSearchPresentation)
+                StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
             if(completed.active)UpdateNavigationChrome();
             continueRestore();
             return;

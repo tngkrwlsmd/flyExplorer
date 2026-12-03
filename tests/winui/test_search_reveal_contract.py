@@ -42,6 +42,23 @@ class SearchRevealContracts(unittest.TestCase):
         invalidate = state.split("void invalidate() noexcept {", 1)[1].split("}", 1)[0]
         self.assertNotIn("fileCommandReveal.clear()", invalidate)
 
+    def test_inactive_pane_cannot_publish_an_old_search_locate(self):
+        ui=src("app/winui/MainWindow.xaml.cpp")
+        result=ui.split("void MainWindow::OnNativeResult(",1)[1].split(
+            "void MainWindow::OnNativeChange(",1)[0]
+        for token in ("reveal.navigationRequest!=0&&",
+                      "reveal.navigationRequest==completed.request&&",
+                      "completed.side!=ActiveWindowTab().model.activePane;"):
+            self.assertIn(token,result)
+        reveal=result.split("reveal.completeNavigation(completed.request,",1)[1].split(
+            "sameFolder);",1)[0]
+        self.assertIn("!staleSearchPresentation&&",reveal)
+        terminal=result.split("const bool continuation=",1)[1].split(
+            "if(completed.kind==Kind::Extended)",1)[0]
+        self.assertIn("if(completed.active&&!staleSearchPresentation){",terminal)
+        self.assertIn('if(!staleSearchPresentation)\n                StatusText().Text(L"이전 탐색 결과를 무시했습니다.");',terminal)
+        self.assertIn("continueRestore();",terminal)
+
     def test_render_reuses_exact_paths_and_clears_on_context_changes(self):
         ui = src("app/winui/MainWindow.xaml.cpp")
         fill = ui.split("void MainWindow::FillFiles(int side)", 1)[1].split("std::wstring MainWindow::WindowTabLabel(", 1)[0]
