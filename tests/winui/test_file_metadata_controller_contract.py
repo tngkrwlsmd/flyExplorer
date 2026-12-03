@@ -33,6 +33,20 @@ class FileMetadataControllerContract(unittest.TestCase):
         self.assertNotIn("thumbnail::query(",impl)
         self.assertIn("FileMetadataController mFileMetadata",main_h)
 
+    def test_failed_metadata_sort_does_not_publish_over_a_new_name_sort(self):
+        ui=(ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        callback=ui.split("void MainWindow::ScheduleFileMetadata",1)[1].split(
+            "void MainWindow::ScheduleFileDetails",1)[0]
+        self.assertIn("const bool requestedForMetadataSort=listState.sortMode>1;",callback)
+        self.assertIn("[weak,requestedForMetadataSort]",callback)
+        failure=callback.split("if(completed.error!=ERROR_SUCCESS)",1)[1].split(
+            "state.metadata=std::move(completed.metadata);",1)[0]
+        self.assertLess(failure.index("state.invalidateMetadata();"),failure.index("ui->FillFiles(side);"))
+        self.assertLess(failure.index("ui->UpdateFileInfoPane();"),
+                        failure.index("if(requestedForMetadataSort&&!indexedComplete&&state.sortMode<=1)return;"))
+        self.assertLess(failure.index("if(requestedForMetadataSort&&!indexedComplete&&state.sortMode<=1)return;"),
+                        failure.index("ui->StatusText().Text(indexedComplete?"))
+
     def test_indexed_local_metadata_budget_fails_closed(self):
         header=read("app/winui/file_metadata_controller.h")
         cpp=read("app/winui/file_metadata_controller.cpp")

@@ -2366,6 +2366,7 @@ namespace winrt::FlyExplorer::implementation
                 paths.push_back(
                     item.isFileSystem()?item.parsingName:std::wstring{});
         }
+        const bool requestedForMetadataSort=listState.sortMode>1;
         const auto ticket=listState.beginMetadata(route,tab);
         fxfile::previewmetadata::FileMetadataController::Request request{};
         request.side=side;request.tab=tab;request.route=route;request.ticket=ticket;
@@ -2381,7 +2382,7 @@ namespace winrt::FlyExplorer::implementation
                     [task=std::move(task)]() mutable {task();});}
                 catch(...){return false;}
             },
-            [weak](fxfile::previewmetadata::FileMetadataController::Completion completed){
+            [weak,requestedForMetadataSort](fxfile::previewmetadata::FileMetadataController::Completion completed){
                 if(auto ui=weak.get()){
                     const int side=completed.side;
                     const auto tab=completed.tab;
@@ -2432,6 +2433,8 @@ namespace winrt::FlyExplorer::implementation
                         ui->FillFiles(side);
                         if(!ownsInfoPane)return;
                         ui->UpdateFileInfoPane();
+                        // This read can still settle after the user returns to name sort.
+                        if(requestedForMetadataSort&&!indexedComplete&&state.sortMode<=1)return;
                         ui->StatusText().Text(indexedComplete?
                             L"전체 메타데이터를 확인할 수 없어 정렬을 취소했습니다.":
                             completed.error==ERROR_TIMEOUT?
