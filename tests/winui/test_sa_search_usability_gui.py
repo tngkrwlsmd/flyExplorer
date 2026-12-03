@@ -6,13 +6,48 @@ indexing, user Search history, global theme, personal files or clipboard writes.
 from pathlib import Path
 
 
-def run(*, win, element, focus, eventually, left, right, owned):
+def _owned(control, expected_pid):
+    assert expected_pid > 0 and control.element_info.process_id == expected_pid, (
+        "SA UIA control not owned by the test process")
+    return control
+
+
+def _select_combo_item(combo, expected_pid, name, eventually):
+    # pywinauto's ComboBoxWrapper.select may fall back to physical input.
+    # Use explicit UIA interfaces instead, scoped to this exact combo and PID.
+    pattern = _owned(combo, expected_pid).iface_expand_collapse
+    pattern.Expand()
+
+    def candidate():
+        options = [c for c in combo.descendants(control_type="ListItem")
+                   if c.element_info.name == name]
+        if not options:
+            return None
+        assert len(options) == 1, "SA UIA combo item is not unique"
+        return _owned(options[0], expected_pid)
+
+    try:
+        item = eventually(candidate, "SA UIA combo item did not appear", 8)
+        item.iface_selection_item.Select()
+    finally:
+        # UIA ExpandCollapseState_Collapsed is 0; selection may close it already.
+        if pattern.CurrentExpandCollapseState != 0:
+            pattern.Collapse()
+
+
+def run(*, win, element, expected_pid, eventually, left, right, owned):
     left, right = Path(left), Path(right)
     assert left.is_relative_to(owned) and right.is_relative_to(owned)
     assert (left / "readme.txt").is_file()
 
-    focus()
-    element("SearchPanelButton").invoke()
+    # This focused test uses only process-bound UIA. The full shell test
+    # still requires ownership of the foreground for any physical input.
+    _owned(win.wrapper_object(), expected_pid)
+
+    def owned_element(name):
+        return _owned(element(name).wrapper_object(), expected_pid)
+
+    owned_element("SearchPanelButton").iface_invoke.Invoke()
     eventually(lambda: element("SearchTermBox").is_visible(),
                "SA search panel did not open", 9)
     guidance = element("SearchModeGuidanceText")
@@ -20,16 +55,16 @@ def run(*, win, element, focus, eventually, left, right, owned):
                "SA01 default search guidance missing", 8)
     print("SA01_GUI_DIRECT_GUIDANCE=PASS", flush=True)
 
-    element("SearchScopeBox").set_edit_text(str(left))
-    element("SearchTermBox").set_edit_text("readme")
-    element("SearchRunButton").invoke()
+    owned_element("SearchScopeBox").iface_value.SetValue(str(left))
+    owned_element("SearchTermBox").iface_value.SetValue("readme")
+    owned_element("SearchRunButton").iface_invoke.Invoke()
     # Search completion is reported in the always-visible status footer.
     # The existing 960x519 owned GUI intentionally clips the independent
     # SearchPanel: below-fold controls are absent from UI Automation until
     # its own ScrollViewer is moved, not evidence of missing search results.
     eventually(lambda: "검색 완료" in element("StatusText").window_text(),
                "SA02 owned search did not finish", 18)
-    scroll = element("SearchPanel").wrapper_object().iface_scroll
+    scroll = owned_element("SearchPanel").iface_scroll
     assert scroll.CurrentVerticallyScrollable, "SA search panel has no vertical scrollbar"
 
     def scroll_to(name):
@@ -39,7 +74,7 @@ def run(*, win, element, focus, eventually, left, right, owned):
             scroll.SetScrollPercent(-1, percent)
             candidate = element(name)
             if candidate.exists(timeout=.2) and candidate.is_visible():
-                return candidate
+                return _owned(candidate.wrapper_object(), expected_pid)
         raise AssertionError("SA control is unreachable after owned panel scroll: " + name)
 
     def results():
@@ -50,7 +85,7 @@ def run(*, win, element, focus, eventually, left, right, owned):
     assert "검색 결과 1개" in count_text, ("SA02 result summary incorrect", count_text)
     eventually(lambda: len(results()) == 1,
                "SA02 owned result not visible after panel scroll", 8)
-    results()[0].select()
+    _owned(results()[0], expected_pid).iface_selection_item.Select()
     eventually(lambda: scroll_to("SearchLocateButton").is_enabled(),
                "SA02 selected result is not actionable", 7)
     baseline = scroll_to("SearchMatches").rectangle().height()
@@ -58,7 +93,7 @@ def run(*, win, element, focus, eventually, left, right, owned):
     assert "결과 펼치기" in scroll_to("SearchResultsSizeButton").window_text(), scroll_to("SearchResultsSizeButton").window_text()
     assert baseline > 0 and baseline <= 155, baseline
 
-    label.invoke()
+    label.iface_invoke.Invoke()
     expanded = eventually(
         lambda: (height if (height := scroll_to("SearchMatches").rectangle().height())
                  >= baseline + 55 else False),
@@ -71,7 +106,7 @@ def run(*, win, element, focus, eventually, left, right, owned):
     print("SA02_GUI_EXPANDED_PRESERVED_RESULT=PASS", flush=True)
 
     label = scroll_to("SearchResultsSizeButton")
-    label.invoke()
+    label.iface_invoke.Invoke()
     eventually(lambda: scroll_to("SearchMatches").rectangle().height()
                <= baseline + 15 and "결과 펼치기" in scroll_to("SearchResultsSizeButton").window_text(),
                "SA02 viewport did not collapse", 8)
@@ -80,7 +115,10 @@ def run(*, win, element, focus, eventually, left, right, owned):
     assert scroll_to("SearchCountText").window_text() == count_text
     print("SA02_GUI_COLLAPSED_PRESERVED_SELECTION=PASS", flush=True)
 
-    scroll_to("SearchModeBox").select(1)
+    def select_mode(name):
+        _select_combo_item(scroll_to("SearchModeBox"), expected_pid, name, eventually)
+
+    select_mode("Windows 검색 인덱스")
     eventually(lambda: "Windows 인덱스:" in scroll_to("SearchModeGuidanceText").window_text() and
                "정규식·내용·대소문자 구분·폴더 대상 미지원" in
                scroll_to("SearchModeGuidanceText").window_text(),
@@ -88,19 +126,19 @@ def run(*, win, element, focus, eventually, left, right, owned):
     assert "현재 설정의 미지원 조건:" not in scroll_to("SearchModeGuidanceText").window_text()
     print("SA01_GUI_INDEXED_LIMITS_BEFORE_SUBMIT=PASS", flush=True)
 
-    scroll_to("SearchRegexBox").toggle()
+    scroll_to("SearchRegexBox").iface_toggle.Toggle()
     eventually(lambda: "현재 설정의 미지원 조건:" in scroll_to("SearchModeGuidanceText").window_text()
                and "이름 정규식" in scroll_to("SearchModeGuidanceText").window_text(),
                "SA01 index regex conflict not identified", 8)
-    scroll_to("SearchCaseBox").toggle()
+    scroll_to("SearchCaseBox").iface_toggle.Toggle()
     eventually(lambda: "대소문자 구분" in
                scroll_to("SearchModeGuidanceText").window_text().split("현재 설정의 미지원 조건:", 1)[1],
                "SA01 case sensitivity conflict not identified", 8)
-    scroll_to("SearchContentBox").set_edit_text("owned-only")
+    scroll_to("SearchContentBox").iface_value.SetValue("owned-only")
     eventually(lambda: "파일 내용/내용 정규식" in
                scroll_to("SearchModeGuidanceText").window_text().split("현재 설정의 미지원 조건:", 1)[1],
                "SA01 content conflict not identified", 8)
-    scroll_to("SearchTargetBox").select(1)
+    _select_combo_item(scroll_to("SearchTargetBox"), expected_pid, "폴더", eventually)
     eventually(lambda: "폴더 대상" in
                scroll_to("SearchModeGuidanceText").window_text().split("현재 설정의 미지원 조건:", 1)[1],
                "SA01 folder target conflict not identified", 8)
@@ -109,7 +147,7 @@ def run(*, win, element, focus, eventually, left, right, owned):
     assert len(results()) == 1
     print("SA01_GUI_UNSUPPORTED_OPTIONS_LIVE=PASS", flush=True)
 
-    scroll_to("SearchModeBox").select(0)
+    select_mode("직접 탐색 (기존)")
     eventually(lambda: "직접 탐색:" in scroll_to("SearchModeGuidanceText").window_text() and
                "현재 설정의 미지원 조건:" not in scroll_to("SearchModeGuidanceText").window_text(),
                "SA01 direct mode guidance did not return", 8)

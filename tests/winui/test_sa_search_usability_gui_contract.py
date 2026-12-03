@@ -1,5 +1,7 @@
 """SA01/SA02 focused GUI wiring and test-owned safety contract."""
 import ast
+from types import SimpleNamespace
+from unittest.mock import Mock
 from pathlib import Path
 import sys
 import unittest
@@ -26,6 +28,7 @@ class SearchUsabilityGuiContract(unittest.TestCase):
         shell = src(paths[1])
         self.assertIn('if os.environ.get("FLY_SA_SEARCH_USABILITY_ONLY")=="YES":', shell)
         self.assertIn('from test_sa_search_usability_gui import run as sa_search_probe', shell)
+        self.assertIn("expected_pid=p.pid", shell.split("sa_search_probe(", 1)[1].split(")", 1)[0])
         self.assertIn("SA_SEARCH_USABILITY_FOCUSED_GUI_PASS=True", shell)
         self.assertIn("OWNED_SYNTHETIC_FIXTURE_REMOVED", shell)
         self.assertIn("LEGACY_USER_PROFILE_SENTINEL_UNCHANGED", shell)
@@ -41,10 +44,10 @@ class SearchUsabilityGuiContract(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIn(label, gui)
         self.assertIn("left.is_relative_to(owned)", gui)
-        self.assertIn('element("SearchRunButton").invoke()', gui)
-        self.assertIn('scroll_to("SearchModeBox").select(1)', gui)
-        self.assertIn('scroll_to("SearchModeBox").select(0)', gui)
-        self.assertIn('label.invoke()', gui)
+        self.assertIn('owned_element("SearchRunButton").iface_invoke.Invoke()', gui)
+        self.assertIn('select_mode("Windows 검색 인덱스")', gui)
+        self.assertIn('select_mode("직접 탐색 (기존)")', gui)
+        self.assertIn('label.iface_invoke.Invoke()', gui)
         self.assertIn("baseline + 55", gui)
         self.assertIn("검색 결과 1개", gui)
         self.assertIn("len(results()) == 1", gui)
@@ -58,6 +61,47 @@ class SearchUsabilityGuiContract(unittest.TestCase):
         self.assertIn('assert "검색 결과 1개" in count_text', gui)
         self.assertNotIn("indexer.exe", gui)
         self.assertNotIn("os.system(", gui)
+
+    def test_foreground_is_not_needed_for_process_bound_uia(self):
+        from test_sa_search_usability_gui import _owned, _select_combo_item
+
+        pid = 41
+        window = SimpleNamespace(element_info=SimpleNamespace(process_id=pid))
+        self.assertIs(window, _owned(window, pid))
+        choice = SimpleNamespace(
+            element_info=SimpleNamespace(process_id=pid, name="Expected"),
+            iface_selection_item=SimpleNamespace(Select=Mock()),
+        )
+        choice.click_input = Mock(side_effect=AssertionError("no physical input"))
+        combo = SimpleNamespace(
+            element_info=SimpleNamespace(process_id=pid),
+            iface_expand_collapse=SimpleNamespace(
+                Expand=Mock(), Collapse=Mock(), CurrentExpandCollapseState=1,
+            ),
+            descendants=Mock(return_value=[choice]),
+        )
+        _select_combo_item(combo, pid, "Expected", lambda check, *_: check())
+        choice.iface_selection_item.Select.assert_called_once_with()
+        choice.click_input.assert_not_called()
+        combo.iface_expand_collapse.Collapse.assert_called_once_with()
+
+        choice.iface_selection_item.Select.reset_mock()
+        choice.element_info.process_id = 42
+        with self.assertRaisesRegex(AssertionError, "not owned"):
+            _select_combo_item(combo, pid, "Expected", lambda check, *_: check())
+        choice.iface_selection_item.Select.assert_not_called()
+        with self.assertRaisesRegex(AssertionError, "not owned"):
+            _owned(window, 42)
+
+    def test_search_only_does_not_use_global_input(self):
+        gui = ast.parse(src("tests/winui/test_sa_search_usability_gui.py"))
+        forbidden = {"focus", "set_focus", "click_input", "type_keys",
+                     "send_keys", "click", "select", "collapse", "expand"}
+        names = {node.func.attr if isinstance(node.func, ast.Attribute)
+                 else node.func.id for node in ast.walk(gui)
+                 if isinstance(node, ast.Call)
+                 and isinstance(node.func, (ast.Attribute, ast.Name))}
+        self.assertFalse(forbidden & names)
 
     def test_dispatch_requires_independent_success_evidence(self):
         runner = src("tools/winui/run_checks.py")

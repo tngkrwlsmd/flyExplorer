@@ -445,7 +445,7 @@ try:
   raise SystemExit(0)
  if os.environ.get("FLY_SA_SEARCH_USABILITY_ONLY")=="YES":
   from test_sa_search_usability_gui import run as sa_search_probe
-  sa_search_probe(win=win,element=element,focus=ensure_owned_focus,
+  sa_search_probe(win=win,element=element,expected_pid=p.pid,
                   eventually=eventually,left=left,right=right,owned=owned)
   print("SA_SEARCH_USABILITY_FOCUSED_GUI_PASS=True",flush=True)
   raise SystemExit(0)
