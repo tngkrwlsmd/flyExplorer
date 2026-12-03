@@ -60,6 +60,16 @@ def run(*, win, element, focus, eventually, left, right, owned):
         assert owned_foreground()
         return item
 
+    def invoke_candidate(target):
+        # Reacquire the visible UIA peer after effects such as folder removal.
+        # The same target label may now belong to a re-created WinUI button.
+        assert owned_foreground()
+        item = eventually(lambda: candidate(target),
+                          "PX12 live owned candidate unavailable before Invoke", 8)
+        assert item.element_info.process_id == pid
+        assert owned_foreground()
+        item.iface_invoke.Invoke()
+
     # SA03: a test-owned, uncached location offers passive guidance only.
     def hint_visible():
         hint = element("AddressSuggestionEmptyText")
@@ -158,15 +168,14 @@ def run(*, win, element, focus, eventually, left, right, owned):
 
     stale = left / "PX12Vanishing"
     assert stale.is_dir() and stale.is_relative_to(owned)
-    item = offer(str(left) + "\\PX12V", stale)
+    offer(str(left) + "\\PX12V", stale)
     print("PX12_GUI_STALE_CANDIDATE_OFFERED=PASS", flush=True)
 
     # The candidate is already in a visible WinUI menu. Remove only the
     # disposable empty folder; the asynchronous Shell open must now fail.
     stale.rmdir()
     assert not stale.exists() and candidate(stale) is not None
-    assert owned_foreground()
-    item.iface_invoke.Invoke()
+    invoke_candidate(stale)
     # The direct-click handler should restore committed chrome immediately,
     # regardless of whether the async native failure has completed yet.
     assert committed(left), "PX12 stale candidate leaked pending path to address"
@@ -183,10 +192,9 @@ def run(*, win, element, focus, eventually, left, right, owned):
     # the address is either still committed Left or already committed Nested;
     # it must never show the half-typed candidate prefix.
     target = left / "Nested"
-    item = offer(str(left) + "\\N", target)
+    offer(str(left) + "\\N", target)
     assert committed(left) is False  # Actual candidate prefix is being edited.
-    assert owned_foreground()
-    item.iface_invoke.Invoke()
+    invoke_candidate(target)
     shown = norm(element("AddressBox").get_value())
     assert shown in (norm(left), norm(target)), (
         "PX12 valid candidate displayed uncommitted path")
