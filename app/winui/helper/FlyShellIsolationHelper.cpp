@@ -550,9 +550,12 @@ int runIndexedFilenameSearch(HANDLE output,
         if((hasMin&&actualSize<minBytes)||
            (hasMax&&actualSize>maxBytes))continue;
         if(afterDate||beforeDate){
+         const auto& writeTime=item.ftLastWriteTime;
+         // Keep indexed results consistent with direct search and metadata.
+         if(!writeTime.dwLowDateTime&&!writeTime.dwHighDateTime)continue;
          FILETIME local{};
          SYSTEMTIME localTime{};
-         if(!::FileTimeToLocalFileTime(&item.ftLastWriteTime,&local)||
+         if(!::FileTimeToLocalFileTime(&writeTime,&local)||
             !::FileTimeToSystemTime(&local,&localTime))continue;
          const auto actualDate=static_cast<std::uint32_t>(
              localTime.wYear*10000+localTime.wMonth*100+localTime.wDay);

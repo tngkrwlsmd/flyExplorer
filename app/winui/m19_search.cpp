@@ -283,6 +283,8 @@ bool parseDate(std::wstring const& text,std::uint32_t& key)
 
 std::uint32_t localDateKey(FILETIME const& value)
 {
+    // The metadata model treats an all-zero write time as unknown.
+    if(!value.dwLowDateTime&&!value.dwHighDateTime)return 0;
     FILETIME local{};
     SYSTEMTIME time{};
     if(!::FileTimeToLocalFileTime(&value,&local)||

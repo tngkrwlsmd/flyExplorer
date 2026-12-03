@@ -82,7 +82,7 @@ class IndexedSearchContracts(unittest.TestCase):
         self.assertIn("parseIndexedDate(modifiedBefore,beforeDate)",helper)
         self.assertIn("System.DateModified >= ",helper)
         self.assertIn("System.DateModified < ",helper)
-        self.assertIn("FileTimeToLocalFileTime(&item.ftLastWriteTime",helper)
+        self.assertIn("FileTimeToLocalFileTime(&writeTime",helper)
         self.assertIn("actualDate<afterDate",helper)
         self.assertIn("actualDate>beforeDate",helper)
         self.assertIn("offsetIndexedDate(afterDate,-1,sqlDay)",helper)
@@ -92,4 +92,14 @@ class IndexedSearchContracts(unittest.TestCase):
         self.assertIn("indexedMonthDays",src("src/base/indexed_search_wire.h"))
         self.assertIn("수정일",ui+features)
         self.assertNotIn("!query.minSizeKb.empty()||!query.maxSizeKb.empty()||\n             !query.modifiedAfter",query)
+    def test_date_range_excludes_unknown_write_time_in_both_modes(self):
+        core=src("app/winui/m19_search.cpp")
+        helper=src("app/winui/helper/FlyShellIsolationHelper.cpp")
+        direct=core.split("std::uint32_t localDateKey(",1)[1].split("bool criteriaMatch(",1)[0]
+        self.assertIn("if(!value.dwLowDateTime&&!value.dwHighDateTime)return 0;",direct)
+        self.assertIn("if(!key)return false;",core)
+        guarded=helper.split("const auto& writeTime=item.ftLastWriteTime;",1)[1].split("if(results.size()",1)[0]
+        self.assertIn("if(!writeTime.dwLowDateTime&&!writeTime.dwHighDateTime)continue;",guarded)
+        self.assertLess(guarded.index("dwHighDateTime"),guarded.index("FileTimeToLocalFileTime"))
+
 if __name__=="__main__": unittest.main()
