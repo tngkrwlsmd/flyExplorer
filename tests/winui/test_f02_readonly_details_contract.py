@@ -36,10 +36,11 @@ class F02ReadOnlyDetailsContract(unittest.TestCase):
 
     def test_details_width_drives_narrow_file_list_profile(self):
         main=read("app/winui/MainWindow.xaml.cpp")
-        profile=main.split("int MainWindow::DetailLayoutProfile() const",1)[1].split(
+        profile=main.split("double MainWindow::DetailPaneWidth() const",1)[1].split(
             "std::array<GridLength,4> MainWindow::DetailColumnWidths(",1)[0]
         self.assertIn("ActiveWindowTab().fileInfoPaneVisible?260.0:0.0",profile)
         self.assertIn("mShellWidth-nav-17.0-details",profile)
+        self.assertIn("const double pane=DetailPaneWidth();",profile)
         toggle=main.split("void MainWindow::OnToggleFileInfoPane(",1)[1].split(
             "void MainWindow::ApplyFileInfoPaneLayout(",1)[0]
         for token in ("ApplyFileInfoPaneLayout();",
@@ -47,6 +48,22 @@ class F02ReadOnlyDetailsContract(unittest.TestCase):
                       "mDetailLayoutProfiles[side]=profile;",
                       "FillFiles(side);","UpdateFileInfoPane();"):
             self.assertIn(token,toggle)
+
+    def test_detail_column_fit_shares_display_widths_without_rewriting_preferences(self):
+        source=read("app/winui/MainWindow.xaml.cpp")
+        layout=source.split("std::array<GridLength,4> MainWindow::DetailColumnWidths(",1)[1]
+        widths, rest=layout.split("void MainWindow::ApplyDetailColumnLayout(",1)
+        for token in ("DetailPaneWidth()-16.0", "available-nameMin",
+                      "nameMin+typeMin+sizeMin+dateMin",
+                      "(available-totalMinimum)/requestedSurplus",
+                      "minimum+(requested-minimum)*scale"):
+            self.assertIn(token,widths)
+        for field in ("nameColumnWidth", "typeColumnWidth", "sizeColumnWidth"):
+            self.assertIn("state."+field,widths)
+            self.assertNotRegex(widths,r"state\."+field+r"\s*(?::?=|\+=|-=)")
+        self.assertIn("const auto widths=DetailColumnWidths(side);",rest)
+        self.assertGreaterEqual(source.count("const auto widths=DetailColumnWidths(side);"),2)
+        self.assertIn("grid.ColumnDefinitions().GetAt(column).Width(widths[column]);",rest)
 
     def test_live_route_and_cached_metadata_only(self):
         main=read("app/winui/MainWindow.xaml.cpp")

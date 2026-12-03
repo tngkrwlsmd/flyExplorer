@@ -2873,7 +2873,7 @@ namespace winrt::FlyExplorer::implementation
         }else
             StatusText().Text(L"이전 항목 창을 불러올 수 없습니다.");
     }
-    int MainWindow::DetailLayoutProfile() const
+    double MainWindow::DetailPaneWidth() const
     {
         const double nav=mShellWidth<1040.0?156.0:188.0;
         // The opt-in Details pane consumes real width inside this shell grid.
@@ -2881,7 +2881,11 @@ namespace winrt::FlyExplorer::implementation
         // and render filenames and sizes into the same visible pixels.
         const double details=ActiveWindowTab().fileInfoPaneVisible?260.0:0.0;
         const double content=(std::max)(0.0,mShellWidth-nav-17.0-details);
-        const double pane=ActiveWindowTab().model.split?(std::max)(0.0,(content-1.0)/2.0):content;
+        return ActiveWindowTab().model.split?(std::max)(0.0,(content-1.0)/2.0):content;
+    }
+    int MainWindow::DetailLayoutProfile() const
+    {
+        const double pane=DetailPaneWidth();
         if(pane<250.0)return 0;
         if(pane<340.0)return 1;
         if(pane<500.0)return 2;
@@ -2891,13 +2895,38 @@ namespace winrt::FlyExplorer::implementation
     {
         const int profile=DetailLayoutProfile();
         auto const& state=ActiveWindowTab().fileLists[side];
-        const auto name=(std::clamp)(state.nameColumnWidth,120.0,360.0);
-        const auto type=(std::clamp)(state.typeColumnWidth,96.0,320.0);
-        const auto size=(std::clamp)(state.sizeColumnWidth,64.0,180.0);
-        if(profile==0)return {GridLength{1.0,GridUnitType::Star},GridLength{0.0,GridUnitType::Pixel},GridLength{0.0,GridUnitType::Pixel},GridLength{0.0,GridUnitType::Pixel}};
-        if(profile==1)return {GridLength{1.0,GridUnitType::Star},GridLength{0.0,GridUnitType::Pixel},GridLength{size,GridUnitType::Pixel},GridLength{0.0,GridUnitType::Pixel}};
-        if(profile==2)return {GridLength{(std::min)(name,220.0),GridUnitType::Pixel},GridLength{1.0,GridUnitType::Star},GridLength{size,GridUnitType::Pixel},GridLength{0.0,GridUnitType::Pixel}};
-        return {GridLength{name,GridUnitType::Pixel},GridLength{type,GridUnitType::Pixel},GridLength{size,GridUnitType::Pixel},GridLength{1.0,GridUnitType::Star}};
+        constexpr double nameMin=120.0,typeMin=96.0,sizeMin=64.0,dateMin=112.0;
+        // The header has horizontal margins and the list can have a scroll
+        // gutter. Keep preferences intact; only displayed widths are fitted.
+        const double available=(std::max)(0.0,DetailPaneWidth()-16.0);
+        const auto name=(std::clamp)(state.nameColumnWidth,nameMin,360.0);
+        const auto type=(std::clamp)(state.typeColumnWidth,typeMin,320.0);
+        const auto size=(std::clamp)(state.sizeColumnWidth,sizeMin,180.0);
+        auto px=[](double width){return GridLength{width,GridUnitType::Pixel};};
+        const GridLength star{1.0,GridUnitType::Star};
+        if(profile==0)return {star,px(0.0),px(0.0),px(0.0)};
+        if(profile==1)return {star,px(0.0),px((std::min)(size,available-nameMin)),px(0.0)};
+
+        // Share only the surplus beyond each visible column's minimum. In
+        // profile 2 the type column receives the rest; in 3 the date does.
+        auto fit=[&](double requested,double minimum,double totalMinimum,
+                     double requestedSurplus){
+            if(requestedSurplus<=0.0)return minimum;
+            const double scale=(std::clamp)((available-totalMinimum)/requestedSurplus,0.0,1.0);
+            return minimum+(requested-minimum)*scale;
+        };
+        if(profile==2){
+            const double wantedName=(std::min)(name,220.0);
+            const double surplus=(wantedName-nameMin)+(size-sizeMin);
+            const double minimum=nameMin+typeMin+sizeMin;
+            return {px(fit(wantedName,nameMin,minimum,surplus)),star,
+                    px(fit(size,sizeMin,minimum,surplus)),px(0.0)};
+        }
+        const double surplus=(name-nameMin)+(type-typeMin)+(size-sizeMin);
+        const double minimum=nameMin+typeMin+sizeMin+dateMin;
+        return {px(fit(name,nameMin,minimum,surplus)),
+                px(fit(type,typeMin,minimum,surplus)),
+                px(fit(size,sizeMin,minimum,surplus)),star};
     }
     void MainWindow::ApplyDetailColumnLayout(int side)
     {
