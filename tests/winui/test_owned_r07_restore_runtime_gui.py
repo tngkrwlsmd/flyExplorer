@@ -58,16 +58,30 @@ def require_owned(control, pid: int):
     return control
 
 
-def open_owned_rename(files, source, rename, pid: int) -> None:
+def open_owned_rename(files, find_source, rename, pid: int) -> None:
     files = require_owned(files, pid)
-    source = require_owned(source, pid)
     rename = require_owned(rename, pid)
-    # The production name command acts on the active pane and its selection.
+    # WinUI can recycle the row while changing the active pane. Resolve from
+    # the current tree after setting focus, not from the previous UIA snapshot.
     files.set_focus()
+
+    def owned_source():
+        source = find_source()
+        return require_owned(source, pid) if source is not None else None
+
+    source = wait_until(owned_source, "owned source row is not available",
+                        seconds=18, interval=.2)
     source.iface_selection_item.Select()
-    if not source.iface_selection_item.CurrentIsSelected:
-        raise AssertionError("Test-owned source row did not become selected")
-    rename.iface_invoke.Invoke()
+
+    def selected_source():
+        current = owned_source()
+        return current is not None and current.iface_selection_item.CurrentIsSelected
+
+    # Select() requests the change. A single immediate property read does not
+    # establish that the WinUI selection has settled.
+    wait_until(selected_source, "test-owned source selection did not settle",
+               seconds=6, interval=.15)
+    require_owned(rename, pid).iface_invoke.Invoke()
 
 
 def file_identity(path: Path) -> tuple[int, int]:
@@ -166,13 +180,9 @@ def run(config: str = "Release") -> None:
             ]
             return matches[0] if len(matches) == 1 else None
 
-        source = wait_until(
-            lambda: row(original.name),
-            "owned source row is not available",
-            seconds=18, interval=.2,
-        )
         open_owned_rename(
-            files.wrapper_object(), source, rename.wrapper_object(), process.pid,
+            files.wrapper_object(), lambda: row(original.name),
+            rename.wrapper_object(), process.pid,
         )
         editor = require_owned(editor.wrapper_object(), process.pid)
         wait_until(

@@ -105,7 +105,14 @@ class OwnedRestoreRuntimeBoundaryContract(unittest.TestCase):
         helpers = [node for node in ast.parse(source).body
                    if isinstance(node, ast.FunctionDef)
                    and node.name in {"require_owned", "open_owned_rename"}]
-        ns = {}
+        def poll(predicate, label, **_timing):
+            for _ in range(4):
+                value = predicate()
+                if value:
+                    return value
+            raise AssertionError(label)
+
+        ns = {"wait_until": poll}
         exec(compile(ast.Module(body=helpers, type_ignores=[]), "<owned rename>", "exec"), ns)
         open_rename = ns["open_owned_rename"]
 
@@ -119,18 +126,31 @@ class OwnedRestoreRuntimeBoundaryContract(unittest.TestCase):
             with self.subTest(foreign=foreign):
                 parts = controls()
                 parts[foreign].element_info.process_id = 43
+                files, row, rename = parts
                 with self.assertRaisesRegex(AssertionError, "non-test process"):
-                    open_rename(*parts, 42)
-                self.assertTrue(all(not part.mock_calls for part in parts))
+                    open_rename(files, lambda: row, rename, 42)
+                row.iface_selection_item.Select.assert_not_called()
+                rename.iface_invoke.Invoke.assert_not_called()
         files, row, rename = controls()
         row.iface_selection_item.CurrentIsSelected = False
-        with self.assertRaisesRegex(AssertionError, "did not become selected"):
-            open_rename(files, row, rename, 42)
+        with self.assertRaisesRegex(AssertionError, "selection did not settle"):
+            open_rename(files, lambda: row, rename, 42)
         rename.iface_invoke.Invoke.assert_not_called()
+
+        # The selected row can be replaced in the accessibility tree.
         files, row, rename = controls()
-        open_rename(files, row, rename, 42)
+        _, replacement, _ = controls()
+        row.iface_selection_item.CurrentIsSelected = False
+        snapshots = iter((row, None, row, replacement))
+
+        def find_current_source():
+            rename.iface_invoke.Invoke.assert_not_called()
+            return next(snapshots)
+
+        open_rename(files, find_current_source, rename, 42)
         files.set_focus.assert_called_once()
         row.iface_selection_item.Select.assert_called_once()
+        replacement.iface_selection_item.Select.assert_not_called()
         rename.iface_invoke.Invoke.assert_called_once()
         self.assertNotIn('send_keys("{F2}")', source)
         self.assertIn("CurrentHasKeyboardFocus", source)
