@@ -19,7 +19,9 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
             at = SOURCE.index(start)
             return SOURCE[at:SOURCE.index(end, at)]
 
-        functions = extract("    bool MainWindow::AddressSuggestionsMatchEdit",
+        functions = extract("    bool MainWindow::OpenFolder(",
+                            "    void MainWindow::ActivatePane(")
+        functions += extract("    bool MainWindow::AddressSuggestionsMatchEdit",
                             "    void MainWindow::HideAddressSuggestions")
         functions += extract("    void MainWindow::OnAddressSuggestionClicked",
                             "    void MainWindow::OnAddressKeyDown")

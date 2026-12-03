@@ -4284,8 +4284,7 @@ namespace winrt::FlyExplorer::implementation
         if(path.empty())return false;
         HomeOverviewPanel().Visibility(Visibility::Collapsed);
         mWorkspaceRestore.reset(ActiveWindowTab().model.activePane);
-        QueuePath(ActiveWindowTab().model.activePane,path);
-        return true;
+        return QueuePath(ActiveWindowTab().model.activePane,path)!=0;
     }
     void MainWindow::ActivatePane(int side)
     {
@@ -4956,8 +4955,12 @@ namespace winrt::FlyExplorer::implementation
         std::uint32_t liveIndex=0;
         if(!AddressSuggestionRows().Children().IndexOf(button,liveIndex))return;
         const auto path=std::wstring(unbox_value<hstring>(button.Tag()).c_str());
+        const bool submitted=OpenFolder(path);
+        if(!submitted){
+            AddressBox().Focus(FocusState::Programmatic);
+            return;
+        }
         HideAddressSuggestions();
-        OpenFolder(path);
         // A suggestion is a pending Shell request, not a committed folder.
         // Match Enter submission: keep the last successful address until
         // the isolated navigation result is accepted for this PaneTab.
@@ -4986,8 +4989,13 @@ namespace winrt::FlyExplorer::implementation
         if (args.Key()==Windows::System::VirtualKey::Enter) {
             const auto requested=ResolveFriendlyAddress(
                 std::wstring(AddressBox().Text().c_str()));
+            const bool submitted=OpenFolder(requested);
+            if(!submitted){
+                if(requested.empty())StatusText().Text(L"이동할 주소를 입력하세요.");
+                args.Handled(true);
+                return;
+            }
             HideAddressSuggestions();
-            OpenFolder(requested);
             // A submitted path is not a committed location. Keep the chrome
             // on the last valid folder until the isolated Shell result wins.
             // Do this on Enter, not on a later Failed callback, which could

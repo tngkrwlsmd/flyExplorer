@@ -61,7 +61,10 @@ struct Queue{std::vector<std::function<void()>> callbacks;void TryEnqueue(std::f
 struct MainWindow {
  bool mClosing=false,mAddressSuggestionKeyboardFocus=false;
  std::uint64_t mAddressFocusEpoch=0;
- int focused=0;Cell panel,display,box,status;Rows rows;Queue queue;
+ int focused=0;Cell panel,display,box,status,home;Rows rows;Queue queue;
+ bool acceptFolder=true;
+ int folderAttempts=0;
+ struct {void reset(int){}} mWorkspaceRestore;
  hstring lastOpened;
  struct Active {
   std::uint64_t identity=1;
@@ -87,7 +90,13 @@ struct MainWindow {
  FolderModel Current(){return {};}
  hstring FriendlyAddress(hstring v){return v;}
  void UpdateBreadcrumb(hstring const&){}
- void OpenFolder(hstring s){lastOpened=std::move(s);}
+ bool OpenFolder(std::wstring const& path);
+ auto& HomeOverviewPanel(){return home;}
+ std::uint64_t QueuePath(int,std::wstring const& s){
+  ++folderAttempts;
+  if(!acceptFolder){status.Text(L"rejected");return 0;}
+  lastOpened=s;return 9;
+ }
  void HideAddressSuggestions(){panel.value=Visibility::Collapsed;rows.values.clear();}
  void OnAddressKeyDown(IInspectable const&,Input::KeyRoutedEventArgs const&);
  void OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&);
@@ -211,6 +220,40 @@ int main(){
   z.OnAddressKeyDown(nullptr,key);
   check(key.handled&&z.lastOpened==L"typed path",
         "Enter with no matching candidates did not submit the typed path");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";z.focused=2;z.acceptFolder=false;
+  z.rows.values={{2,L"new",&z.focused}};
+  z.OnAddressSuggestionClicked(z.rows.GetAt(0),nullptr);
+  check(z.box.text==L"new draft"&&z.box.opacity==1&&z.focused==-1&&
+        z.panel.value==Visibility::Visible&&z.rows.Size()==1&&z.lastOpened.empty(),
+        "immediately rejected suggestion discarded the draft or candidates");
+  if(z.rows.Size()==1){
+   z.acceptFolder=true;
+   z.OnAddressSuggestionClicked(z.rows.GetAt(0),nullptr);
+   check(z.lastOpened==L"new"&&z.panel.value==Visibility::Collapsed&&z.box.text==L"committed",
+         "a valid retry after a rejected suggestion did not submit");
+  }
+ }
+ {
+  MainWindow z;z.box.text=L"typed path";z.focused=-1;z.acceptFolder=false;
+  Input::KeyRoutedEventArgs key{Key::Enter};
+  z.OnAddressKeyDown(nullptr,key);
+  check(key.handled&&z.box.text==L"typed path"&&z.box.opacity==1&&z.focused==-1&&
+        z.lastOpened.empty()&&z.folderAttempts==1,
+        "immediately rejected Enter discarded the typed path");
+  z.acceptFolder=true;
+  Input::KeyRoutedEventArgs retry{Key::Enter};
+  z.OnAddressKeyDown(nullptr,retry);
+  check(retry.handled&&z.lastOpened==L"typed path"&&z.box.text==L"committed"&&
+        z.panel.value==Visibility::Collapsed,"a valid retry did not submit the same typed path");
+ }
+ {
+  MainWindow z;z.box.text=L"";z.focused=-1;
+  Input::KeyRoutedEventArgs key{Key::Enter};
+  z.OnAddressKeyDown(nullptr,key);
+  check(key.handled&&z.box.text.empty()&&z.box.opacity==1&&z.folderAttempts==0,
+        "empty Enter discarded the address editor or queued a request");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";
