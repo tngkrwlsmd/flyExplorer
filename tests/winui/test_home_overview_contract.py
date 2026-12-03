@@ -92,7 +92,7 @@ class HomeOverviewContracts(unittest.TestCase):
     def test_bounded_tiles_validate_stale_bookmarks_and_session_folders(self):
         features = read("app/winui/m19_features.cpp")
         home = features.split("void MainWindow::RefreshHomeOverview(){", 1)[1].split(
-            "void MainWindow::RefreshRecentActivityPanel(){", 1)[0]
+            "void MainWindow::RefreshRecentActivityPanel(", 1)[0]
         for token in (
             "constexpr std::size_t kPreview=4;",
             "const auto pinnedLimit=(std::min)(bookmarks.size(),kPreview);",
@@ -150,7 +150,7 @@ class HomeOverviewContracts(unittest.TestCase):
         self.assertIn("if(!yes)clear();", model)
         self.assertIn("void clear() noexcept", model)
         home = features.split("void MainWindow::RefreshHomeOverview(){", 1)[1].split(
-            "void MainWindow::RefreshRecentActivityPanel(){", 1)[0]
+            "void MainWindow::RefreshRecentActivityPanel(", 1)[0]
         self.assertLess(home.index("if(!mRecentActivity.enabled()){"),
                         home.index("const auto& recent=mRecentActivity.files();"))
         self.assertIn("기록 꺼짐 · 기존 활동을 읽지 않고", home)
