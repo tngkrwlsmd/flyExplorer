@@ -9,6 +9,31 @@ from ctypes import wintypes
 import hashlib
 from pywinauto import Desktop, keyboard
 
+def activate_owned_type_group(*, focused_item, owned_foreground, send_key,
+                              eventually):
+    """Navigate the height-limited View flyout without invoking another item."""
+    target_id = "ViewGroupByTypeItem"
+    target_name = "현재 창 유형별 그룹화"
+    current = eventually(focused_item, "PX10 owned View menu focus absent", 4)
+    # Walk one key at a time. The caller only reports focused, visible menu
+    # items belonging to this process. Re-check ownership before every key.
+    for _ in range(24):
+        assert owned_foreground(), "PX10 View menu lost the owned foreground"
+        if current[0] == target_id or current[1] == target_name:
+            if focused_item() != current or not owned_foreground():
+                raise AssertionError("PX10 Type menu item lost focus before Enter")
+            send_key("{ENTER}")
+            return
+
+        def advanced():
+            now = focused_item()
+            return now if now and now != current else None
+
+        send_key("{DOWN}")
+        current = eventually(advanced, "PX10 View menu did not move focus", 2)
+    raise AssertionError("PX10 View Type not reached after 24 owned menu steps")
+
+
 def run(*, win, element, safe_click, focus, eventually, left, right):
     assert left.parent == right.parent and left.name == "Left"
     files = ("Alpha-small.txt", "Alpha-second.txt",
@@ -64,21 +89,34 @@ def run(*, win, element, safe_click, focus, eventually, left, right):
             return True
         return not badge.window_text().strip()
 
-    def live_menu(*, ident=None, label=None):
-        matches = []
+    def menu_items():
         for popup in Desktop(backend="uia").windows(process=pid):
-            for control in [popup, *popup.descendants()]:
-                found = (control.element_info.automation_id == ident if ident
-                         else control.window_text().replace("&", "").strip() == label)
-                if not found or control.element_info.process_id != pid:
+            for control in popup.descendants():
+                info = control.element_info
+                if info.process_id != pid or info.control_type != "MenuItem":
                     continue
                 try:
                     rect = control.rectangle()
                     if control.is_visible() and rect.width() > 10 and rect.height() > 9:
-                        matches.append(control)
+                        yield control
                 except (AttributeError, RuntimeError, ValueError):
                     continue
-        return matches[0] if len(matches) == 1 else None
+
+    def menu_identity(item):
+        return (item.element_info.automation_id,
+                item.window_text().replace("&", "").strip())
+
+    def view_anchor():
+        candidates = [item for item in menu_items()
+                      if menu_identity(item)[0] == "ViewFileInfoPaneItem" or
+                      menu_identity(item)[1] in (
+                          "세부 정보 창", "현재 창의 세부 정보 패널 열기 또는 닫기")]
+        return candidates[0] if len(candidates) == 1 else None
+
+    def focused_menu_item():
+        matches = {menu_identity(item) for item in menu_items()
+                   if item.has_keyboard_focus()}
+        return next(iter(matches)) if len(matches) == 1 else None
 
     eventually(lambda: all(row(name) is not None for name in files),
                "PX10 test-owned source rows absent", 14)
@@ -118,11 +156,13 @@ def run(*, win, element, safe_click, focus, eventually, left, right):
     def type_group():
         focus()
         element("ViewButton").invoke()
-        item = eventually(lambda: live_menu(ident="ViewGroupByTypeItem"),
-                          "PX10 View Type group menu absent", 9)
-        item.set_focus()
-        assert owned_foreground() and item.has_keyboard_focus()
-        keyboard.send_keys("{ENTER}")
+        anchor = eventually(view_anchor, "PX10 owned View flyout did not open", 9)
+        assert owned_foreground()
+        anchor.set_focus()
+        activate_owned_type_group(focused_item=focused_menu_item,
+                                  owned_foreground=owned_foreground,
+                                  send_key=keyboard.send_keys,
+                                  eventually=eventually)
 
     def grouped():
         return any(".txt" in node.window_text()
