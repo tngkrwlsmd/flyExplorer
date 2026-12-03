@@ -447,6 +447,7 @@ namespace winrt::FlyExplorer::implementation
         void RefreshFilterRuleManager(int selected);
         fxfile::previewfolderview::FolderViewController mFolderViews{};
         fxfile::previewactivity::RecentActivityController mRecentActivity{};
+        std::uint64_t mHomeVisit=0;
         void RefreshRecentActivityPanel(bool preserveSelection=false);
         fxfile::previewsearch::SearchController mSearchController{};
         // UI-only bounded snapshot of the last accepted search results. Never

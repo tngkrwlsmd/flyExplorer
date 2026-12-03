@@ -199,6 +199,7 @@ void MainWindow::ShowHomeOverview(){
     WorkspacePanel().Visibility(Visibility::Collapsed);
     CloseSearchPanel();
     FilterRulePanel().Visibility(Visibility::Collapsed);
+    ++mHomeVisit;
     HomeOverviewPanel().Visibility(Visibility::Visible);
     RefreshHomeOverview();
     EnsureExpandedPanelFits();
@@ -504,6 +505,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
         return;
     const bool fromHome=HomeOverviewPanel().Visibility()==Visibility::Visible;
     if(!fromHome&&RecentActivityPanel().Visibility()!=Visibility::Visible)return;
+    const auto homeVisit=mHomeVisit;
     // Reject a stale home tile after opt-out, removal or a recent-list update.
     const auto& recent=mRecentActivity.files();
     if(std::find(recent.begin(),recent.end(),path)==recent.end()){
@@ -525,7 +527,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             return live.tab==context.tab&&live.route==context.route&&
                    live.visibleFolder==context.visibleFolder;
         },
-        [weak,path,context,fromHome,historyTicket](Open::Result result){
+        [weak,path,context,fromHome,homeVisit,historyTicket](Open::Result result){
             auto ui=weak.get();
             if(!ui||ui->mClosing)return;
             // A user removal, clear or opt-out must win over a late open.
@@ -546,7 +548,8 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             // Opening search or another panel can leave the folder route
             // unchanged. Only the panel that initiated the open owns its UI.
             const bool sourceVisible=fromHome
-                ? ui->HomeOverviewPanel().Visibility()==Visibility::Visible
+                ? ui->mHomeVisit==homeVisit&&
+                  ui->HomeOverviewPanel().Visibility()==Visibility::Visible
                 : ui->RecentActivityPanel().Visibility()==Visibility::Visible;
             // History data belongs to the current history surface. Outcome
             // text still belongs only to the surface that initiated the open.
