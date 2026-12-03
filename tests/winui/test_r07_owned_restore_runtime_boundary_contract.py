@@ -359,6 +359,34 @@ class OwnedRestoreRuntimeBoundaryContract(unittest.TestCase):
         self.assertNotIn("OnUndo", resume)
         self.assertNotIn("OnRedo", resume)
 
+    def test_completion_refresh_defers_only_the_notification_and_consumes_once(self):
+        commands = read("app/winui/m21_commands.cpp")
+        window = read("app/winui/MainWindow.xaml.cpp")
+        defer = commands.split("bool MainWindow::DeferOwnedR07Completion(", 1)[1].split(
+            "void MainWindow::ResumeOwnedR07CompletionAfterRefresh(", 1)[0]
+        for check in (
+            "ActiveWindowTab().identity!=owner.windowTabIdentity",
+            "ActiveWindowTab().model.activePane!=owner.side",
+            "pane.active!=owner.tab",
+            "pane.routeIds[owner.tab]!=owner.route",
+            "pane.filesystemPaths[owner.tab]!=owner.visibleFolder",
+            "snapshot().parsingName!=owner.visibleShellFolder",
+            "const auto request=pane.pending[owner.tab]",
+            "mOwnedR07CompletionRequest=request",
+        ):
+            self.assertIn(check, defer)
+        resume = commands.split(
+            "void MainWindow::ResumeOwnedR07CompletionAfterRefresh(", 1)[1].split(
+            "#endif", 1)[0]
+        self.assertIn("request!=mOwnedR07CompletionRequest", resume)
+        self.assertIn("!settled", resume)
+        self.assertIn("!RestoreCompletionContextCurrent(completion.context)", resume)
+        self.assertLess(resume.index("mOwnedR07DeferredCompletion.reset()"),
+                        resume.index("OnRenameRestoreCompleted("))
+        self.assertNotIn("startTakenRenameRestoreAsync", defer + resume)
+        self.assertIn("completed.side,completed.tab,completed.request,settledOwnedRefresh", window)
+        self.assertIn("completed.active&&completed.action==Action::Refresh", window)
+
     def test_runtime_completion_is_traced_once_before_owned_refresh(self):
         source = read("app/winui/m21_commands.cpp")
         callback = source.split(

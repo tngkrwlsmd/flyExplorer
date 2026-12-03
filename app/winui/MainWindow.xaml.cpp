@@ -1869,10 +1869,13 @@ namespace winrt::FlyExplorer::implementation
         // accept() has settled this exact native request. Only a successful
         // same-tab Refresh may resume the test-owned rename restore; all
         // other settlements are consumed as a fail-closed rejection.
-        ResumeOwnedR07RestoreAfterRefresh(
-            completed.side,completed.tab,completed.request,
+        const bool settledOwnedRefresh=
             completed.active&&completed.action==Action::Refresh&&
-            (completed.kind==Kind::Applied||completed.kind==Kind::NoChange));
+            (completed.kind==Kind::Applied||completed.kind==Kind::NoChange);
+        ResumeOwnedR07CompletionAfterRefresh(
+            completed.side,completed.tab,completed.request,settledOwnedRefresh);
+        ResumeOwnedR07RestoreAfterRefresh(
+            completed.side,completed.tab,completed.request,settledOwnedRefresh);
 #endif
         if(completed.side==0){
             // The first retry belongs to this accepted request even when

@@ -250,6 +250,9 @@ def run(config: str = "Release") -> None:
         assert lines in (
             ["BEGIN", "STARTED", "COMPLETE_VERIFIED"],
             ["BEGIN", "WAIT_NAV_REFRESH", "STARTED", "COMPLETE_VERIFIED"],
+            ["BEGIN", "STARTED", "WAIT_COMPLETION_REFRESH", "COMPLETE_VERIFIED"],
+            ["BEGIN", "WAIT_NAV_REFRESH", "STARTED",
+             "WAIT_COMPLETION_REFRESH", "COMPLETE_VERIFIED"],
         ), lines
         worker_lines = worker_trace.read_text(
             encoding="ascii", errors="strict"

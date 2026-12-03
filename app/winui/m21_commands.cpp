@@ -279,6 +279,53 @@ void MainWindow::ResumeOwnedR07RestoreAfterRefresh(
     mOwnedR07RestoreRuntimeActive=false;
     mOwnedR07RestoreTracePath.clear();
 }
+void MainWindow::RejectOwnedR07Completion(char const* stage){
+    if(!mOwnedR07RestoreTracePath.empty()&&
+       ownedR07PathUnderTemp(mOwnedR07RestoreTracePath))
+        writeOwnedR07Trace(mOwnedR07RestoreTracePath,stage,false);
+    mOwnedR07RestoreTracePath.clear();
+    mOwnedR07RestoreRuntimeActive=false;
+}
+bool MainWindow::DeferOwnedR07Completion(
+ FileOperationController::RestoreCompletion& completion){
+    // Defer the UI result only. The native mutation is already final and
+    // must never be repeated. Never wait across an owner change.
+    auto const& owner=completion.context;
+    if(mClosing||mOwnedR07DeferredCompletion||owner.side<0||owner.side>1||
+       !owner.route||ActiveWindowTab().identity!=owner.windowTabIdentity||
+       ActiveWindowTab().model.activePane!=owner.side)return false;
+    auto const& pane=ActiveWindowTab().model.panes[
+        static_cast<std::size_t>(owner.side)];
+    if(pane.active!=owner.tab||owner.tab>=pane.tabs.size()||
+       owner.tab>=pane.pending.size()||!pane.pending[owner.tab]||
+       owner.tab>=pane.routeIds.size()||pane.routeIds[owner.tab]!=owner.route||
+       owner.tab>=pane.filesystemPaths.size()||
+       pane.filesystemPaths[owner.tab]!=owner.visibleFolder||
+       pane.tabs[owner.tab].snapshot().parsingName!=owner.visibleShellFolder||
+       !ownedR07PathUnderTemp(mOwnedR07RestoreTracePath))return false;
+    const auto request=pane.pending[owner.tab];
+    if(!writeOwnedR07Trace(mOwnedR07RestoreTracePath,
+        "WAIT_COMPLETION_REFRESH\n",false))return false;
+    mOwnedR07DeferredCompletion.emplace(std::move(completion));
+    mOwnedR07CompletionRequest=request;
+    return true;
+}
+void MainWindow::ResumeOwnedR07CompletionAfterRefresh(
+ int side,std::size_t tab,std::uint64_t request,bool settled){
+    if(!mOwnedR07DeferredCompletion||request!=mOwnedR07CompletionRequest||
+       side!=mOwnedR07DeferredCompletion->context.side||
+       tab!=mOwnedR07DeferredCompletion->context.tab)return;
+    auto completion=std::move(*mOwnedR07DeferredCompletion);
+    mOwnedR07DeferredCompletion.reset();
+    mOwnedR07CompletionRequest=0;
+    if(!mOwnedR07RestoreRuntimeActive||!settled||
+       !RestoreCompletionContextCurrent(completion.context)||
+       ActiveWindowTab().identity!=completion.context.windowTabIdentity){
+        RejectOwnedR07Completion("COMPLETE_NAV_SETTLE_REJECTED\n");
+        return;
+    }
+    OnRenameRestoreCompleted(std::move(completion));
+}
 #endif
 bool MainWindow::RestoreCompletionContextCurrent(
  FileOperationController::Context const& origin) const{
@@ -305,6 +352,14 @@ bool MainWindow::RestoreCompletionContextCurrent(
 }
 void MainWindow::OnRenameRestoreCompleted(
  FileOperationController::RestoreCompletion completion){
+#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)
+    if(mOwnedR07RestoreRuntimeActive&&
+       !RestoreCompletionContextCurrent(completion.context)){
+        if(!DeferOwnedR07Completion(completion))
+            RejectOwnedR07Completion("COMPLETE_CONTEXT_REJECTED\n");
+        return;
+    }
+#endif
     if(!RestoreCompletionContextCurrent(completion.context))return;
     using Outcome=FileOperationController::RestoreOutcomeClass;
     std::wstring notice;

@@ -358,6 +358,12 @@ namespace winrt::FlyExplorer::implementation
         std::uint64_t mOwnedR07RestoreWaitingRequest=0;
         void ResumeOwnedR07RestoreAfterRefresh(int side,std::size_t tab,
             std::uint64_t request,bool settled);
+        std::optional<FileOperationController::RestoreCompletion> mOwnedR07DeferredCompletion{};
+        std::uint64_t mOwnedR07CompletionRequest=0;
+        bool DeferOwnedR07Completion(FileOperationController::RestoreCompletion& completion);
+        void ResumeOwnedR07CompletionAfterRefresh(int side,std::size_t tab,
+            std::uint64_t request,bool settled);
+        void RejectOwnedR07Completion(char const* stage);
 #endif
         bool RestoreCompletionContextCurrent(
             FileOperationController::Context const& origin) const;
