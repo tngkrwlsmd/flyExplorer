@@ -2067,6 +2067,14 @@ namespace winrt::FlyExplorer::implementation
                     }
                 }
                 auto const& snapshot=session.snapshot();
+                // The lookahead item can also be the final entry. Reject
+                // its overflow before EOF latches this index as complete.
+                if(state.streamToComplete&&state.indexToComplete&&
+                   state.indexedMetadataSort&&snapshot.nextOffset>
+                       fxfile::previewmetadata::kMaxIndexedMetadataEntries){
+                    QueueNextFolderPage(completed.side,true);
+                    return;
+                }
                 const bool incomplete=state.indexToComplete?
                     (snapshot.residentEndOffset()<snapshot.nextOffset||
                      snapshot.truncated):

@@ -1,5 +1,9 @@
 """Model-level streaming contracts for large Shell folders."""
 from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -185,6 +189,72 @@ class LargeFolderStreamingContracts(unittest.TestCase):
                       'auto_id="SortPicker"'):
             self.assertIn(token,gui)
         self.assertNotIn("EmptyClipboard(",gui)
+
+    def test_metadata_lookahead_checks_overflow_before_final_eof(self):
+        source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        extended=source.split("if(completed.kind==Kind::Extended){",1)[1]
+        segment=extended.split("auto const& snapshot=session.snapshot();",1)[1].split(
+            "                FillFiles(completed.side);",1)[0]
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        text=r"""
+#include <cstddef>
+namespace fxfile::previewmetadata {
+constexpr std::size_t kMaxIndexedMetadataEntries=25000;
+}
+struct Snapshot {
+    std::size_t nextOffset=0,baseOffset=0;
+    bool truncated=false;
+    std::size_t residentEndOffset() const {return nextOffset;}
+};
+struct State {
+    bool streamToComplete=true,indexToComplete=true;
+    bool fullModelLimitReached=false,indexedMetadataSort=true;
+};
+struct Outcome {int queueCalls=0,metadataCalls=0;};
+void settled(Snapshot const& snapshot,State& state,Outcome& marker) {
+    struct { int side=0; } completed;
+    auto ClearFileDetails=[](int){};
+    auto QueueNextFolderPage=[&](int,bool) {
+        ++marker.queueCalls;
+        if(snapshot.nextOffset>25000) {
+            state.fullModelLimitReached=true;
+            state.streamToComplete=false;
+            state.indexToComplete=false;
+            return false;
+        }
+        return true;
+    };
+    auto ScheduleFileMetadata=[&](int){++marker.metadataCalls;};
+    auto ScheduleFileDetails=[](int){};
+"""+segment+r"""
+}
+int main(){
+    State full;Outcome a;
+    settled({25001,0,false},full,a);
+    if(a.queueCalls!=1||a.metadataCalls||!full.fullModelLimitReached)return 1;
+    State exact;Outcome b;
+    settled({25000,0,false},exact,b);
+    if(b.queueCalls||b.metadataCalls!=1||exact.fullModelLimitReached)return 2;
+    State wantsMore;Outcome c;
+    settled({25000,0,true},wantsMore,c);
+    if(c.queueCalls!=1||c.metadataCalls||wantsMore.fullModelLimitReached)return 3;
+    State ordinary;ordinary.indexedMetadataSort=false;Outcome d;
+    settled({25001,0,false},ordinary,d);
+    if(d.queueCalls||d.metadataCalls!=1||ordinary.fullModelLimitReached)return 4;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-sort-lookahead-") as directory:
+            cpp=Path(directory)/"lookahead.cpp"
+            exe=Path(directory)/("lookahead.exe" if os.name=="nt" else "lookahead")
+            cpp.write_text(text,encoding="utf-8")
+            compiled=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
+                                     str(cpp),"-o",str(exe)],capture_output=True,text=True,timeout=30)
+            self.assertEqual(compiled.returncode,0,compiled.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=5)
+            self.assertEqual(run.returncode,0,f"unexpected completion class: {run.returncode}")
+
 
 if __name__=="__main__":
     unittest.main()
