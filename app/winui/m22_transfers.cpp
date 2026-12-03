@@ -113,6 +113,7 @@ void MainWindow::OpenSelectedWith(int side){
  auto weak=get_weak();
  using Open=fxfile::previewops::FileOpenController;
  const auto openedPath=selected->parsingName;
+ const auto historyTicket=mRecentActivity.fileHistoryTicket();
  const auto start=mFileOpen.request(openedPath,DispatcherQueue(),
      [weak,context]{
       auto ui=weak.get();
@@ -125,10 +126,11 @@ void MainWindow::OpenSelectedWith(int side){
              live.visibleFolder==context.visibleFolder&&
              live.visibleShellFolder==context.visibleShellFolder;
      },
-     [weak,openedPath](Open::Result result){
+     [weak,openedPath,historyTicket](Open::Result result){
       if(auto ui=weak.get()){
        using Result=Open::Result;
-       if(result==Result::Opened){
+       if(result==Result::Opened&&
+          ui->mRecentActivity.canRecordOpenedFile(historyTicket)){
         ui->mRecentActivity.recordFile(openedPath);
         if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
          ui->RefreshRecentActivityPanel();

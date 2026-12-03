@@ -5220,6 +5220,7 @@ namespace winrt::FlyExplorer::implementation
             using Open=fxfile::previewops::FileOpenController;
             StatusText().Text(L"기본 앱으로 파일을 여는 중입니다.");
             const auto openedPath=indexed->parsingName;
+            const auto historyTicket=mRecentActivity.fileHistoryTicket();
             const auto start=mFileOpen.request(openedPath,DispatcherQueue(),
                 [weak,context]{
                     auto ui=weak.get();
@@ -5231,10 +5232,11 @@ namespace winrt::FlyExplorer::implementation
                            live.tab==context.tab&&live.route==context.route&&
                            live.visibleFolder==context.visibleFolder;
                 },
-                [weak,openedPath](Open::Result result){
+                [weak,openedPath,historyTicket](Open::Result result){
                     if(auto ui=weak.get()){
                         using Result=Open::Result;
-                        if(result==Result::Opened){
+                        if(result==Result::Opened&&
+                           ui->mRecentActivity.canRecordOpenedFile(historyTicket)){
                             ui->mRecentActivity.recordFile(openedPath);
                             if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
                                 ui->RefreshRecentActivityPanel();

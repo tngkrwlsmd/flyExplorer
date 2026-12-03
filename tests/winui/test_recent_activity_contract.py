@@ -113,16 +113,16 @@ class RecentActivityContracts(unittest.TestCase):
         activation=main.split("void MainWindow::OpenSelectedFolder(int side)",1)[1].split(
             "void MainWindow::OnLeftFileDoubleTapped(",1)[0]
         self.assertIn("ui->ActiveWindowTab().identity!=context.windowTabIdentity",activation)
-        self.assertIn("if(result==Result::Opened)",activation)
+        self.assertIn("if(result==Result::Opened&&",activation)
         self.assertIn("mRecentActivity.recordFile(openedPath)",activation)
-        self.assertIn("if(result==Result::Opened)",transfer)
+        self.assertIn("if(result==Result::Opened&&",transfer)
         self.assertIn("mRecentActivity.recordFile(openedPath)",transfer)
 
     def test_async_recent_open_completion_is_owned_by_original_workspace(self):
         code=source("app/winui/m19_features.cpp")
         completion=code.split("void MainWindow::OpenRecentActivityFilePath(",1)[1].split(
             "void MainWindow::OnOpenRecentActivityFolder(",1)[0]
-        self.assertIn("[weak,path,context](Open::Result result)",completion)
+        self.assertIn("[weak,path,context,historyTicket](Open::Result result)",completion)
         self.assertIn("if(!ui||ui->mClosing)return;",completion)
         self.assertIn("ui->mRecentActivity.recordFile(path);",completion)
         for token in (
@@ -149,7 +149,7 @@ class RecentActivityContracts(unittest.TestCase):
         # Only an entry still explicitly present may be promoted again.
         for guard in (
             "const auto& recentNow=ui->mRecentActivity.files();",
-            "const bool historyCurrent=ui->mRecentActivity.enabled()&&",
+            "ui->mRecentActivity.canRecordOpenedFile(historyTicket)&&",
             "std::find(recentNow.begin(),recentNow.end(),path)!=recentNow.end();",
             "if(result==Open::Result::Opened&&historyCurrent)",
         ):
@@ -162,6 +162,41 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertIn("if(!yes)clear();",model)
         self.assertIn("files_.clear();",model)
         self.assertIn("files_.erase(it);",model)
+
+    def test_all_async_file_openers_require_history_consent_from_request_time(self):
+        for path, signature, boundary in (
+            ("app/winui/MainWindow.xaml.cpp",
+             "void MainWindow::OpenSelectedFolder(int side)",
+             "void MainWindow::OnLeftFileDoubleTapped("),
+            ("app/winui/m22_transfers.cpp", "void MainWindow::OpenSelectedWith(",
+             "void MainWindow::ShowAppFileContextMenu("),
+            ("app/winui/m19_features.cpp",
+             "void MainWindow::OpenRecentActivityFilePath(",
+             "void MainWindow::OnOpenRecentActivityFolder("),
+        ):
+            with self.subTest(path=path):
+                body=source(path).split(signature,1)[1].split(boundary,1)[0]
+                start=body.index("const auto historyTicket=mRecentActivity.fileHistoryTicket();")
+                request=body.index("mFileOpen.request(")
+                capture=body.index(",historyTicket](Open::Result result)")
+                consent=body.index("ui->mRecentActivity.canRecordOpenedFile(historyTicket)")
+                record=body.index("ui->mRecentActivity.recordFile(")
+                self.assertLess(start,request)
+                self.assertLess(request,capture)
+                self.assertLess(capture,consent)
+                self.assertLess(consent,record)
+                self.assertEqual(body.count("ui->mRecentActivity.recordFile("),1)
+        model=source("app/winui/recent_activity_controller.h")
+        for token in ("return enabled_?fileHistoryGeneration_:0;",
+                      "return ticket!=0&&ticket==fileHistoryTicket();",
+                      "fileHistoryGeneration_=1;",
+                      "if(!yes)clear();"):
+            self.assertIn(token,model)
+        clear=model.split("void clear() noexcept",1)[1].split("}",1)[0]
+        self.assertIn("++fileHistoryGeneration_;",clear)
+        remove=model.split("bool removeFile(",1)[1].split("void recordFolder(",1)[0]
+        self.assertLess(remove.index("files_.erase(it);"),
+                        remove.index("++fileHistoryGeneration_;"))
 
     def test_explicit_controls_and_existing_async_reopen(self):
         xaml=source("app/winui/MainWindow.xaml")

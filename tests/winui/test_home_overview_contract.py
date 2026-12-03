@@ -129,7 +129,7 @@ class HomeOverviewContracts(unittest.TestCase):
             "ui->ActiveWindowTab().identity!=context.windowTabIdentity",
             "live.tab==context.tab&&live.route==context.route",
             "live.visibleFolder==context.visibleFolder",
-            "const bool historyCurrent=ui->mRecentActivity.enabled()&&",
+            "ui->mRecentActivity.canRecordOpenedFile(historyTicket)&&",
             "std::find(recentNow.begin(),recentNow.end(),path)!=recentNow.end()",
             "if(result==Open::Result::Opened&&historyCurrent)",
             "ui->mRecentActivity.recordFile(path);",

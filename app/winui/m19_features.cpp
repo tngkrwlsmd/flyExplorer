@@ -490,6 +490,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
     const auto context=FileOperationContext(side);
     auto weak=get_weak();
     using Open=fxfile::previewops::FileOpenController;
+    const auto historyTicket=mRecentActivity.fileHistoryTicket();
     const auto start=mFileOpen.request(path,DispatcherQueue(),
         [weak,context]{
             auto ui=weak.get();
@@ -500,13 +501,14 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             return live.tab==context.tab&&live.route==context.route&&
                    live.visibleFolder==context.visibleFolder;
         },
-        [weak,path,context](Open::Result result){
+        [weak,path,context,historyTicket](Open::Result result){
             auto ui=weak.get();
             if(!ui||ui->mClosing)return;
             // A user removal, clear or opt-out must win over a late open.
             // Navigating elsewhere alone does not invalidate opted-in history.
             const auto& recentNow=ui->mRecentActivity.files();
-            const bool historyCurrent=ui->mRecentActivity.enabled()&&
+            const bool historyCurrent=
+                ui->mRecentActivity.canRecordOpenedFile(historyTicket)&&
                 std::find(recentNow.begin(),recentNow.end(),path)!=recentNow.end();
             if(result==Open::Result::Opened&&historyCurrent)
                 ui->mRecentActivity.recordFile(path);

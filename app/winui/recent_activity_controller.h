@@ -25,7 +25,18 @@ public:
   enabled_=yes;
   if(!yes)clear();
  }
- void clear() noexcept {files_.clear();folders_.clear();sequence_=0;}
+ void clear() noexcept {
+  ++fileHistoryGeneration_;
+  files_.clear();folders_.clear();sequence_=0;
+ }
+ // A file open can outlive a history edit or consent change. Version only
+ // its history write; the actual open and its outcome remain independent.
+ std::uint64_t fileHistoryTicket() const noexcept {
+  return enabled_?fileHistoryGeneration_:0;
+ }
+ bool canRecordOpenedFile(std::uint64_t ticket) const noexcept {
+  return ticket!=0&&ticket==fileHistoryTicket();
+ }
  std::vector<std::wstring> const& files() const noexcept {return files_;}
  std::vector<FolderVisit> const& folders() const noexcept {return folders_;}
 
@@ -56,6 +67,7 @@ public:
       [&path](auto const& prior){return equal(prior,path);});
   if(it==files_.end())return false;
   files_.erase(it);
+  ++fileHistoryGeneration_;
   return true;
  }
  void recordFolder(std::wstring const& path) {
@@ -99,6 +111,7 @@ private:
  }
  bool enabled_=false;
  std::uint64_t sequence_=0;
+ std::uint64_t fileHistoryGeneration_=1;
  std::vector<std::wstring> files_{};
  std::vector<FolderVisit> folders_{};
 };
