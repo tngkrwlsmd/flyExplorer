@@ -1,6 +1,6 @@
 """PX10: delayed WinUI selection events may not activate stale pane rows.
 
-Source contracts only; they do not replace owned interactive GUI acceptance.
+Source contracts and C++ doubles do not replace interactive GUI acceptance.
 """
 from pathlib import Path
 import shutil
@@ -70,18 +70,72 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
         self.assertLess(fill.index("view.Items().Clear();"),
                         fill.index("mPopulatingFileLists=false;"))
 
-    def test_active_rebuild_clears_only_lost_selection_presentation(self):
+    def test_active_rebuild_updates_only_reduced_selection_presentation(self):
         fill=self.fill
-        before="const bool hadSelection=view.SelectedItems().Size()!=0;"
+        before="const auto previousSelectionCount=view.SelectedItems().Size();"
         self.assertLess(fill.index(before),fill.index("view.Items().Clear();"))
         tail=fill.split("mPopulatingFileLists=false;",1)[1]
         guard="if(!mClosing&&side==ActiveWindowTab().model.activePane&&"
         self.assertIn(guard,tail)
-        self.assertLess(tail.index(guard),tail.index("hadSelection&&view.SelectedItems().Size()==0"))
-        self.assertLess(tail.index("hadSelection&&view.SelectedItems().Size()==0"),
+        self.assertLess(tail.index(guard),tail.index("retainedSelectionCount<previousSelectionCount"))
+        self.assertLess(tail.index("retainedSelectionCount<previousSelectionCount"),
                         tail.index("UpdateFooterSummary();"))
-        self.assertIn("QueueTextPreview();",tail)
+        self.assertIn("if(retainedSelectionCount==0)QueueTextPreview();",tail)
 
+
+    def test_active_rebuild_publishes_reduced_selection_count(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        before = self.fill.split("auto view=side==0?LeftFiles():RightFiles();", 1)[1]
+        capture = before.split("const auto& pane=", 1)[0]
+        rebuild = self.fill.split("mPopulatingFileLists=false;", 1)[1].rsplit("    }", 1)[0]
+        source = r'''
+#include <iostream>
+struct View {
+    unsigned count;
+    View const& SelectedItems() const { return *this; }
+    unsigned Size() const { return count; }
+};
+struct Tab { struct Model { int activePane; } model; };
+bool exercise(unsigned initial, unsigned retained, int side, bool closing,
+              unsigned summary, bool preview, char const* description) {
+    View view{initial};
+    bool mClosing=closing, previewQueued=false;
+    Tab tab{{0}};
+    auto ActiveWindowTab=[&]() { return tab; };
+    unsigned displayed=initial;
+    auto UpdateFooterSummary=[&]() { displayed=view.Size(); };
+    auto QueueTextPreview=[&]() { previewQueued=true; };
+''' + capture + "    view.count=retained;\n" + rebuild + r'''
+    if (displayed!=summary || previewQueued!=preview) {
+        std::cerr << description << '\n';
+        return false;
+    }
+    return true;
+}
+int main() {
+    bool ok=true;
+    ok &= exercise(2,1,0,false,1,false,"partial loss kept the old count");
+    ok &= exercise(2,0,0,false,0,true,"full loss did not clear the count and preview");
+    ok &= exercise(2,2,0,false,2,false,"preserved selection changed");
+    ok &= exercise(0,0,0,false,0,false,"empty rebuild queued work");
+    ok &= exercise(2,1,1,false,2,false,"inactive pane rewrote active summary");
+    ok &= exercise(2,0,0,true,2,false,"closing window painted stale state");
+    return ok ? 0 : 1;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="fly-selection-summary-") as folder:
+            temp = Path(folder)
+            unit = temp/"summary.cpp"
+            exe = temp/"summary.exe"
+            unit.write_text(source, encoding="utf-8")
+            cc = subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                 str(unit),"-o",str(exe)],
+                                text=True,capture_output=True,timeout=45)
+            self.assertEqual(cc.returncode,0,cc.stderr)
+            result = subprocess.run([str(exe)],text=True,capture_output=True,timeout=15)
+            self.assertEqual(result.returncode,0,result.stderr)
 
     def test_late_added_item_must_still_be_selected(self):
         compiler = shutil.which("g++")
