@@ -350,6 +350,12 @@ class SearchControllerContracts(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError,"outside the owned process"):
             locate(element,"SearchCountText",42)
         pane.iface_scroll.SetScrollPercent.assert_not_called()
+        # A missing optional idle control is not silently accepted for
+        # required result data, and does not authorize any foreign action.
+        pane.element_info.process_id=42
+        self.assertIsNone(locate(element,"SearchLocateButton",42,required=False))
+        with self.assertRaisesRegex(AssertionError,"not visible after scrolling"):
+            locate(element,"SearchCountText",42)
 
     def test_dismissing_search_cancels_worker_and_clears_visible_state(self):
         features=src("app/winui/m19_features.cpp")

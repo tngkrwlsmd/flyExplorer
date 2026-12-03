@@ -47,7 +47,7 @@ def invoke(control, expected_pid):
     owned_control(control, expected_pid).iface_invoke.Invoke()
 
 
-def visible_search_control(element, name, expected_pid):
+def visible_search_control(element, name, expected_pid, *, required=True):
     def visible():
         candidate = element(name)
         if candidate.exists(timeout=.2) and candidate.is_visible():
@@ -67,7 +67,9 @@ def visible_search_control(element, name, expected_pid):
             found = visible()
             if found is not None:
                 return found
-    raise AssertionError("Owned search control is not visible after scrolling: " + name)
+    if required:
+        raise AssertionError("Owned search control is not visible after scrolling: " + name)
+    return None
 
 
 def main(config="Release"):
@@ -194,9 +196,25 @@ def main(config="Release"):
         eventually(lambda: search("SearchRunButton").is_enabled(),
                    "Dismissed search reopened with stale run state")
         assert not search("SearchCancelButton").is_enabled()
-        assert not search("SearchLocateButton").is_enabled()
-        assert not search("SearchMatches").descendants(control_type="ListItem")
-        assert "검색 결과 없음" == search("SearchCountText").window_text()
+        # Required: no stale result rows, a fresh empty summary, and a Run
+        # control that can start a new query. A disabled Locate button may
+        # be absent from the accessibility tree after the panel reopens.
+        eventually(lambda: search("SearchCountText").window_text() == "검색 결과 없음"
+                   and not search("SearchMatches").descendants(control_type="ListItem"),
+                   "Dismissed search reopened with stale results")
+        locate = visible_search_control(
+            element, "SearchLocateButton", app.pid, required=False)
+        if locate is not None:
+            assert not locate.is_enabled()
+        # A second accepted query proves the reopened panel remains usable.
+        set_search_text("SearchContentBox", "")
+        set_search_text("SearchTermBox", "px06-accepted-one")
+        set_search_text("SearchScopeBox", str(quick))
+        invoke(search("SearchRunButton"), app.pid)
+        eventually(lambda: "검색 결과 1개" in search("SearchCountText").window_text(),
+                   "New search after panel dismissal did not complete", 20)
+        assert "px06-accepted-one" in " ".join(
+            x.window_text() for x in search("SearchMatches").descendants())
         print("PX06_DISMISS_SEARCH_REOPEN_CLEAN=PASS", flush=True)
         assert survivor.is_file()
         assert hashlib.sha256(survivor.read_bytes()).hexdigest() == before_survivor
