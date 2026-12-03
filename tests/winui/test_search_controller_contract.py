@@ -1,5 +1,8 @@
 """Current search ownership, query validation, content and preset contracts."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 R = Path(__file__).resolve().parents[2]
@@ -526,6 +529,28 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);",
                       main)
 
+    def test_stale_preset_selection_event_cannot_apply_the_current_index(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code = src("app/winui/search_preset_features.cpp")
+        start = code.index("void MainWindow::OnSearchPresetSelectionChanged(")
+        end = code.index("void MainWindow::OnNewSearchPreset(", start)
+        fixture = Path(__file__).with_name("native_search_preset_selection.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-search-selection-") as root:
+            root = Path(root)
+            (root / "search-selection.inc").write_text(code[start:end], encoding="utf-8")
+            executable = root / "probe.exe"
+            build = subprocess.run([compiler, "-std=c++20", "-I", str(root), str(fixture),
+                                    "-o", str(executable)], text=True, capture_output=True,
+                                   timeout=45)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = subprocess.run([str(executable)], text=True, capture_output=True,
+                                    timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 7)
+
+
 class SearchLocatePresentationContract(unittest.TestCase):
     def test_locating_in_the_current_folder_uses_fresh_owned_snapshot(self):
         app=Path(__file__).resolve().parents[2]/"app/winui"
@@ -555,6 +580,7 @@ class SearchLocatePresentationContract(unittest.TestCase):
         self.assertNotIn("GetFileAttributes",notice)
         self.assertEqual(result.count("reportSearchTargetNotShown();"),2)
         self.assertIn("Refresh(activeStatus);\n            reportSearchTargetNotShown();",result)
+
 
 
 if __name__ == "__main__":

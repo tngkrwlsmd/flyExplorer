@@ -111,13 +111,19 @@ void MainWindow::RefreshSearchPresetManager(int selected)
 }
 
 void MainWindow::OnSearchPresetSelectionChanged(
-    IInspectable const&,SelectionChangedEventArgs const&)
+    IInspectable const& sender,SelectionChangedEventArgs const& args)
 {
-    if(mPopulatingSearchPresets)return;
-    const int selected=SearchPresetBox().SelectedIndex();
+    if(mClosing||mPopulatingSearchPresets)return;
+    auto const box=SearchPresetBox();
+    if(sender.try_as<ComboBox>()!=box)return;
+    const int selected=box.SelectedIndex();
     if(selected<0||
        static_cast<std::size_t>(selected)>=mSearchPresets.items().size())
         return;
+    auto const live=box.SelectedItem();
+    auto const added=args.AddedItems();
+    // A delayed event must not read a different preset from the current index.
+    if(!live||added.Size()!=1||added.GetAt(0)!=live)return;
     auto const& p=mSearchPresets.items()[static_cast<std::size_t>(selected)];
     SearchPresetNameBox().Text(hstring(p.name));
     ApplySearchPresetToUi(p);
