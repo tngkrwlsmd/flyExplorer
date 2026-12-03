@@ -321,5 +321,30 @@ int main(){
             self.assertIn("LEXICAL_SCOPE_AND_QUERY_CONTEXT_PASS", result.stdout)
 
 
+    def test_search_preset_rejects_a_truncated_final_record(self):
+        cc = shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        store = src("src/base/search_preset_store.cpp")
+        def extract(start, end):
+            i = store.index(start)
+            return store[i:store.index(end, i)]
+        helpers = (extract("bool bad(", "bool toUtf8(")
+                   + extract("bool readSelector(", "} // namespace"))
+        operations = extract("MutationResult Store::add(", "bool Store::saveTo(")
+        fixture = Path(__file__).with_name("native_search_preset_recovery.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-search-preset-") as directory:
+            folder = Path(directory)
+            (folder / "preset-helpers.inc").write_text(helpers, encoding="utf-8")
+            (folder / "preset-operations.inc").write_text(operations, encoding="utf-8")
+            binary = folder / "probe.exe"
+            result = subprocess.run([cc, "-std=c++20", "-I", str(folder), "-I",
+                                     str(ROOT / "src/base"), str(fixture), "-o", str(binary)],
+                                    capture_output=True, text=True, timeout=40)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.count("PASS "), 7)
+
 if __name__ == "__main__":
     unittest.main()

@@ -160,6 +160,9 @@ bool Store::loadFrom(std::wstring const& path) noexcept{
         if(!fromUtf8(std::string(
             reinterpret_cast<char const*>(bytes.data()),bytes.size()),text))
             return false;
+        // A complete save always terminates every record with a newline.
+        // Never replace the in-memory list with a partially written final row.
+        if(text.empty()||text.back()!=L'\n')return false;
         std::wistringstream lines(text);
         std::wstring line;
         if(!std::getline(lines,line))return false;
