@@ -437,6 +437,7 @@ namespace winrt::FlyExplorer::implementation
         fxfile::bookmarks::Store mBookmarks{};
         bool mPopulatingBookmarks=false;
         void InitializeBookmarks();
+        bool OpenBookmarkFolder(std::wstring const& path);
         void RefreshBookmarks();
         void RefreshBookmarkManager(int selected);
         fxfile::filterrules::Store mFilterRules{};

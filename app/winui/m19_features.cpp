@@ -262,7 +262,7 @@ void MainWindow::RefreshHomeOverview(){
                     ui->RefreshHomeOverview();
                     return;
                 }
-                if(!ui->OpenFolder(target))
+                if(!ui->OpenBookmarkFolder(target))
                     ui->StatusText().Text(L"북마크 위치로 이동하지 못했습니다.");
             }
         });

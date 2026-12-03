@@ -36,6 +36,16 @@ void MainWindow::InitializeBookmarks()
             L"북마크 파일이 손상되어 기존 항목을 불러오지 않았습니다.");
 }
 
+bool MainWindow::OpenBookmarkFolder(std::wstring const& path)
+{
+    if(mClosing||path.empty())return false;
+    const int side=ActiveWindowTab().model.activePane;
+    if(!QueuePath(side,path))return false;
+    mWorkspaceRestore.reset(side);
+    HomeOverviewPanel().Visibility(Visibility::Collapsed);
+    return true;
+}
+
 void MainWindow::RefreshBookmarks()
 {
     auto children = BookmarkButtonsPanel().Children();
@@ -73,7 +83,7 @@ void MainWindow::RefreshBookmarks()
                 if(!currentButton||
                    !ui->BookmarkButtonsPanel().Children().IndexOf(currentButton,index))
                     return;
-                if (!ui->OpenFolder(target))
+                if (!ui->OpenBookmarkFolder(target))
                     ui->StatusText().Text(
                         L"북마크 위치를 열 수 없습니다.");
             }

@@ -92,6 +92,9 @@ class BookmarkContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="fly-bookmark-button-") as temp:
             temp = Path(temp)
             (temp / "bookmark-click.inc").write_text(body[start:end], encoding="utf-8")
+            opening = body.index("bool MainWindow::OpenBookmarkFolder(")
+            opening_end = body.index("void MainWindow::RefreshBookmarks()", opening)
+            (temp / "bookmark-open.inc").write_text(body[opening:opening_end], encoding="utf-8")
             exe = temp / "probe.exe"
             build = subprocess.run([compiler, "-std=c++20", "-I", str(temp),
                                     str(fixture), "-o", str(exe)], capture_output=True,
@@ -99,7 +102,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertEqual(run.stdout.count("PASS "), 5)
+            self.assertEqual(run.stdout.count("PASS "), 8)
 
 if __name__ == "__main__":
     unittest.main()

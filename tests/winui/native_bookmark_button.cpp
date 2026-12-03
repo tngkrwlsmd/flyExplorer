@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <iostream>
 #include <vector>
+#include <string>
 using RoutedEventArgs=int;
 struct Button {
  int id=0;
@@ -19,28 +20,38 @@ struct Panel {
   return true;
  }
 };
-struct Window {
+struct MainWindow {
+ enum class Vis {Visible,Collapsed};
+ struct Home {Vis state=Vis::Visible; void Visibility(Vis x){state=x;}} home;
+ using Visibility=Vis;
+ struct Restore {int resets=0; void reset(int){++resets;}} mWorkspaceRestore;
+ struct Tab {struct Model {int activePane=1;} model;} tab;
+ Tab& ActiveWindowTab(){return tab;}
+ Home& HomeOverviewPanel(){return home;}
+ bool OpenBookmarkFolder(std::wstring const&);
+ bool OpenFolder(std::wstring const& path);
+ std::uint64_t QueuePath(int,std::wstring const&){++requests;return pathAvailable?1:0;}
  bool mClosing=false;
  bool pathAvailable=true;
  int requests=0,errors=0;
  Panel panel;
  Panel& BookmarkButtonsPanel(){return panel;}
- bool OpenFolder(int){++requests;return pathAvailable;}
- Window& StatusText(){return *this;}
+ MainWindow& StatusText(){return *this;}
  void Text(wchar_t const*){++errors;}
 };
-struct Weak {Window* ptr;auto get()const{return ptr;}};
+struct Weak {MainWindow* ptr;auto get()const{return ptr;}};
 struct ButtonBinder {
  template<class F>void Click(F f){f({event},0);}
  Button event;
 };
+#include "bookmark-open.inc"
 int main(){
  int errors=0;
  auto probe=[&](std::vector<Button> live,Button event,bool closing,bool available,
                 int calls,int notices,char const* label){
-  Window w;w.mClosing=closing;w.pathAvailable=available;w.panel.members=live;
+  MainWindow w;w.mClosing=closing;w.pathAvailable=available;w.panel.members=live;
   Weak weak{&w};
-  int target=8;
+  std::wstring target=L"synthetic";
   ButtonBinder button{event};
 #include "bookmark-click.inc"
   bool ok=w.requests==calls&&w.errors==notices;
@@ -51,5 +62,16 @@ int main(){
  probe({}, {1},false,true,0,0,"removed bookmark ignored");
  probe({{1}}, {1},true,true,0,0,"closing window ignores old event");
  probe({{1}}, {1},false,false,1,1,"live invalid target retains failure notice");
+ auto submit=[&](std::wstring target,bool canSubmit,bool expected,char const* name){
+  MainWindow window;window.pathAvailable=canSubmit;
+  const auto accepted=window.OpenBookmarkFolder(target);
+  const bool visible=window.home.state==MainWindow::Vis::Visible;
+  const bool ok=accepted==expected&&visible==!expected&&
+      window.mWorkspaceRestore.resets==(expected?1:0);
+  std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';errors+=!ok;
+ };
+ submit(L"owned",false,false,"queue refusal keeps home and restore state");
+ submit(L"owned",true,true,"accepted request closes home and resets restore");
+ submit(L"",true,false,"blank target does not close home");
  return errors?1:0;
 }
