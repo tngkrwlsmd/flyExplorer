@@ -63,6 +63,30 @@ int main(){
     wrongReq=req;
     wrongReq.indexComplete=false;
     assert(present(wrongReq,refreshed,leftState,160).status==Status::Incomplete);
+    // A page can be full without hiding any expanded files. In that case
+    // a collapsed section after the last file still needs its expand control.
+    std::vector<Row> boundary;
+    for(std::uint64_t i=0;i<160;++i)
+        boundary.push_back({i,true,false,true,L".md"});
+    boundary.push_back({160,true,false,true,L".txt"});
+    boundary.push_back({161,true,false,true,L".zip"});
+    req.expectedCount=boundary.size();
+    const auto exactProjection=projectByType(req,boundary);
+    assert(exactProjection.ready());
+    assert(leftState.toggle(req.route,req.tab,L".txt"));
+    assert(leftState.toggle(req.route,req.tab,L".zip"));
+    const auto exact=present(req,exactProjection,leftState,160);
+    assert(exact.ready()&&!exact.hasMore&&exact.totalFileRows==160);
+    assert(exact.visibleFileRows==160&&exact.entries.size()==163);
+    assert(exact.entries[161].kind==EntryKind::Heading&&
+           exact.entries[161].title==L".txt"&&exact.entries[161].collapsed);
+    assert(exact.entries[162].kind==EntryKind::Heading&&
+           exact.entries[162].title==L".zip"&&exact.entries[162].collapsed);
+    assert(leftState.toggle(req.route,req.tab,L".txt"));
+    const auto revealed=present(req,exactProjection,leftState,161);
+    assert(revealed.ready()&&!revealed.hasMore&&revealed.visibleFileRows==161);
+    assert(revealed.entries.back().title==L".zip"&&revealed.entries.back().collapsed);
+    assert(leftState.toggle(req.route,req.tab,L".zip"));
     std::vector<Row> bulk;
     bulk.reserve(25000);
     for(std::uint64_t i=0;i<25000;++i)

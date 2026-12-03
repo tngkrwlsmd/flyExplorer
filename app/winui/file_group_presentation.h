@@ -83,8 +83,11 @@ inline Page present( Request const& request,Result const& projection,
     for(auto const& group:projection.sections)
         if(!state.isCollapsed(group.title))
             result.totalFileRows+=group.logicalItems.size();
+    const bool truncatesExpandedFiles=result.totalFileRows>maxFileRows;
     for(auto const& group:projection.sections){
-        if(result.visibleFileRows==maxFileRows)break;
+        // Suppress later sections only when their expanded files would be
+        // paged. A full page can still represent all expanded rows.
+        if(truncatesExpandedFiles&&result.visibleFileRows==maxFileRows)break;
         const bool collapsed=state.isCollapsed(group.title);
         result.entries.push_back({EntryKind::Heading,group.title,0,
                                   group.logicalItems.size(),collapsed});
