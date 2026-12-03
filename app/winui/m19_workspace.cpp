@@ -38,6 +38,14 @@ bool validPath(std::wstring const& path) {
        path.find_first_of(L"\r\n")!=std::wstring::npos||
        path.find(L'\0')!=std::wstring::npos)return false;
     if(path.compare(0,2,L"::")==0)return true;
+    // A saved folder must not depend on the current directory of the process
+    // that loads it. Match the absolute drive/UNC paths emitted by the UI.
+    const auto separator=[](wchar_t ch){return ch==L'\\'||ch==L'/';};
+    const bool drive=path.size()>=3&&
+        ((path[0]>=L'A'&&path[0]<=L'Z')||(path[0]>=L'a'&&path[0]<=L'z'))&&
+        path[1]==L':'&&separator(path[2]);
+    const bool unc=path.size()>=3&&separator(path[0])&&separator(path[1]);
+    if(!drive&&!unc)return false;
     const auto attrs=::GetFileAttributesW(path.c_str());
     return attrs!=INVALID_FILE_ATTRIBUTES &&
            (attrs&FILE_ATTRIBUTE_DIRECTORY)!=0;

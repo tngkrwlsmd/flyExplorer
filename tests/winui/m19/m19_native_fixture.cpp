@@ -133,6 +133,16 @@ int wmain(int argc,wchar_t** argv){
     reject(L"odd-length",partial);
     reject(L"wrong-extension",raw,true);
     expect(rejected==9,"NINE_MALFORMED_LEGACY_WORKSPACES_REJECTED");
+    reject(L"relative-current-folder",mutate(left,left.size(),L"."));
+    expect(rejected==10,"RELATIVE_WORKSPACE_FOLDER_IMPORT_REJECTED");
+    {
+        auto invalid=work;
+        invalid.paths[0][0]=L".";
+        auto saving=root+L"\\relative-export.fxworkspace";
+        expect(!fxfile::preview::saveWorkspaceNew(saving,invalid,reason)&&
+               ::GetFileAttributesW(saving.c_str())==INVALID_FILE_ATTRIBUTES,
+               "RELATIVE_WORKSPACE_FOLDER_EXPORT_REJECTED_WITHOUT_WRITE");
+    }
     std::vector<std::wstring> recent;
     const auto privateFile=std::wstring(local)+
             L"\\flyExplorer\\recent-scopes-v1.txt";

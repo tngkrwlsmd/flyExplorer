@@ -8,6 +8,16 @@ def src(rel):
     return (ROOT/rel).read_text(encoding="utf-8-sig")
 
 class WorkspaceRestoreCoordinatorContracts(unittest.TestCase):
+    def test_workspace_folder_entries_reject_ambient_relative_paths_before_io(self):
+        owners=src("app/winui/m19_workspace.cpp")
+        guard=owners.split("bool validPath(",1)[1].split("bool validUtf16(",1)[0]
+        self.assertLess(guard.index('path.compare(0,2,L"::")'),guard.index("if(!drive&&!unc)return false;"))
+        self.assertLess(guard.index("if(!drive&&!unc)return false;"),
+                        guard.index("::GetFileAttributesW(path.c_str())"))
+        native=src("tests/winui/m19/m19_native_fixture.cpp")
+        self.assertIn("RELATIVE_WORKSPACE_FOLDER_IMPORT_REJECTED",native)
+        self.assertIn("RELATIVE_WORKSPACE_FOLDER_EXPORT_REJECTED_WITHOUT_WRITE",native)
+
     def test_coordinator_owns_queue_and_request_lifecycle_without_winui(self):
         header=src("app/winui/workspace_restore_coordinator.h")
         impl=src("app/winui/workspace_restore_coordinator.cpp")
