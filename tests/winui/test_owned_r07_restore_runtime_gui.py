@@ -1,7 +1,7 @@
 """R07-23E: actual owned WinUI Rename -> private restore completion.
 
 Requires the explicitly compiled R07 owned-runtime binary. It creates one file
-under the process-local TEMP directory, renames it through the real F2 UI, and
+under the process-local TEMP directory, renames it through the real toolbar, and
 waits for the product's DispatcherQueue completion trace. No user file,
 clipboard, recycle bin, external transfer, or user Undo command is touched.
 """
@@ -50,6 +50,24 @@ def owned_foreground(pid: int) -> bool:
     owner = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
     return owner.value == pid
+
+
+def require_owned(control, pid: int):
+    if control.element_info.process_id != pid:
+        raise AssertionError("Refusing UIA action on a non-test process")
+    return control
+
+
+def open_owned_rename(files, source, rename, pid: int) -> None:
+    files = require_owned(files, pid)
+    source = require_owned(source, pid)
+    rename = require_owned(rename, pid)
+    # The production name command acts on the active pane and its selection.
+    files.set_focus()
+    source.iface_selection_item.Select()
+    if not source.iface_selection_item.CurrentIsSelected:
+        raise AssertionError("Test-owned source row did not become selected")
+    rename.iface_invoke.Invoke()
 
 
 def file_identity(path: Path) -> tuple[int, int]:
@@ -137,6 +155,7 @@ def run(config: str = "Release") -> None:
         )
         files = view.child_window(auto_id="LeftFiles")
         editor = view.child_window(auto_id="FileNameBox")
+        rename = view.child_window(auto_id="RenameButton")
 
         def row(label: str):
             matches = [
@@ -147,28 +166,35 @@ def run(config: str = "Release") -> None:
             ]
             return matches[0] if len(matches) == 1 else None
 
-        wait_until(
-            lambda: row(original.name) is not None,
+        source = wait_until(
+            lambda: row(original.name),
             "owned source row is not available",
             seconds=18, interval=.2,
         )
-        view.set_focus()
-        wait_until(
-            lambda: owned_foreground(process.pid),
-            "owned app did not receive foreground",
-            seconds=6, interval=.15,
+        open_owned_rename(
+            files.wrapper_object(), source, rename.wrapper_object(), process.pid,
         )
-        row(original.name).iface_selection_item.Select()
-        files.set_focus()
-        send_keys("{F2}")
+        editor = require_owned(editor.wrapper_object(), process.pid)
         wait_until(
             lambda: editor.get_value() == original.name,
-            "F2 did not open the exact owned source",
+            "RenameButton did not open the exact owned source",
             seconds=9, interval=.15,
         )
-        editor.set_edit_text(target.name)
+        editor.iface_value.SetValue(target.name)
+        # Enter is a real product key binding. Never send it to another
+        # process or even another control in the correct window.
+        view.set_focus()
         editor.set_focus()
-        assert owned_foreground(process.pid)
+
+        def owned_editor_focused():
+            return (owned_foreground(process.pid)
+                    and editor.element_info.element.CurrentHasKeyboardFocus
+                    and editor.get_value() == target.name)
+
+        wait_until(owned_editor_focused, "test-owned name editor not focused",
+                   seconds=6, interval=.15)
+        if not owned_editor_focused():
+            raise AssertionError("Refusing Enter outside the test-owned name editor")
         send_keys("{ENTER}")
 
         try:

@@ -96,6 +96,45 @@ class OwnedRestoreRuntimeBoundaryContract(unittest.TestCase):
         self.assertIn("FILE_ATTRIBUTE_REPARSE_POINT", source)
         self.assertIn("FILE_SHARE_READ|FILE_SHARE_WRITE", source)
 
+    def test_owned_rename_toolbar_invocation_rejects_all_foreign_controls(self):
+        import ast
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        source = read("tests/winui/test_owned_r07_restore_runtime_gui.py")
+        helpers = [node for node in ast.parse(source).body
+                   if isinstance(node, ast.FunctionDef)
+                   and node.name in {"require_owned", "open_owned_rename"}]
+        ns = {}
+        exec(compile(ast.Module(body=helpers, type_ignores=[]), "<owned rename>", "exec"), ns)
+        open_rename = ns["open_owned_rename"]
+
+        def controls():
+            result = [Mock(element_info=SimpleNamespace(process_id=42))
+                      for _ in range(3)]
+            result[1].iface_selection_item.CurrentIsSelected = True
+            return result
+
+        for foreign in range(3):
+            with self.subTest(foreign=foreign):
+                parts = controls()
+                parts[foreign].element_info.process_id = 43
+                with self.assertRaisesRegex(AssertionError, "non-test process"):
+                    open_rename(*parts, 42)
+                self.assertTrue(all(not part.mock_calls for part in parts))
+        files, row, rename = controls()
+        row.iface_selection_item.CurrentIsSelected = False
+        with self.assertRaisesRegex(AssertionError, "did not become selected"):
+            open_rename(files, row, rename, 42)
+        rename.iface_invoke.Invoke.assert_not_called()
+        files, row, rename = controls()
+        open_rename(files, row, rename, 42)
+        files.set_focus.assert_called_once()
+        row.iface_selection_item.Select.assert_called_once()
+        rename.iface_invoke.Invoke.assert_called_once()
+        self.assertNotIn('send_keys("{F2}")', source)
+        self.assertIn("CurrentHasKeyboardFocus", source)
+
     def test_owned_gui_temp_environment_matches_win32_temp_path(self):
         source = read("tests/winui/test_owned_r07_restore_runtime_gui.py")
         self.assertIn(
