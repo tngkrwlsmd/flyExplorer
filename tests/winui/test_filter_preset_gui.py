@@ -15,7 +15,7 @@ EXE=app_exe(CONFIG)
 BASE=ROOT/"logs"/"filter-preset-owned";BASE.mkdir(parents=True,exist_ok=True)
 owned=Path(tempfile.mkdtemp(prefix="filter-preset-",dir=BASE))
 folder=owned/"필터대상";folder.mkdir()
-for name in ("alpha.cpp","beta.h","notes.txt","photo1.JPG"):
+for name in ("alpha.cpp","beta.h","notes.txt","photo1.JPG","café.txt","cafe.txt"):
     (folder/name).write_text("owned",encoding="utf-8")
 appdata=owned/"appdata";localdata=owned/"localdata";temp=owned/"tmp"
 for p in (appdata,localdata,temp):p.mkdir()
@@ -221,6 +221,18 @@ try:
           "long preset lost the last mask or kept old matches",10)
     assert preset_file.read_text(encoding="utf-8")==saved
     print("FILTER_PRESET_FULL_EXPRESSION_APPLIED_PASS",True,flush=True)
+
+    for entered, applied in (("  CAFÉ  ","CAFÉ"),("*.tmp;CAFÉ.*","*.tmp;CAFÉ.*")):
+        masks.set_edit_text(entered)
+        until(lambda:masks.get_value()==entered,
+              "owned accented filter expression did not reach its editor",5)
+        click_owned(win,p,hwnd,"FilterRuleApplyButton")
+        until(lambda:win.child_window(auto_id="LeftNameFilterBox").get_value()==applied and
+              any("café.txt" in row for row in row_texts(win)) and
+              all("cafe.txt" not in row for row in row_texts(win)),
+              "accented name was lost or matched the accentless control file",10)
+    assert preset_file.read_text(encoding="utf-8")==saved
+    print("FILTER_PRESET_PADDED_AND_ACCENTED_CASE_PASS",True,flush=True)
 
     filt=win.child_window(auto_id="LeftNameFilterBox")
     files=win.child_window(auto_id="LeftFiles")
