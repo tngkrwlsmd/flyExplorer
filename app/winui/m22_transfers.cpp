@@ -1191,12 +1191,30 @@ bool MainWindow::CopySelectedToWindowsClipboard(int side,bool cut,bool pathsOnly
  fxfile::shellclipboard::Payload item{};
  item.move=cut;
  std::size_t clipboardPathUnits=0;
+ auto rejectRow=[&]{
+  if(pathsOnly)StatusText().Text(
+      L"선택 항목이 변경됐거나 파일 경로를 복사할 수 없습니다. 다시 선택하세요.");
+  return false;
+ };
  for(auto const& selected:view.SelectedItems()){
   auto const row=selected.try_as<ListViewItem>();
-  if(!row||!row.Tag())return false;
-  const auto logical=winrt::unbox_value<std::uint64_t>(row.Tag());
+  if(!row||!row.Tag())return rejectRow();
+  std::uint64_t logical=0;
+  try{logical=winrt::unbox_value<std::uint64_t>(row.Tag());}
+  catch(...){return rejectRow();}
   auto const* indexed=session.indexedItem(static_cast<std::size_t>(logical));
-  if(!indexed||!indexed->isFileSystem()||indexed->parsingName.empty())return false;
+  if(!indexed||!indexed->isFileSystem()||indexed->parsingName.empty())
+   return rejectRow();
+  if(pathsOnly){
+   // A recycled tag may resolve to a different model item after a refresh.
+   std::uint32_t rowIndex=0;
+   if(!view.Items().IndexOf(selected,rowIndex))return rejectRow();
+   auto const rendered=std::find(shown.renderedLogical.begin(),
+                                 shown.renderedLogical.end(),logical);
+   const auto position=static_cast<std::size_t>(rendered-shown.renderedLogical.begin());
+   if(rendered==shown.renderedLogical.end()||position>=shown.renderedPaths.size()||
+      shown.renderedPaths[position]!=indexed->parsingName)return rejectRow();
+  }
   const auto pathUnits=indexed->parsingName.size()+1;
   if(item.paths.size()>=fxfile::shelltransfer::kMaxItems||
      pathUnits>fxfile::shelltransfer::kMaxSourcePathUnits-clipboardPathUnits)

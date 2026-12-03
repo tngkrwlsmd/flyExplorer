@@ -35,6 +35,17 @@ class CopyPathsContract(unittest.TestCase):
                         body.index('writePathsText(hwnd,item)'))
         self.assertNotIn('EmptyClipboard(',body)
 
+    def test_path_copy_rejects_stale_or_reused_rows_before_clipboard_access(self):
+        body=(APP/'m22_transfers.cpp').read_text(encoding='utf-8').split(
+            'bool MainWindow::CopySelectedToWindowsClipboard(',1)[1].split(
+            'void MainWindow::PasteFromWindowsClipboard()',1)[0]
+        self.assertIn('catch(...){return rejectRow();}',body)
+        checks=body.split('if(pathsOnly){',1)[1].split('const auto pathUnits',1)[0]
+        self.assertIn('view.Items().IndexOf(selected,rowIndex)',checks)
+        self.assertIn('shown.renderedPaths[position]!=indexed->parsingName',checks)
+        self.assertIn('return rejectRow();',checks)
+        self.assertLess(body.index('shown.renderedPaths[position]!='),body.index('writePathsText(hwnd,item)'))
+
     def test_text_writer_prepares_payload_before_mutation_and_transfers_ownership(self):
         code=(ROOT/'src/base/shell_clipboard_core.cpp').read_text(encoding='utf-8')
         body=code.split('DWORD writePathsText(',1)[1].split('DWORD read(',1)[0]
