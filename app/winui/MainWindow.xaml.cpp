@@ -1981,7 +1981,10 @@ namespace winrt::FlyExplorer::implementation
             }
             // Request completion can clear pending without changing the
             // folder snapshot. Keep history buttons in sync with that state.
-            if(completed.active)UpdateNavigationChrome();
+            if(completed.active){
+                UpdateNavigationChrome();
+                if(!continuation)ScheduleFileMetadata(completed.side);
+            }
             continueRestore();
             return;
         }
@@ -2014,7 +2017,10 @@ namespace winrt::FlyExplorer::implementation
                         L"Shell 폴더를 열지 못했습니다. "
                         L"기존 폴더는 유지됩니다.");
             }
-            if(completed.active&&!continuation)UpdateNavigationChrome();
+            if(completed.active&&!continuation){
+                UpdateNavigationChrome();
+                ScheduleFileMetadata(completed.side);
+            }
             continueRestore();
             return;
         }
@@ -2291,9 +2297,15 @@ namespace winrt::FlyExplorer::implementation
                     if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
                        tab>=pane.pending.size()||pane.active!=tab||
                        pane.routeIds[tab]!=route)return;
-                    auto const& current=ui->ActiveWindowTab().fileLists[side];
-                    if(!current.acceptsMetadata(ticket,route,tab)||
-                       pane.pending[tab])return;
+                    auto& current=ui->ActiveWindowTab().fileLists[side];
+                    if(!current.acceptsMetadata(ticket,route,tab))return;
+                    if(pane.pending[tab]){
+                        // The worker settled even though this view is busy.
+                        // Release only this ticket so a retained folder can
+                        // request metadata when its navigation settles.
+                        current.invalidateMetadata();
+                        return;
+                    }
                     auto const& snapshot=pane.tabs[tab].snapshot();
                     auto const& session=pane.tabs[tab];
                     const bool indexedComplete=
@@ -2307,7 +2319,10 @@ namespace winrt::FlyExplorer::implementation
                         !snapshot.baseOffset&&!snapshot.truncated&&
                         snapshot.residentEndOffset()==snapshot.nextOffset&&
                         snapshot.children.size()==count;
-                    if(!indexedComplete&&!residentComplete)return;
+                    if(!indexedComplete&&!residentComplete){
+                        current.invalidateMetadata();
+                        return;
+                    }
                     auto& state=ui->ActiveWindowTab().fileLists[side];
                     const bool ownsInfoPane=side==ui->ActiveWindowTab().model.activePane;
                     if(completed.error!=ERROR_SUCCESS){

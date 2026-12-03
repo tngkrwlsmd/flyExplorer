@@ -67,6 +67,30 @@ class FileMetadataControllerContract(unittest.TestCase):
         self.assertNotIn("sizeKnown",detail)
         self.assertNotIn("dateKnown",detail)
 
+    def test_metadata_completion_releases_only_owned_rejected_ticket(self):
+        source=read("app/winui/MainWindow.xaml.cpp")
+        delivery=source.split("void MainWindow::ScheduleFileMetadata(",1)[1].split(
+            "void MainWindow::ScheduleFileDetails(",1)[0]
+        self.assertLess(delivery.index("if(!current.acceptsMetadata(ticket,route,tab))return;"),
+                        delivery.index("if(pane.pending[tab]){"))
+        for reject in ("if(pane.pending[tab]){",
+                       "if(!indexedComplete&&!residentComplete){"):
+            branch=delivery.split(reject,1)[1].split("}",1)[0]
+            self.assertIn("current.invalidateMetadata();",branch)
+            self.assertIn("return;",branch)
+
+    def test_retained_folder_can_restart_metadata_after_navigation_settles(self):
+        source=read("app/winui/MainWindow.xaml.cpp")
+        navigation=source.split("void MainWindow::OnNativeResult(",1)[1].split(
+            "void MainWindow::OnNativeChange(",1)[0]
+        no_change=navigation.split("if(completed.kind==Kind::NoChange){",1)[1].split(
+            "if(completed.kind==Kind::Failed){",1)[0]
+        failure=navigation.split("if(completed.kind==Kind::Failed){",1)[1].split(
+            "if(completed.kind==Kind::Rejected){",1)[0]
+        self.assertIn("if(!continuation)ScheduleFileMetadata(completed.side);",no_change)
+        self.assertIn("if(completed.active&&!continuation){",failure)
+        self.assertIn("ScheduleFileMetadata(completed.side);",failure)
+
     def test_metadata_settlement_repaints_only_the_selected_pane(self):
         ui=read("app/winui/MainWindow.xaml.cpp")
         part=ui.split("void MainWindow::ScheduleFileMetadata(",1)[1].split(
