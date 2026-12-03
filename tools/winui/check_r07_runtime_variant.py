@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import stat
+import struct
 import tempfile
 
 
@@ -12,11 +13,28 @@ ROOT = Path(__file__).resolve().parents[2]
 MARKERS = ("WORKER_POST_PENDING", "FLYEXPLORER_R07_OWNED_", "WAIT_NAV_REFRESH")
 
 
+def _is_x64_executable(data: bytes) -> bool:
+    """Reject incomplete or wrong-architecture build output before marker checks."""
+    if len(data) < 64 or data[:2] != b"MZ":
+        return False
+    pe, = struct.unpack_from("<I", data, 0x3C)
+    if pe < 64 or pe + 24 > len(data) or data[pe:pe + 4] != b"PE\0\0":
+        return False
+    machine, sections = struct.unpack_from("<HH", data, pe + 4)
+    optional_size, flags = struct.unpack_from("<HH", data, pe + 20)
+    optional = pe + 24
+    if (machine != 0x8664 or not 1 <= sections <= 96
+            or optional_size < 112 or optional + optional_size + 40 * sections > len(data)
+            or not flags & 0x0002 or flags & 0x2000):
+        return False
+    return struct.unpack_from("<H", data, optional)[0] == 0x20B
+
+
 def check_variant(exe: Path, variant: str) -> None:
     if variant not in ("normal", "owned"):
         raise ValueError("R07_BUILD_VARIANT_INVALID")
     data = exe.read_bytes()
-    if not data.startswith(b"MZ"):
+    if not _is_x64_executable(data):
         raise ValueError("R07_BUILD_EXECUTABLE_INVALID")
     found = [any(marker.encode(encoding) in data
                  for encoding in ("ascii", "utf-16-le")) for marker in MARKERS]

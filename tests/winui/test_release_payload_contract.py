@@ -112,6 +112,39 @@ class ReleasePayloadContract(unittest.TestCase):
         self.assertLess(gui.index("assert exe.is_file()"),gui.index('check_variant(exe, "owned")'))
         self.assertLess(gui.index('check_variant(exe, "owned")'),gui.index("snapshot_legacy_profile()"))
 
+    @staticmethod
+    def _synthetic_x64_exe(payload=b"", *, machine=0x8664, flags=0x0002, magic=0x20B):
+        import struct
+
+        # Minimal synthetic headers only; never launched as a program.
+        image = bytearray(64 + 24 + 112 + 40)
+        image[:2] = b"MZ"
+        struct.pack_into("<I", image, 0x3C, 64)
+        image[64:68] = b"PE\0\0"
+        struct.pack_into("<HH", image, 68, machine, 1)
+        struct.pack_into("<HHH", image, 84, 112, flags, magic)
+        return bytes(image) + payload
+
+    def test_r07_build_marker_guard_rejects_invalid_windows_image(self):
+        check = load_module(ROOT/"tools/winui/check_r07_runtime_variant.py", "r07_variant")
+        valid = self._synthetic_x64_exe()
+        for data in (
+            b"MZ not a Windows executable",
+            valid[:64] + b"fake" + valid[68:],
+            valid[:180],
+            valid[:60] + b"\xff\xff\xff\xff" + valid[64:],
+            self._synthetic_x64_exe(machine=0xAA64),
+            self._synthetic_x64_exe(flags=0x2002),
+            self._synthetic_x64_exe(magic=0x10B),
+        ):
+            with self.subTest(size=len(data), checksum=data[:4]):
+                with tempfile.TemporaryDirectory() as raw:
+                    exe = Path(raw) / "flyExplorer.exe"
+                    exe.write_bytes(data)
+                    for variant in ("normal", "owned"):
+                        with self.assertRaisesRegex(ValueError, "EXECUTABLE_INVALID"):
+                            check.check_variant(exe, variant)
+
     def test_r07_build_marker_guard_rejects_wrong_or_incomplete_variant(self):
         check=load_module(ROOT/"tools/winui/check_r07_runtime_variant.py","r07_variant")
         with tempfile.TemporaryDirectory(prefix="r07-build-contract-") as raw:
@@ -121,7 +154,7 @@ class ReleasePayloadContract(unittest.TestCase):
             exe.write_bytes(b"not an executable")
             with self.assertRaisesRegex(ValueError,"EXECUTABLE_INVALID"):
                 check.check_variant(exe,"normal")
-            exe.write_bytes(b"MZ normal")
+            exe.write_bytes(self._synthetic_x64_exe())
             check.check_variant(exe,"normal")
             with self.assertRaisesRegex(ValueError,"VARIANT_INVALID"):
                 check.check_variant(exe,"unexpected")
@@ -130,13 +163,13 @@ class ReleasePayloadContract(unittest.TestCase):
             for encoding in ("ascii","utf-16-le"):
                 for marker in check.MARKERS:
                     with self.subTest(encoding=encoding,marker=marker):
-                        exe.write_bytes(b"MZ\x00"+marker.encode(encoding))
+                        exe.write_bytes(self._synthetic_x64_exe(marker.encode(encoding)))
                         with self.assertRaisesRegex(ValueError,"TEST_MARKER_PRESENT"):
                             check.check_variant(exe,"normal")
                         with self.assertRaisesRegex(ValueError,"TEST_MARKER_MISSING"):
                             check.check_variant(exe,"owned")
-                exe.write_bytes(b"MZ\x00"+b"\x00".join(
-                    marker.encode(encoding) for marker in check.MARKERS))
+                exe.write_bytes(self._synthetic_x64_exe(b"\x00".join(
+                    marker.encode(encoding) for marker in check.MARKERS)))
                 check.check_variant(exe,"owned")
                 with self.assertRaisesRegex(ValueError,"TEST_MARKER_PRESENT"):
                     check.check_variant(exe,"normal")
@@ -150,13 +183,13 @@ class ReleasePayloadContract(unittest.TestCase):
                 obj=root/"out"/"obj"/branch/"Release"
                 exe.parent.mkdir(parents=True)
                 obj.mkdir(parents=True)
-                good=(b"MZ normal" if variant=="normal" else b"MZ"+b" ".join(
+                good=self._synthetic_x64_exe(b"" if variant=="normal" else b" ".join(
                     marker.encode("ascii") for marker in check.MARKERS))
                 exe.write_bytes(good)
                 with patch.object(check,"ROOT",root):
                     self.assertEqual(0,check.main([str(exe),variant,"--isolate-rejected"]))
                     self.assertEqual(good,exe.read_bytes())
-                    bad=b"MZ"+check.MARKERS[0].encode("utf-16-le")
+                    bad=self._synthetic_x64_exe(check.MARKERS[0].encode("utf-16-le"))
                     for _ in range(2):
                         exe.write_bytes(bad)
                         self.assertEqual(1,check.main([str(exe),variant,"--isolate-rejected"]))
@@ -173,7 +206,7 @@ class ReleasePayloadContract(unittest.TestCase):
             obj=root/"out"/"obj"/"winui"/"Release"
             exe.parent.mkdir(parents=True)
             obj.mkdir(parents=True)
-            bad=b"MZ"+check.MARKERS[0].encode("ascii")
+            bad=self._synthetic_x64_exe(check.MARKERS[0].encode("ascii"))
             exe.write_bytes(bad)
             other=root/"personal.exe"
             other.write_bytes(bad)
@@ -325,7 +358,7 @@ class ReleasePayloadContract(unittest.TestCase):
                 exe=release/"flyExplorer.exe"
                 obj=m.OUT/"obj"/"winui"/"Release"
                 obj.mkdir(parents=True)
-                bad=b"MZ"+check.MARKERS[0].encode("ascii")
+                bad=self._synthetic_x64_exe(check.MARKERS[0].encode("ascii"))
                 exe.write_bytes(bad)
                 with patch.object(check,"ROOT",temp):
                     self.assertEqual(1,check.main([str(exe),"normal","--isolate-rejected"]))
