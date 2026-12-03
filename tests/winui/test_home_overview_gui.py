@@ -86,6 +86,29 @@ def main(config="Release"):
         def panel_visible(name):
             target = element(name)
             return target.exists() and target.is_visible()
+
+        def set_home_scroll(percent):
+            assert owner_pid(hwnd) == app.pid, "Refuse scroll outside the owned window"
+            panel = element("HomeOverviewPanel").wrapper_object()
+            assert panel.element_info.process_id == app.pid
+            scroll = panel.iface_scroll
+            if scroll.CurrentVerticallyScrollable:
+                # -1 preserves the horizontal position (UIA ScrollPattern).
+                scroll.SetScrollPercent(-1, percent)
+
+        def home_privacy(expected):
+            scrolled = False
+            def visible_status():
+                nonlocal scrolled
+                target = element("HomeActivityPrivacyText")
+                if not target.exists(timeout=.2):
+                    set_home_scroll(100)
+                    scrolled = True
+                    return False
+                return expected in target.window_text()
+            eventually(visible_status, "Owned Home privacy status not readable")
+            if scrolled:
+                set_home_scroll(0)
         eventually(lambda: str(start).casefold()
                    in element("AddressBox").get_value().casefold(),
                    "Test-owned initial folder not committed", 20)
@@ -105,7 +128,7 @@ def main(config="Release"):
                    "Sidebar Home did not show unified overview")
         eventually(lambda: "1개" in element("HomePinnedStatus").window_text(),
                    "Unified Home did not aggregate owned bookmark")
-        assert "기록 꺼짐" in element("HomeActivityPrivacyText").window_text()
+        home_privacy("기록 꺼짐")
         assert len(element("HomeRecentItems").descendants(
             control_type="Button")) == 0
         assert len(element("HomeFrequentItems").descendants(
@@ -129,8 +152,8 @@ def main(config="Release"):
         invoke(element("HomeButton"))
         eventually(lambda: panel_visible("HomeOverviewPanel"),
                    "Home was not restored after activity management")
-        assert "기록 켜짐" in element("HomeActivityPrivacyText").window_text()
-        assert "최근 파일 0개" in element("HomeActivityPrivacyText").window_text()
+        home_privacy("기록 켜짐")
+        home_privacy("최근 파일 0개")
         print("PX02_HOME_OPTED_IN_EMPTY_NO_BACKFILL=PASS", flush=True)
 
         invoke(element("HomeManageBookmarksButton"))

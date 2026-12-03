@@ -174,5 +174,20 @@ class HomeOverviewContracts(unittest.TestCase):
                       features)
 
 
+    def test_owned_home_scrolls_to_privacy_status_before_assertion(self):
+        probe = (ROOT / "tests/winui/test_home_overview_gui.py").read_text(encoding="utf-8")
+        start = probe.index("        def set_home_scroll(")
+        end = probe.index("        eventually(lambda: str(start)", start)
+        block = probe[start:end]
+        self.assertLess(block.index("owner_pid(hwnd) == app.pid"),
+                        block.index("scroll.SetScrollPercent"))
+        self.assertIn("panel.element_info.process_id == app.pid", block)
+        self.assertIn('element("HomeActivityPrivacyText")', block)
+        self.assertLess(block.index("if not target.exists(timeout=.2):"),
+                        block.index("set_home_scroll(100)"))
+        self.assertIn("set_home_scroll(0)", block)
+        self.assertIn('home_privacy("기록 꺼짐")', probe)
+        self.assertIn('home_privacy("기록 켜짐")', probe)
+
 if __name__ == "__main__":
     unittest.main()
