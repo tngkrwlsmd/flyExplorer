@@ -263,11 +263,19 @@ def main(config="Release"):
                    and owner_pid(hwnd) == app.pid and editor.has_keyboard_focus(),
                    "Refusing invalid test input without owned editor focus", 5)
         invoke(search("SearchRunButton"), app.pid)
-        eventually(lambda: element("SearchCancelButton").is_enabled(),
-                   "Search finished before the invalid replacement", 4)
-        assert user.GetForegroundWindow() == hwnd and owner_pid(hwnd) == app.pid
+        # WinUI moves focus to the invoked Run button even when the
+        # toolbar held focus before starting. Reacquire the actual editor.
+        editor = owned_control(element("QuickSearchBox").wrapper_object(), app.pid)
+        editor.set_focus()
+        eventually(lambda: editor.has_keyboard_focus() and
+                   user.GetForegroundWindow() == hwnd and owner_pid(hwnd) == app.pid,
+                   "Owned toolbar did not regain focus after Run", 4)
+        assert element("SearchCancelButton").is_enabled(), (
+            "Prior search finished before the invalid replacement")
         assert editor.has_keyboard_focus()
+        assert user.GetForegroundWindow() == hwnd and owner_pid(hwnd) == app.pid
         send_keys("{ENTER}")
+        print("PX06_INVALID_REPLACEMENT_SENT_FROM_OWNED_FOCUS=PASS", flush=True)
         eventually(lambda: "정규식 문법을 확인하세요." in
                    element("StatusText").window_text(),
                    "Malformed replacement did not report its own validation error")
