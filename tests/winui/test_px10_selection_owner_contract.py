@@ -67,6 +67,18 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
         self.assertLess(fill.index("view.Items().Clear();"),
                         fill.index("mPopulatingFileLists=false;"))
 
+    def test_active_rebuild_clears_only_lost_selection_presentation(self):
+        fill=self.fill
+        before="const bool hadSelection=view.SelectedItems().Size()!=0;"
+        self.assertLess(fill.index(before),fill.index("view.Items().Clear();"))
+        tail=fill.split("mPopulatingFileLists=false;",1)[1]
+        guard="if(!mClosing&&side==ActiveWindowTab().model.activePane&&"
+        self.assertIn(guard,tail)
+        self.assertLess(tail.index(guard),tail.index("hadSelection&&view.SelectedItems().Size()==0"))
+        self.assertLess(tail.index("hadSelection&&view.SelectedItems().Size()==0"),
+                        tail.index("UpdateFooterSummary();"))
+        self.assertIn("QueueTextPreview();",tail)
+
 
 if __name__=="__main__":
     unittest.main()

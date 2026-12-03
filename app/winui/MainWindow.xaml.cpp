@@ -3078,6 +3078,7 @@ namespace winrt::FlyExplorer::implementation
         UpdateViewPresentation(side);
         UpdateSortPresentation(side);
         auto view=side==0?LeftFiles():RightFiles();
+        const bool hadSelection=view.SelectedItems().Size()!=0;
         const auto& pane=ActiveWindowTab().model.panes[static_cast<size_t>(side)];
         const auto& session=pane.tabs[pane.active];
         const auto& snapshot=session.snapshot();
@@ -3879,6 +3880,14 @@ namespace winrt::FlyExplorer::implementation
         // Its owner is a presentation identity, never a Shell file identity.
         view.Tag(winrt::box_value(ActiveWindowTab().identity));
         mPopulatingFileLists=false;
+        // Rebuilding the ListView suppresses its SelectionChanged callback.
+        // If filtering removes the active selection, clear stale detail,
+        // command state and any opted-in preview before returning.
+        if(!mClosing&&side==ActiveWindowTab().model.activePane&&
+           hadSelection&&view.SelectedItems().Size()==0){
+            UpdateFooterSummary();
+            QueueTextPreview();
+        }
     }
     std::wstring MainWindow::WindowTabLabel(
         fxfile::previewtabs::WindowTabState const& state) const
