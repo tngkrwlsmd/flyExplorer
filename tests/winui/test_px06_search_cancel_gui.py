@@ -37,11 +37,37 @@ def owner_pid(hwnd):
     return pid.value
 
 
-def invoke(button, expected_pid):
-    control = button.wrapper_object()
-    if control.element_info.process_id != expected_pid:
-        raise AssertionError("Refusing UIA invocation outside the owned process")
-    control.iface_invoke.Invoke()
+def owned_control(control, expected_pid):
+    if expected_pid <= 0 or control.element_info.process_id != expected_pid:
+        raise AssertionError("Refusing UIA action outside the owned process")
+    return control
+
+
+def invoke(control, expected_pid):
+    owned_control(control, expected_pid).iface_invoke.Invoke()
+
+
+def visible_search_control(element, name, expected_pid):
+    def visible():
+        candidate = element(name)
+        if candidate.exists(timeout=.2) and candidate.is_visible():
+            return owned_control(candidate.wrapper_object(), expected_pid)
+        return None
+
+    found = visible()
+    if found is not None:
+        return found
+    # SearchCountText/results can be virtualized outside the ScrollViewer.
+    # Only scroll the panel owned by this process; never use global input.
+    panel = owned_control(element("SearchPanel").wrapper_object(), expected_pid)
+    scroll = panel.iface_scroll
+    if scroll.CurrentVerticallyScrollable:
+        for percent in (100, 80, 60, 40, 20, 0):
+            scroll.SetScrollPercent(-1, percent)
+            found = visible()
+            if found is not None:
+                return found
+    raise AssertionError("Owned search control is not visible after scrolling: " + name)
 
 
 def main(config="Release"):
@@ -94,83 +120,83 @@ def main(config="Release"):
 
         win = eventually(view, "PX06 owned WinUI window not found", 25)
         element = lambda name: win.child_window(auto_id=name)
+        search = lambda name: visible_search_control(element, name, app.pid)
+
+        def set_search_text(name, value):
+            search(name).iface_value.SetValue(value)
         eventually(lambda: str(quick).casefold() in
                    element("AddressBox").get_value().casefold(),
                    "Owned initial PX06 search folder not active", 22)
-        invoke(element("SearchPanelButton"), app.pid)
+        invoke(element("SearchPanelButton").wrapper_object(), app.pid)
         eventually(lambda: element("SearchCancelButton").exists() and
                    element("SearchRunButton").is_enabled(),
                    "PX06 search controls not visible")
-        assert not element("SearchCancelButton").is_enabled()
-        assert not element("SearchRememberBox").get_toggle_state()
-        scope = element("SearchScopeBox")
-        scope.set_edit_text(str(slow))
-        element("SearchTermBox").set_edit_text("px06-cancel-")
-        element("SearchContentBox").set_edit_text(
-            "an-owned-needle-not-present-in-any-file")
-        invoke(element("SearchRunButton"), app.pid)
+        assert not search("SearchCancelButton").is_enabled()
+        assert not search("SearchRememberBox").get_toggle_state()
+        set_search_text("SearchScopeBox", str(slow))
+        set_search_text("SearchTermBox", "px06-cancel-")
+        set_search_text("SearchContentBox", "an-owned-needle-not-present-in-any-file")
+        invoke(search("SearchRunButton"), app.pid)
         # Click before the bounded 18k-file content pass is complete.
         eventually(lambda: element("SearchCancelButton").is_enabled(),
                    "Search finished before an actual in-flight cancel", 4)
         assert not element("SearchRunButton").is_enabled()
-        assert "직접 탐색" in element("SearchActiveScopeText").window_text()
+        assert "직접 탐색" in search("SearchActiveScopeText").window_text()
         assert str(slow).casefold() in (
-            element("SearchActiveScopeText").window_text().casefold())
+            search("SearchActiveScopeText").window_text().casefold())
         print("PX06_CANCEL_ACTUALLY_IN_FLIGHT=PASS", flush=True)
-        invoke(element("SearchCancelButton"), app.pid)
+        invoke(search("SearchCancelButton"), app.pid)
         eventually(lambda: "검색을 취소했습니다" in
-                   element("SearchCountText").window_text(),
+                   search("SearchCountText").window_text(),
                    "Cancel did not surface canceled state", 5)
-        assert not element("SearchCancelButton").is_enabled()
-        assert element("SearchRunButton").is_enabled()
-        assert not element("SearchLocateButton").is_enabled()
-        assert not element("SearchMatches").descendants(control_type="ListItem")
+        assert not search("SearchCancelButton").is_enabled()
+        assert search("SearchRunButton").is_enabled()
+        assert not search("SearchLocateButton").is_enabled()
+        assert not search("SearchMatches").descendants(control_type="ListItem")
         print("PX06_CANCEL_CLEAR_VISIBLE_RESULTS=PASS", flush=True)
 
         # Immediately issue an unrelated, tiny scope. The old ticket must
         # never repopulate its stale results or replace this accepted result.
-        element("SearchContentBox").set_edit_text("")
-        element("SearchTermBox").set_edit_text("px06-accepted-one")
-        scope.set_edit_text(str(quick))
-        invoke(element("SearchRunButton"), app.pid)
+        set_search_text("SearchContentBox", "")
+        set_search_text("SearchTermBox", "px06-accepted-one")
+        set_search_text("SearchScopeBox", str(quick))
+        invoke(search("SearchRunButton"), app.pid)
         eventually(lambda: "검색 결과 1개" in
-                   element("SearchCountText").window_text(),
+                   search("SearchCountText").window_text(),
                    "New search did not complete after canceled worker", 20)
         assert str(quick).casefold() in (
-            element("SearchActiveScopeText").window_text().casefold())
-        assert not element("SearchCancelButton").is_enabled()
-        assert element("SearchLocateButton").is_enabled() is False
+            search("SearchActiveScopeText").window_text().casefold())
+        assert not search("SearchCancelButton").is_enabled()
+        assert search("SearchLocateButton").is_enabled() is False
         # Wait beyond the owned scan's ordinary completion opportunity.
         # A late callback must not change the accepted new-scope summary.
         time.sleep(3)
-        assert "검색 결과 1개" in element("SearchCountText").window_text()
+        assert "검색 결과 1개" in search("SearchCountText").window_text()
         assert str(quick).casefold() in (
-            element("SearchActiveScopeText").window_text().casefold())
+            search("SearchActiveScopeText").window_text().casefold())
         assert "px06-accepted-one" in " ".join(
-            x.window_text() for x in element("SearchMatches").descendants())
+            x.window_text() for x in search("SearchMatches").descendants())
         print("PX06_CANCEL_LATE_RESULT_DID_NOT_REPLACE_NEW_SEARCH=PASS",
               flush=True)
         # Start another real in-flight search, but dismiss it using a
         # sibling panel rather than Cancel. Reopening must be fresh.
-        scope.set_edit_text(str(slow))
-        element("SearchTermBox").set_edit_text("px06-cancel-")
-        element("SearchContentBox").set_edit_text(
-            "an-owned-needle-not-present-in-any-file")
-        invoke(element("SearchRunButton"), app.pid)
+        set_search_text("SearchScopeBox", str(slow))
+        set_search_text("SearchTermBox", "px06-cancel-")
+        set_search_text("SearchContentBox", "an-owned-needle-not-present-in-any-file")
+        invoke(search("SearchRunButton"), app.pid)
         eventually(lambda: element("SearchCancelButton").is_enabled(),
                    "Search finished before sibling panel dismissal", 4)
-        invoke(element("BookmarkManagerButton"), app.pid)
+        invoke(element("BookmarkManagerButton").wrapper_object(), app.pid)
         eventually(lambda: not element("SearchRunButton").exists(timeout=.2)
                    or not element("SearchRunButton").is_visible(),
                    "Search did not close when opening bookmarks")
-        invoke(element("SearchPanelButton"), app.pid)
-        eventually(lambda: element("SearchRunButton").is_visible()
-                   and element("SearchRunButton").is_enabled(),
+        invoke(element("SearchPanelButton").wrapper_object(), app.pid)
+        eventually(lambda: search("SearchRunButton").is_enabled(),
                    "Dismissed search reopened with stale run state")
-        assert not element("SearchCancelButton").is_enabled()
-        assert not element("SearchLocateButton").is_enabled()
-        assert not element("SearchMatches").descendants(control_type="ListItem")
-        assert "검색 결과 없음" == element("SearchCountText").window_text()
+        assert not search("SearchCancelButton").is_enabled()
+        assert not search("SearchLocateButton").is_enabled()
+        assert not search("SearchMatches").descendants(control_type="ListItem")
+        assert "검색 결과 없음" == search("SearchCountText").window_text()
         print("PX06_DISMISS_SEARCH_REOPEN_CLEAN=PASS", flush=True)
         assert survivor.is_file()
         assert hashlib.sha256(survivor.read_bytes()).hexdigest() == before_survivor

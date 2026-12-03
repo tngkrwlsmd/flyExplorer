@@ -317,6 +317,40 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("SearchCancelButton().IsEnabled(false);",completed)
         self.assertIn("SearchController::sameContext(",features)
 
+    def test_cancel_gui_scrolls_only_its_own_search_panel_for_results(self):
+        import ast
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        gui=src("tests/winui/test_px06_search_cancel_gui.py")
+        names={"owned_control", "visible_search_control"}
+        tree=ast.parse(gui)
+        helpers=[node for node in tree.body if isinstance(node, ast.FunctionDef)
+                 and node.name in names]
+        self.assertEqual(len(helpers), 2)
+        ns={}
+        exec(compile(ast.Module(body=helpers,type_ignores=[]), "<search scroll>", "exec"),ns)
+        locate=ns["visible_search_control"]
+        result=Mock(element_info=SimpleNamespace(process_id=42))
+        pane=Mock(element_info=SimpleNamespace(process_id=42))
+        pane.iface_scroll.CurrentVerticallyScrollable=True
+        candidate=Mock()
+        candidate.exists.side_effect=[False,True]
+        candidate.is_visible.return_value=True
+        candidate.wrapper_object.return_value=result
+        spec=Mock()
+        spec.wrapper_object.return_value=pane
+        element=lambda name: spec if name=="SearchPanel" else candidate
+        self.assertIs(locate(element,"SearchCountText",42),result)
+        pane.iface_scroll.SetScrollPercent.assert_called_once_with(-1,100)
+        pane.iface_scroll.SetScrollPercent.reset_mock()
+        candidate.exists.side_effect=None
+        candidate.exists.return_value=False
+        pane.element_info.process_id=43
+        with self.assertRaisesRegex(AssertionError,"outside the owned process"):
+            locate(element,"SearchCountText",42)
+        pane.iface_scroll.SetScrollPercent.assert_not_called()
+
     def test_dismissing_search_cancels_worker_and_clears_visible_state(self):
         features=src("app/winui/m19_features.cpp")
         self.assertIn("void MainWindow::CloseSearchPanel(){", features)
