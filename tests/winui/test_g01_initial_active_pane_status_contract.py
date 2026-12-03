@@ -11,7 +11,8 @@ class G01ActivePaneStatusContract(unittest.TestCase):
     def test_success_for_inactive_right_tab_does_not_mask_left_failure(self):
         result = MAIN.split("void MainWindow::OnNativeResult(", 1)[1].split(
             "void MainWindow::OnNativeChange(", 1)[0]
-        branch = result.split("if(completed.active){\n            ClearFileDetails(", 1)[1].split(
+        # The active block also owns grouping-state recovery before details.
+        branch = result.rsplit("if(completed.active){", 1)[1].split(
             "}else RefreshTabs(completed.side);", 1)[0]
         self.assertIn("hstring activeStatus=StatusText().Text();", branch)
         self.assertIn(
@@ -26,6 +27,22 @@ class G01ActivePaneStatusContract(unittest.TestCase):
             branch.index("if(completed.side==ActiveWindowTab().model.activePane){"),
             branch.index("Refresh(activeStatus);"))
         self.assertNotIn("Refresh(completed.recovered?", branch)
+
+    def test_watcher_refresh_does_not_overwrite_other_panes_status(self):
+        change = MAIN.split("void MainWindow::OnNativeChange(", 1)[1].split(
+            "void MainWindow::RefreshTabs(", 1)[0]
+        dispatch = "mShellNavigation->handleChange(model,route,token)"
+        owner = "pane.routeIds[pane.active]!=route"
+        self.assertIn(dispatch, change)
+        self.assertIn(owner, change)
+        self.assertLess(change.index(dispatch), change.index(owner))
+        self.assertEqual(change.count("->handleChange("), 1)
+        self.assertIn("const auto side=model.activePane;", change)
+        self.assertIn("pane.active>=pane.routeIds.size()", change)
+        self.assertIn("Change::Queued", change)
+        self.assertIn("Change::InvalidTarget", change)
+        self.assertIn("Change::SubmitFailed", change)
+        self.assertGreater(change.index("StatusText().Text("), change.index(owner))
 
     def test_controller_active_is_tab_specific_not_current_pane(self):
         self.assertIn("completed.active=tab==pane.active;", NAV)

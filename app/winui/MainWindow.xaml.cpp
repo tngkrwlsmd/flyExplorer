@@ -2244,8 +2244,15 @@ namespace winrt::FlyExplorer::implementation
     {
         if(mClosing)return;
         using Change=fxfile::previewnav::ShellNavigationController::ChangeDisposition;
-        const auto changed=mShellNavigation->handleChange(
-            ActiveWindowTab().model,route,token);
+        auto& model=ActiveWindowTab().model;
+        const auto changed=mShellNavigation->handleChange(model,route,token);
+        // A visible background pane can refresh, but the shared status text
+        // belongs only to the current pane's active route.
+        const auto side=model.activePane;
+        if(side<0||side>1)return;
+        auto const& pane=model.panes[side];
+        if(pane.active>=pane.routeIds.size()||pane.routeIds[pane.active]!=route)
+            return;
         if(changed==Change::Queued)
             StatusText().Text(L"폴더를 불러오는 중입니다.");
         else if(changed==Change::InvalidTarget)
