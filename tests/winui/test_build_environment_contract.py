@@ -2,6 +2,7 @@
 from pathlib import Path
 import importlib.util
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -27,6 +28,19 @@ TEMPLATES = [
     ROOT / "packaging/installer/flyExplorerSetup.project-template.xml",
 ]
 NS = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
+
+
+def synthetic_x64_exe(payload=b""):
+    """PE32+ header fixture for preflight tests; never executed."""
+    pe, optional_size = 0x80, 0xF0
+    data = bytearray(pe + 24 + optional_size + 40)
+    data[:2] = b"MZ"
+    struct.pack_into("<I", data, 0x3C, pe)
+    data[pe:pe + 4] = b"PE\0\0"
+    struct.pack_into("<HH", data, pe + 4, 0x8664, 1)
+    struct.pack_into("<HH", data, pe + 20, optional_size, 0x0002)
+    struct.pack_into("<H", data, pe + 24, 0x20B)
+    return bytes(data) + payload
 
 
 class BuildEnvironmentContract(unittest.TestCase):
@@ -236,7 +250,7 @@ class BuildEnvironmentContract(unittest.TestCase):
                         run_checks, "time", SimpleNamespace(monotonic=lambda: now[0])):
                     exe = Path(logs) / "out/winui/Release/flyExplorer.exe"
                     exe.parent.mkdir(parents=True)
-                    exe.write_bytes(b"MZ normal fixture")
+                    exe.write_bytes(synthetic_x64_exe())
                     (Path(logs) / "tag-gui-all-Release.log").write_text(
                         "OWNED_GUI_FAILURE_UIA_REDACTION=PASS\n"
                         "R07_NORMAL_RELEASE_MARKERS_ABSENT=PASS\n"
@@ -256,7 +270,7 @@ class BuildEnvironmentContract(unittest.TestCase):
     def test_normal_gui_rejects_wrong_binary_before_any_child(self):
         sys.path.insert(0, str(ROOT / "tools" / "winui"))
         import run_checks
-        from check_r07_runtime_variant import MARKERS
+        from check_r07_runtime_variant import MARKERS, check_variant
 
         with tempfile.TemporaryDirectory() as raw, patch.object(
                 run_checks, "ROOT", Path(raw)), patch.object(
@@ -269,12 +283,19 @@ class BuildEnvironmentContract(unittest.TestCase):
                     with self.subTest(configuration=configuration, area=area):
                         self.assertEqual(1, run_checks.run_gui(area, configuration, {}, "tag"))
                         execute.assert_not_called()
+                exe.write_bytes(b"MZ truncated fixture")
+                with self.assertRaisesRegex(ValueError, "R07_BUILD_EXECUTABLE_INVALID"):
+                    check_variant(exe, "normal")
+                self.assertEqual(1, run_checks.run_gui("all", configuration, {}, "tag"))
+                execute.assert_not_called()
                 for marker in MARKERS:
                     for encoding in ("ascii", "utf-16-le"):
-                        exe.write_bytes(b"MZ" + marker.encode(encoding))
+                        exe.write_bytes(synthetic_x64_exe(marker.encode(encoding)))
+                        with self.assertRaisesRegex(ValueError, "R07_NORMAL_BUILD_TEST_MARKER_PRESENT"):
+                            check_variant(exe, "normal")
                         self.assertEqual(1, run_checks.run_gui("all", configuration, {}, "tag"))
                         execute.assert_not_called()
-                exe.write_bytes(b"MZ normal fixture")
+                exe.write_bytes(synthetic_x64_exe())
                 self.assertEqual(7, run_checks.run_gui("shortcuts", configuration, {}, "tag"))
                 self.assertEqual("gui-python-dependencies", execute.call_args.args[0])
                 execute.reset_mock()
