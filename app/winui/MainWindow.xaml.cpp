@@ -4890,11 +4890,10 @@ namespace winrt::FlyExplorer::implementation
             args.Handled(true);
             return;
         }
-        WorkspacePanel().Visibility(Visibility::Collapsed);
-        SearchPanel().Visibility(Visibility::Visible);
+        ShowSearchPanel();
         SearchScopeBox().Text(hstring(path));
         SearchTermBox().Text(hstring(term));
-        EnsureExpandedPanelFits();
+        UpdateSearchModeGuidance();
         OnRunSearch(nullptr,nullptr);
         args.Handled(true);
     }

@@ -15,6 +15,7 @@ import tempfile
 import time
 
 from pywinauto import Desktop
+from pywinauto.keyboard import send_keys
 from paths import ROOT, app_exe
 from uia_polling import wait_until
 
@@ -25,6 +26,7 @@ user.GetWindowThreadProcessId.argtypes = (w.HWND, c.POINTER(w.DWORD))
 user.GetWindowThreadProcessId.restype = w.DWORD
 user.PostMessageW.argtypes = (w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 user.PostMessageW.restype = w.BOOL
+user.GetForegroundWindow.restype = w.HWND
 
 
 def eventually(predicate, label, seconds=15):
@@ -216,6 +218,35 @@ def main(config="Release"):
         assert "px06-accepted-one" in " ".join(
             x.window_text() for x in search("SearchMatches").descendants())
         print("PX06_DISMISS_SEARCH_REOPEN_CLEAN=PASS", flush=True)
+
+        def panel_visible(name):
+            target = element(name)
+            return target.exists(timeout=.2) and target.is_visible()
+
+        # Toolbar Enter must replace Home just like the full Search button.
+        # The PID-scoped editor receives one deliberate physical key.
+        invoke(element("HomeButton").wrapper_object(), app.pid)
+        eventually(lambda: panel_visible("HomeOverviewPanel")
+                   and not panel_visible("SearchPanel"),
+                   "Owned Home was not the only visible panel before quick search")
+        editor = owned_control(element("QuickSearchBox").wrapper_object(), app.pid)
+        editor.iface_value.SetValue("px06-accepted-one")
+        win.set_focus()
+        editor.set_focus()
+        eventually(lambda: user.GetForegroundWindow() == hwnd
+                   and owner_pid(hwnd) == app.pid and editor.has_keyboard_focus(),
+                   "Refusing quick-search Enter without owned editor focus", 5)
+        assert user.GetForegroundWindow() == hwnd and owner_pid(hwnd) == app.pid
+        send_keys("{ENTER}")
+        eventually(lambda: panel_visible("SearchPanel")
+                   and not panel_visible("HomeOverviewPanel"),
+                   "Quick search did not replace the owned Home overview")
+        eventually(lambda: "검색 결과 1개" in search("SearchCountText").window_text(),
+                   "Quick search did not return the one owned file")
+        assert str(quick).casefold() in search("SearchActiveScopeText").window_text().casefold()
+        assert "px06-accepted-one" in " ".join(
+            x.window_text() for x in search("SearchMatches").descendants())
+        print("PX06_QUICK_SEARCH_REPLACES_HOME=PASS", flush=True)
         assert survivor.is_file()
         assert hashlib.sha256(survivor.read_bytes()).hexdigest() == before_survivor
         assert sample.read_bytes() == sample_bytes

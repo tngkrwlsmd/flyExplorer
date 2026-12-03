@@ -533,7 +533,8 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
         StatusText().Text(L"선택한 최근 파일을 기본 앱으로 여는 중입니다.");
     else if(start==Open::Start::Busy)
         StatusText().Text(L"이전 파일 열기 요청을 처리 중입니다.");
-    else StatusText().Text(L"선택한 파일의 경로가 올바르지 않습니다.");
+    else if(start==Open::Start::Invalid)
+        StatusText().Text(L"선택한 파일의 경로가 올바르지 않습니다.");
 }
 void MainWindow::OnOpenRecentActivityFolder(
     IInspectable const&,RoutedEventArgs const&){
@@ -809,12 +810,7 @@ void MainWindow::CloseSearchPanel(){
     SearchActiveScopeText().Text(L"검색 종료 · 현재 검색 결과를 지웠습니다.");
     SearchPanel().Visibility(Visibility::Collapsed);
 }
-void MainWindow::OnToggleSearch(
-    IInspectable const&,RoutedEventArgs const&) {
-    if(SearchPanel().Visibility()==Visibility::Visible){
-        CloseSearchPanel();
-        return;
-    }
+void MainWindow::ShowSearchPanel(){
     WorkspacePanel().Visibility(Visibility::Collapsed);
     BookmarkPanel().Visibility(Visibility::Collapsed);
     FilterRulePanel().Visibility(Visibility::Collapsed);
@@ -822,6 +818,14 @@ void MainWindow::OnToggleSearch(
     HomeOverviewPanel().Visibility(Visibility::Collapsed);
     SearchPanel().Visibility(Visibility::Visible);
     EnsureExpandedPanelFits();
+}
+void MainWindow::OnToggleSearch(
+    IInspectable const&,RoutedEventArgs const&) {
+    if(SearchPanel().Visibility()==Visibility::Visible){
+        CloseSearchPanel();
+        return;
+    }
+    ShowSearchPanel();
     auto& pane=ActiveWindowTab().model.panes[
         static_cast<size_t>(ActiveWindowTab().model.activePane)];
     auto const& path=pane.filesystemPaths[pane.active];

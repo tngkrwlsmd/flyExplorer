@@ -378,6 +378,29 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertLess(done.index("SearchPanel().Visibility()!=Visibility::Visible"),
                         done.index("mSearchController.accept(completion,live)"))
 
+    def test_quick_search_and_search_button_use_one_exclusive_panel_transition(self):
+        features=src("app/winui/m19_features.cpp")
+        window=src("app/winui/MainWindow.xaml.cpp")
+        self.assertIn("void MainWindow::ShowSearchPanel(){",features)
+        show=features.split("void MainWindow::ShowSearchPanel(){",1)[1].split(
+            "void MainWindow::OnToggleSearch(",1)[0]
+        visible="SearchPanel().Visibility(Visibility::Visible);"
+        for panel in ("WorkspacePanel", "BookmarkPanel", "FilterRulePanel",
+                      "RecentActivityPanel", "HomeOverviewPanel"):
+            hidden=panel+"().Visibility(Visibility::Collapsed);"
+            self.assertLess(show.index(hidden),show.index(visible))
+        self.assertEqual(features.count(visible),1)
+        toggle=features.split("void MainWindow::OnToggleSearch(",1)[1].split(
+            "void MainWindow::OnRunSearch(",1)[0]
+        quick=window.split("void MainWindow::OnQuickSearchKeyDown(",1)[1].split(
+            "void MainWindow::OnShellSizeChanged(",1)[0]
+        self.assertNotIn(visible,quick)
+        self.assertIn("ShowSearchPanel();",toggle)
+        self.assertLess(quick.index("ShowSearchPanel();"),
+                        quick.index("OnRunSearch(nullptr,nullptr);"))
+        self.assertIn("SearchScopeBox().Text(hstring(path));",quick)
+        self.assertIn("SearchTermBox().Text(hstring(term));",quick)
+
     def test_px06_scope_mode_and_partial_result_ui_are_explicit(self):
         xaml=src("app/winui/MainWindow.xaml")
         features=src("app/winui/m19_features.cpp")

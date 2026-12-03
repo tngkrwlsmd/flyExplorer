@@ -538,6 +538,7 @@ namespace winrt::FlyExplorer::implementation
         std::wstring SelectedSearchMatchPath();
         void RefreshRecentSearchOptions();
         void CloseSearchPanel();
+        void ShowSearchPanel();
         void OnSearchCompleted(SearchController::Completion completion);
         bool WorkspaceModel(fxfile::preview::Workspace&,std::wstring& reason) const;
     };

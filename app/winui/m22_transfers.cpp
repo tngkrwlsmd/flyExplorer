@@ -147,7 +147,7 @@ void MainWindow::OpenSelectedWith(int side){
   StatusText().Text(L"Windows 연결 프로그램 선택 창을 여는 중입니다.");
  else if(start==Open::Start::Busy)
   StatusText().Text(L"이전 파일 열기 요청을 처리 중입니다.");
- else
+ else if(start==Open::Start::Invalid)
   StatusText().Text(L"이 파일은 연결 프로그램으로 열 수 없습니다.");
 }
 void MainWindow::ShowAppFileContextMenu(

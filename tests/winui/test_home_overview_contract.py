@@ -157,8 +157,11 @@ class HomeOverviewContracts(unittest.TestCase):
         self.assertIn("if(recent.empty())appendEmpty(", home)
         self.assertIn("if(frequent.empty())appendEmpty(", home)
         self.assertIn("L\"기록 켜짐 · 최근 파일 \"", home)
+        search_toggle = features.split("void MainWindow::OnToggleSearch(",1)[1].split(
+            "\n}",1)[0]
+        self.assertIn("ShowSearchPanel();",search_toggle)
         for name in ("OnToggleRecentActivity", "OnToggleWorkspaces",
-                     "OnToggleSearch"):
+                     "ShowSearchPanel"):
             section = features.split(f"void MainWindow::{name}(", 1)[1].split(
                 "\n}", 1)[0]
             self.assertIn("HomeOverviewPanel().Visibility(Visibility::Collapsed);",

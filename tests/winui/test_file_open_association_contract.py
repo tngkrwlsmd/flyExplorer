@@ -73,6 +73,10 @@ class DefaultFileAssociationContract(unittest.TestCase):
             self.assertIn('if(start==Open::Start::Started) StatusText().Text(L"'+pending+'");',
                           " ".join(body.split()))
             self.assertNotIn("start==Open::Start::Completed", body)
+            tail = body.split("if(start==Open::Start::Started)",1)[1]
+            self.assertEqual(tail.count("StatusText().Text(L"), 3)
+            self.assertIn("else if(start==Open::Start::Invalid)", tail)
+            self.assertNotIn("else StatusText().Text", " ".join(tail.split()))
 
     def test_only_current_tab_presents_launch_result(self):
         code = WINDOW.read_text(encoding="utf-8-sig")
