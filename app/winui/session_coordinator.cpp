@@ -177,15 +177,19 @@ bool SessionCoordinator::save(
     }
 }
 
-bool SessionCoordinator::load(Post post,RestoreCompletion completion)
+bool SessionCoordinator::load(
+    std::uint64_t firstIdentity,Post post,RestoreCompletion completion)
 {
-    if(!post||!completion)return false;
+    using Workspace=fxfile::previewtabs::WindowWorkspaceController;
+    if(!post||!completion||!firstIdentity||
+       firstIdentity>Workspace::kMaxWindowTabIdentity-(Workspace::kMaxWindowTabs-1))
+        return false;
     const auto shared=state_;
     const auto ticket=shared->epoch.fetch_add(1)+1;
     const auto revisionTicket=shared->revision.load();
     try{
         std::thread([
-            shared,ticket,revisionTicket,
+            shared,ticket,revisionTicket,firstIdentity,
             post=std::move(post),completion=std::move(completion)
         ]() mutable {
             const auto current=[&]() noexcept {
@@ -226,6 +230,7 @@ bool SessionCoordinator::load(Post post,RestoreCompletion completion)
                     payload->session.activeWindow=0;
                 }
 
+                if(windows.size()>Workspace::kMaxWindowTabs)ok=false;
                 const HRESULT co=
                     ::CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
                 const bool uninit=SUCCEEDED(co);
@@ -234,7 +239,7 @@ bool SessionCoordinator::load(Post post,RestoreCompletion completion)
                 for(std::size_t w=0;ok&&w<windows.size()&&current();++w){
                     auto const& source=windows[w];
                     fxfile::previewtabs::WindowTabState state(
-                        static_cast<std::uint64_t>(w+1));
+                        firstIdentity+static_cast<std::uint64_t>(w));
                     std::array<std::size_t,2> counts{{
                         source.panes[0].tabs.size(),
                         source.panes[1].tabs.size()}};

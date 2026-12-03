@@ -3,9 +3,6 @@
 #include <utility>
 
 namespace fxfile::previewtabs {
-namespace {
-constexpr std::uint64_t kMaxWindowTabIdentity=0xffffffffull;
-}
 
 WindowWorkspaceController::WindowWorkspaceController()
 {
@@ -127,6 +124,17 @@ bool WindowWorkspaceController::resetActive(
     return true;
 }
 
+std::uint64_t WindowWorkspaceController::reserveRestoreIdentities() noexcept
+{
+    // A restore worker must never reproduce IDs that callbacks from an
+    // earlier workspace still hold. Reserve a full session block before
+    // posting the worker and never recycle its unused IDs.
+    if(nextIdentity_>kMaxWindowTabIdentity-(kMaxWindowTabs-1))return 0;
+    const auto first=nextIdentity_;
+    nextIdentity_+=kMaxWindowTabs;
+    return first;
+}
+
 bool WindowWorkspaceController::replace(
     std::vector<WindowTabState>&& states,std::size_t activeIndex)
 {
@@ -151,7 +159,7 @@ bool WindowWorkspaceController::replace(
     }
     states_=std::move(states);
     active_=activeIndex;
-    nextIdentity_=maxIdentity+1;
+    nextIdentity_=(std::max)(nextIdentity_,maxIdentity+1);
     return true;
 }
 

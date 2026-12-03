@@ -138,5 +138,42 @@ int main()
     assert(!tabs.dispatch(Command::CloseTabAt,0,0).accepted);
     assert(!tabs.dispatch(Command::CloseTabAt,0,42).accepted);
 
+    // Restore the same user-visible folder twice. A late callback holding
+    // the earlier tab/pane identifiers must not authorize the new workspace.
+    WindowWorkspaceController restore;
+    assert(restore.create());
+    auto buildPayload=[](std::uint64_t from) {
+        std::vector<WindowTabState> states;
+        states.emplace_back(from);
+        auto& model=states.front().model;
+        assert(model.reset(false,{{2,1}},{{1,0}}));
+        model.panes[0].filesystemPaths[1]=L"owned-folder";
+        states.front().tabSortModes[0]={0,6};
+        states.front().fileLists[0].sortMode=6;
+        return states;
+    };
+    const auto first=restore.reserveRestoreIdentities();
+    assert(first>restore.state(1).identity);
+    assert(restore.replace(buildPayload(first),0));
+    const auto previousRoute=restore.active().model.panes[0].routeIds[1];
+    const auto second=restore.reserveRestoreIdentities();
+    assert(second>=first+WindowWorkspaceController::kMaxWindowTabs);
+    assert(restore.create()); // concurrent UI tab creation while the worker loads
+    const auto interim=restore.state(1).identity;
+    assert(interim>=second+WindowWorkspaceController::kMaxWindowTabs);
+    assert(restore.replace(buildPayload(second),0));
+    assert(restore.active().identity!=first);
+    assert(restore.active().model.panes[0].routeIds[1]!=previousRoute);
+    assert(restore.active().model.panes[0].filesystemPaths[1]==L"owned-folder");
+    assert(restore.active().fileLists[0].sortMode==6);
+    assert(restore.create());
+    assert(restore.state(1).identity>interim);
+    WindowWorkspaceController saturated;
+    auto high=buildPayload(WindowWorkspaceController::kMaxWindowTabIdentity-3);
+    assert(saturated.replace(std::move(high),0));
+    assert(saturated.reserveRestoreIdentities()==0);
+    assert(saturated.count()==1);
+    assert(saturated.active().model.panes[0].filesystemPaths[1]==L"owned-folder");
+
     std::cout<<"WORKSPACE_REPLACE_INVARIANT_NATIVE_PASS\n";
 }

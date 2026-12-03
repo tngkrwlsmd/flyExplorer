@@ -138,6 +138,19 @@ class SessionCoordinatorContract(unittest.TestCase):
         self.assertIn("p.filesystemPaths.size()==count",native)
         self.assertIn("return workspace.replace(",coordinator)
 
+    def test_restore_worker_receives_a_nonreusable_runtime_identity_block(self):
+        ui=read(APP/"m23_session.cpp")
+        alloc=read(APP/"window_workspace_controller.cpp")
+        worker=read(APP/"session_coordinator.cpp")
+        self.assertLess(ui.index("mWorkspace.reserveRestoreIdentities()"),
+                        ui.index("mSessionCoordinator.load("))
+        self.assertIn("firstIdentity,std::move(post)",ui)
+        self.assertIn("nextIdentity_+=kMaxWindowTabs;",alloc)
+        self.assertIn("nextIdentity_=(std::max)(nextIdentity_,maxIdentity+1);",alloc)
+        self.assertIn("firstIdentity+static_cast<std::uint64_t>(w)",worker)
+        self.assertIn("windows.size()>Workspace::kMaxWindowTabs",worker)
+        self.assertNotIn("static_cast<std::uint64_t>(w+1)",worker)
+
     def test_native_restore_fixture_covers_rejection_and_valid_unsplit(self):
         fixture=read(ROOT/"tests"/"winui"/"native_workspace_replace_invariant.cpp")
         self.assertIn('#include "../../app/winui/window_workspace_controller.h"',fixture)

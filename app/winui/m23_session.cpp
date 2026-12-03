@@ -107,8 +107,9 @@ void MainWindow::LoadPrivateSession(bool explicitRequest)
 {
     auto weak=get_weak();
     auto post=sessionPost(DispatcherQueue());
+    const auto firstIdentity=mWorkspace.reserveRestoreIdentities();
     if(!mSessionCoordinator.load(
-        std::move(post),
+        firstIdentity,std::move(post),
         [weak,explicitRequest](std::shared_ptr<SessionCoordinator::RestorePayload> payload){
             if(auto ui=weak.get();ui&&!ui->mClosing){
                 if(!payload){

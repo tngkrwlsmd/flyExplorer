@@ -11,6 +11,7 @@ namespace fxfile::previewtabs {
 class WindowWorkspaceController final {
 public:
     static constexpr std::size_t kMaxWindowTabs=10;
+    static constexpr std::uint64_t kMaxWindowTabIdentity=0xffffffffull;
 
     WindowWorkspaceController();
 
@@ -26,6 +27,7 @@ public:
     bool canCreate() const noexcept;
 
     bool create();
+    std::uint64_t reserveRestoreIdentities() noexcept;
     bool activate(std::size_t index) noexcept;
     bool close(std::size_t index);
     fxfile::explorerui::Change dispatch(

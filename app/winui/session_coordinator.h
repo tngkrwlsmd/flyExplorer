@@ -54,7 +54,7 @@ public:
         std::uint32_t width,std::uint32_t height) const noexcept;
 
     bool save(Capture&& capture,Post post,Completion completion);
-    bool load(Post post,RestoreCompletion completion);
+    bool load(std::uint64_t firstIdentity,Post post,RestoreCompletion completion);
     bool clear(Post post,Completion completion);
 
     bool applyRestore(
