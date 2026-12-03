@@ -1191,6 +1191,12 @@ bool MainWindow::CopySelectedToWindowsClipboard(int side,bool cut,bool pathsOnly
  fxfile::shellclipboard::Payload item{};
  item.move=cut;
  std::size_t clipboardPathUnits=0;
+ auto rejectLimit=[&]{
+  StatusText().Text(hstring(L"Windows 클립보드 파일 목록은 최대 "+
+      std::to_wstring(fxfile::shelltransfer::kMaxItems)+
+      L"개이며 전체 경로 크기 제한을 넘지 않아야 합니다."));
+  return false;
+ };
  auto rejectRow=[&]{
   if(pathsOnly)StatusText().Text(
       L"선택 항목이 변경됐거나 파일 경로를 복사할 수 없습니다. 다시 선택하세요.");
@@ -1218,16 +1224,11 @@ bool MainWindow::CopySelectedToWindowsClipboard(int side,bool cut,bool pathsOnly
   const auto pathUnits=indexed->parsingName.size()+1;
   if(item.paths.size()>=fxfile::shelltransfer::kMaxItems||
      pathUnits>fxfile::shelltransfer::kMaxSourcePathUnits-clipboardPathUnits)
-   return false;
+   return rejectLimit();
   clipboardPathUnits+=pathUnits;
   item.paths.push_back(indexed->parsingName);
  }
- if(!fxfile::shellclipboard::valid(item)){
-  StatusText().Text(hstring(L"Windows 클립보드 파일 목록은 최대 "+
-      std::to_wstring(fxfile::shelltransfer::kMaxItems)+
-      L"개이며 전체 경로 크기 제한을 넘지 않아야 합니다."));
-  return false;
- }
+ if(!fxfile::shellclipboard::valid(item))return rejectLimit();
  // OpenClipboard owner must be a live app-owned HWND. GetActiveWindow()
  // addresses only windows attached to THIS UI thread. If the event is
  // somehow dispatched in the background, do NOT take the user's clipboard.

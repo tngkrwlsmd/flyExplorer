@@ -46,6 +46,18 @@ class CopyPathsContract(unittest.TestCase):
         self.assertIn('return rejectRow();',checks)
         self.assertLess(body.index('shown.renderedPaths[position]!='),body.index('writePathsText(hwnd,item)'))
 
+    def test_clipboard_budget_failure_displays_reason_before_access(self):
+        body=(APP/'m22_transfers.cpp').read_text(encoding='utf-8').split(
+            'bool MainWindow::CopySelectedToWindowsClipboard(',1)[1].split(
+            'void MainWindow::PasteFromWindowsClipboard()',1)[0]
+        notice=body.split('auto rejectLimit=',1)[1].split('};',1)[0]
+        self.assertIn('StatusText().Text(',notice)
+        self.assertIn('전체 경로 크기 제한',notice)
+        count_check=body.split('if(item.paths.size()>=',1)[1].split('clipboardPathUnits+=',1)[0]
+        self.assertIn('return rejectLimit();',count_check)
+        self.assertIn('if(!fxfile::shellclipboard::valid(item))return rejectLimit();',body)
+        self.assertLess(body.index('return rejectLimit();'),body.index('writePathsText(hwnd,item)'))
+
     def test_text_writer_prepares_payload_before_mutation_and_transfers_ownership(self):
         code=(ROOT/'src/base/shell_clipboard_core.cpp').read_text(encoding='utf-8')
         body=code.split('DWORD writePathsText(',1)[1].split('DWORD read(',1)[0]
