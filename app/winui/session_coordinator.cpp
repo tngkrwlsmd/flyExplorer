@@ -188,8 +188,15 @@ bool SessionCoordinator::load(Post post,RestoreCompletion completion)
             shared,ticket,revisionTicket,
             post=std::move(post),completion=std::move(completion)
         ]() mutable {
+            const auto current=[&]() noexcept {
+                return ticket==shared->epoch.load()&&
+                       revisionTicket==shared->revision.load();
+            };
+            // Stop superseded work at the next boundary of a native call.
+            if(!current())return;
             auto payload=std::make_shared<RestorePayload>();
             bool ok=fxfile::uisession::load(payload->session);
+            if(!current())return;
             std::vector<fxfile::uisession::WindowTab> windows{};
             if(ok){
                 windows=payload->session.windowTabs;
@@ -224,7 +231,7 @@ bool SessionCoordinator::load(Post post,RestoreCompletion completion)
                 const bool uninit=SUCCEEDED(co);
                 if(FAILED(co)&&co!=RPC_E_CHANGED_MODE)ok=false;
 
-                for(std::size_t w=0;ok&&w<windows.size();++w){
+                for(std::size_t w=0;ok&&w<windows.size()&&current();++w){
                     auto const& source=windows[w];
                     fxfile::previewtabs::WindowTabState state(
                         static_cast<std::uint64_t>(w+1));
@@ -262,22 +269,22 @@ bool SessionCoordinator::load(Post post,RestoreCompletion completion)
                             source.panes[side].showHiddenItems;
                         auto& pane=state.model.panes[side];
                         for(std::size_t i=0;
-                            ok&&i<source.panes[side].tabs.size();++i){
+                            ok&&i<source.panes[side].tabs.size()&&current();++i){
                             auto const& saved=source.panes[side].tabs[i];
                             pane.filesystemPaths[i]=saved.path;
                             ok=SUCCEEDED(pane.tabs[i].open(saved.path));
-                            if(ok){
+                            if(ok&&current()){
                                 ok=pane.tabs[i].restoreHistoryPaths(
                                     {saved.back,saved.forward});
                             }
                         }
                     }
-                    if(ok)payload->states.push_back(std::move(state));
+                    if(ok&&current())payload->states.push_back(std::move(state));
                 }
                 if(uninit)::CoUninitialize();
             }
 
-            if(revisionTicket!=shared->revision.load())return;
+            if(!current())return;
             // Post failure as well as success. The caller decides whether
             // no usable saved session needs an on-screen message.
             if(!ok||payload->states.empty())payload.reset();

@@ -199,6 +199,23 @@ class BuildEnvironmentContract(unittest.TestCase):
                     else:
                         self.assertNotIn("FLY_OWNED_UIA_REDACTION_PROBE", child)
 
+    def test_corrupt_session_restore_is_a_separate_owned_gui_scope(self):
+        sys.path.insert(0, str(ROOT / "tools" / "winui"))
+        from run_checks import GUI_AREAS, gui_command
+
+        flags = ("FLY_M23_MISSING_SESSION_ONLY", "FLY_M23_CORRUPT_SESSION_ONLY")
+        inherited = dict.fromkeys(flags, "YES")
+        for area, flag in zip(("session-restore-missing", "session-restore-corrupt"), flags):
+            with self.subTest(area=area):
+                self.assertIn(area, GUI_AREAS)
+                cmd, child, limit = gui_command(area, "Release", inherited)
+                self.assertEqual("test_shell_gui.py", Path(cmd[-1]).name)
+                self.assertEqual(120, limit)
+                self.assertEqual({flag}, set(flags) & child.keys())
+                self.assertEqual("NO", child["FLY_F05_VISUAL_CAPTURE"])
+        _, child, _ = gui_command("all", "Release", inherited)
+        self.assertFalse(set(flags) & child.keys())
+
     def test_full_gui_evidence_requires_exact_positive_markers(self):
         sys.path.insert(0, str(ROOT / "tools" / "winui"))
         from run_checks import full_gui_evidence_ok

@@ -60,6 +60,24 @@ class SessionCoordinatorContract(unittest.TestCase):
         self.assertLess(restore.index("if(!payload){"),
                         restore.index("ui->SuspendActiveWindowTab();"))
 
+    def test_superseded_restore_stops_folder_work(self):
+        impl = read(APP/"session_coordinator.cpp")
+        load = impl.split("bool SessionCoordinator::load(", 1)[1].split(
+            "bool SessionCoordinator::clear(", 1)[0]
+        current = load.split("const auto current=", 1)[1].split("};", 1)[0]
+        self.assertIn("ticket==shared->epoch.load()", current)
+        self.assertIn("revisionTicket==shared->revision.load()", current)
+        reading = load.index("fxfile::uisession::load(payload->session)")
+        early_exit = "if(!current())return;"
+        self.assertLess(load.index(early_exit), reading)
+        self.assertLess(load.index(early_exit, reading), load.index("::CoInitializeEx"))
+        self.assertIn("i<source.panes[side].tabs.size()&&current()", load)
+        self.assertIn("if(ok&&current()){ ok=pane.tabs[i].restoreHistoryPaths(",
+                      " ".join(load.split()))
+        self.assertLess(load.index("if(uninit)::CoUninitialize();"),
+                        load.rindex(early_exit))
+        self.assertLess(load.rindex(early_exit), load.index("post(["))
+
     def test_workspace_and_schema_owners_remain_separate(self):
         workspace=read(APP/"window_workspace_controller.h")
         coordinator=read(APP/"session_coordinator.h")

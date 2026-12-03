@@ -156,6 +156,16 @@ if os.environ.get("FLY_M22_OWNED_FEATURES")=="YES":
  (right/"자료.txt").write_text("preexisting right",encoding="utf-8")
 appdata=owned/"appdata";appdata.mkdir()
 localdata=owned/"localdata";localdata.mkdir()
+missing_session_only=os.environ.get("FLY_M23_MISSING_SESSION_ONLY")=="YES"
+corrupt_session_only=os.environ.get("FLY_M23_CORRUPT_SESSION_ONLY")=="YES"
+assert not (missing_session_only and corrupt_session_only)
+session_file=localdata/"flyExplorer"/"winui-session-v1.bin"
+session_fixture=None
+if corrupt_session_only:
+ session_file.parent.mkdir()
+ # A v4 header cut off before the first record. Write only to the owned profile.
+ session_fixture=b"FXSESS23\x04\x00\x00\x00"
+ session_file.write_bytes(session_fixture)
 if os.environ.get("FLY_PX12_VISUAL_COMPARE_ONLY")=="YES":
  # Use only a disposable flyExplorer profile to match READ-ONLY OS apps theme.
  import winreg
@@ -436,9 +446,9 @@ try:
      for e in element("LeftFiles").descendants()),
      "async native Shell directory items never displayed",12)
  print("REAL_FILE_LIST_IN_LEFT_PANE",True,flush=True)
- if os.environ.get("FLY_M23_MISSING_SESSION_ONLY")=="YES":
-  profile=localdata/"flyExplorer"/"winui-session-v1.bin"
-  assert not profile.exists(),"fresh owned profile already contains a session"
+ if missing_session_only or corrupt_session_only:
+  before=session_file.read_bytes() if session_file.exists() else None
+  assert before==session_fixture,"owned session fixture changed before restore"
   address=element("AddressBox").get_value()
   assert str(left).casefold() in address.casefold()
   def invoke_owned(name):
@@ -450,15 +460,18 @@ try:
    invoke_owned("WorkspacePanelButton")
   eventually(lambda:element("RestoreSessionButton").exists(timeout=.2),
              "owned Workspace restore control not found",8)
+  notice="복원할 수 있는 개인 세션이 없습니다."
+  assert notice not in element("StatusText").window_text()
   invoke_owned("RestoreSessionButton")
-  eventually(lambda:"복원할 수 있는 개인 세션이 없습니다." in
-             element("StatusText").window_text(),
-             "manual restore did not report missing owned session",12)
+  eventually(lambda:notice in element("StatusText").window_text(),
+             "manual restore did not report unusable owned session",12)
   assert element("AddressBox").get_value()==address
   assert any(row.window_text()=="Nested"
              for row in element("LeftFiles").descendants())
-  assert not profile.exists(),"failed restore created a session unexpectedly"
-  print("REAL_M23_MISSING_SESSION_RESTORE_NOTICE_AND_ROUTE=PASS",flush=True)
+  after=session_file.read_bytes() if session_file.exists() else None
+  assert after==session_fixture,"failed restore changed the owned session file"
+  case="CORRUPT" if corrupt_session_only else "MISSING"
+  print(f"REAL_M23_{case}_SESSION_RESTORE_NOTICE_AND_ROUTE=PASS",flush=True)
   raise SystemExit(0)
  if os.environ.get("FLY_R06_SHARE_MENU_ONLY")=="YES":
   from test_r06_share_menu_gui import run as r06_share_menu
