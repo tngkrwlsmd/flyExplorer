@@ -27,7 +27,7 @@ class RecentActivityContracts(unittest.TestCase):
         model=source("app/winui/recent_activity_controller.h")
         ui=xaml.split('x:Name="RecentActivityPanel"',1)[1].split(
             'x:Name="FilterRulePanel"',1)[0]
-        refresh=features.split("void MainWindow::RefreshRecentActivityPanel(){",1)[1].split(
+        refresh=features.split("void MainWindow::RefreshRecentActivityPanel(bool preserveSelection){",1)[1].split(
             "void MainWindow::OnToggleRecentActivity(",1)[0]
         for term in (
             'x:Name="RecentActivityStateText"',
@@ -136,12 +136,12 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertLess(completion.index("live.visibleFolder!=context.visibleFolder"),
                         completion.index("switch(result)"))
         self.assertLess(completion.index("live.visibleFolder!=context.visibleFolder"),
-                        completion.index("ui->RefreshRecentActivityPanel();"))
+                        completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"))
         # Opt-out still prevents a successful late open from recreating history.
         model=source("app/winui/recent_activity_controller.h")
         self.assertIn("if(!enabled_||!acceptable(path))return;",model)
 
-    def test_leaving_the_origin_panel_preserves_history_without_repainting(self):
+    def test_leaving_the_origin_panel_syncs_history_without_overwriting_status(self):
         code=source("app/winui/m19_features.cpp")
         launch=code.split("void MainWindow::OpenRecentActivityFilePath(",1)[1].split(
             "void MainWindow::OnOpenRecentActivityFolder(",1)[0]
@@ -153,8 +153,13 @@ class RecentActivityContracts(unittest.TestCase):
             " ".join(completion.split()))
         guard=completion.index("if(!sourceVisible)return;")
         self.assertLess(completion.index("ui->mRecentActivity.recordFile(path);"),guard)
-        for change in ("switch(result)", "ui->RefreshRecentActivityPanel();", "ui->RefreshHomeOverview();"):
-            self.assertLess(guard,completion.index(change))
+        self.assertLess(guard,completion.index("switch(result)"))
+        self.assertLess(completion.index("if(result==Open::Result::Opened&&historyCurrent){"),guard)
+        self.assertLess(completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"),guard)
+        self.assertLess(completion.index("ui->RefreshHomeOverview();"),guard)
+        self.assertIn("else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)",completion)
+        self.assertIn("if(keepFile>=0)RecentActivityFiles().SelectedIndex(keepFile);",code)
+        self.assertIn("if(keepFolder>=0)RecentActivityFolders().SelectedIndex(keepFolder);",code)
 
     def test_async_recent_open_preserves_explicit_history_removal(self):
         code=source("app/winui/m19_features.cpp")
@@ -172,7 +177,7 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertLess(completion.index("const bool historyCurrent="),
                         completion.index("ui->mRecentActivity.recordFile(path);"))
         self.assertLess(completion.index("const bool historyCurrent="),
-                        completion.index("ui->RefreshRecentActivityPanel();"))
+                        completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"))
         model=source("app/winui/recent_activity_controller.h")
         self.assertIn("if(!yes)clear();",model)
         self.assertIn("files_.clear();",model)

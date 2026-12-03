@@ -348,7 +348,15 @@ void MainWindow::RefreshHomeOverview(){
         L"개 · 방문 폴더 "+std::to_wstring(frequent.size())+
         L"개 (각각 처음 최대 4개 표시) · 종료 시 삭제"));
 }
-void MainWindow::RefreshRecentActivityPanel(){
+void MainWindow::RefreshRecentActivityPanel(bool preserveSelection){
+    auto selectedLabel=[](ComboBox const& box){
+        auto item=box.SelectedItem().try_as<ComboBoxItem>();
+        if(!item||!item.Content())return hstring{};
+        return unbox_value<hstring>(item.Content());
+    };
+    const auto previousFile=preserveSelection?selectedLabel(RecentActivityFiles()):hstring{};
+    const auto previousFolder=preserveSelection?selectedLabel(RecentActivityFolders()):hstring{};
+    int keepFile=-1,keepFolder=-1;
     const auto& recent=mRecentActivity.files();
     const auto& frequent=mRecentActivity.folders();
     auto fileItems=RecentActivityFiles().Items();
@@ -358,12 +366,16 @@ void MainWindow::RefreshRecentActivityPanel(){
     for(auto const& path:recent){
         ComboBoxItem item;
         item.Content(box_value(hstring(path)));
+        if(!previousFile.empty()&&previousFile==hstring(path))
+            keepFile=static_cast<int>(fileItems.Size());
         fileItems.Append(item);
     }
     for(auto const& entry:frequent){
         ComboBoxItem item;
-        item.Content(box_value(hstring(
-            std::to_wstring(entry.visits)+L"회 · "+entry.path)));
+        const auto label=hstring(std::to_wstring(entry.visits)+L"회 · "+entry.path);
+        item.Content(box_value(label));
+        if(!previousFolder.empty()&&previousFolder==label)
+            keepFolder=static_cast<int>(folderItems.Size());
         folderItems.Append(item);
     }
     const bool enabled=mRecentActivity.enabled();
@@ -388,6 +400,8 @@ void MainWindow::RefreshRecentActivityPanel(){
         state=L"기록 켜짐 · 최근 파일 "+std::to_wstring(recent.size())+
               L"개 · 방문 폴더 "+std::to_wstring(frequent.size())+L"개";
     RecentActivityStateText().Text(hstring(state));
+    if(keepFile>=0)RecentActivityFiles().SelectedIndex(keepFile);
+    if(keepFolder>=0)RecentActivityFolders().SelectedIndex(keepFolder);
     if(HomeOverviewPanel().Visibility()==Visibility::Visible)
         RefreshHomeOverview();
 }
@@ -526,11 +540,15 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             const bool sourceVisible=fromHome
                 ? ui->HomeOverviewPanel().Visibility()==Visibility::Visible
                 : ui->RecentActivityPanel().Visibility()==Visibility::Visible;
-            if(!sourceVisible)return;
+            // History data belongs to the current history surface. Outcome
+            // text still belongs only to the surface that initiated the open.
             if(result==Open::Result::Opened&&historyCurrent){
-                if(fromHome)ui->RefreshHomeOverview();
-                else ui->RefreshRecentActivityPanel();
+                if(ui->HomeOverviewPanel().Visibility()==Visibility::Visible)
+                    ui->RefreshHomeOverview();
+                else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
+                    ui->RefreshRecentActivityPanel(!sourceVisible);
             }
+            if(!sourceVisible)return;
             switch(result){
             case Open::Result::Opened:
                 ui->StatusText().Text(L"기본 앱으로 최근 파일을 열었습니다.");
