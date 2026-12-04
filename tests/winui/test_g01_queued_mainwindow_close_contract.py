@@ -8,8 +8,12 @@ MAIN = (Path(__file__).resolve().parents[2] /
 class G01QueuedMainWindowCloseContract(unittest.TestCase):
     def test_queued_navigation_completion_and_change_check_close(self):
         worker = MAIN.split("void MainWindow::OnNativeResult",1)[0]
-        self.assertIn("if(auto ui=weak.get();ui&&!ui->mClosing)\n"
-                      "                        ui->OnNativeResult(", worker)
+        completion = worker.split("dispatch.TryEnqueue([weak,envelope] {",1)[1].split(
+            'TraceG01OwnedStartup(queued?',1)[0]
+        guard = completion.index("if(auto ui=weak.get();ui&&!ui->mClosing){")
+        self.assertLess(guard, completion.index("takeDeferredWatchChange("))
+        self.assertLess(guard, completion.index("ui->OnNativeResult("))
+        self.assertIn("!ui->mClosing&&deferred.route",completion)
         self.assertIn("if(auto ui=weak.get();ui&&!ui->mClosing)\n"
                       "                        ui->OnNativeChange(", worker)
 

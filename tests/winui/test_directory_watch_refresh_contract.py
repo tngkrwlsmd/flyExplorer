@@ -28,6 +28,81 @@ class DirectoryWatchRefreshContract(unittest.TestCase):
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
             self.assertEqual(ran.stdout.count("PASS "),8)
 
+    def test_queued_watch_refresh_updates_only_the_active_panes_chrome(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
+        begin=source.index("void MainWindow::OnNativeChange(")
+        end=source.index("void MainWindow::RefreshTabs(",begin)
+        fixture=r"""
+#include <cstdint>
+#include <vector>
+namespace fxfile::previewnav {
+    struct ShellNavigationController {
+        enum class ChangeDisposition { Queued, InvalidTarget, SubmitFailed, Ignored };
+    };
+}
+using Change=fxfile::previewnav::ShellNavigationController::ChangeDisposition;
+struct Pane {
+    unsigned active=0;
+    std::vector<std::uint64_t> routeIds{41},pending{0};
+};
+struct Model { int activePane=0; Pane panes[2]; };
+struct MainWindow {
+    struct Tab { Model model; } tab;
+    struct Nav {
+        Change next=Change::Queued; unsigned calls=0;
+        Change handleChange(Model& m,std::uint64_t route,std::uint64_t) {
+            ++calls;
+            if(next==Change::Queued)
+                for(auto& p:m.panes)if(p.routeIds.front()==route)p.pending.front()=73;
+            return next;
+        }
+    } nav;
+    Nav* mShellNavigation=&nav;
+    bool mClosing=false;
+    std::uint64_t mNavigationLoadingRequest=0;
+    int chrome=0,status=0;
+    bool reportedPending=false;
+    MainWindow(){tab.model.panes[1].routeIds[0]=42;}
+    Tab& ActiveWindowTab(){return tab;}
+    void UpdateNavigationChrome(){
+        ++chrome;
+        reportedPending=tab.model.panes[tab.model.activePane].pending[0]==73;
+    }
+    MainWindow& StatusText(){return *this;}
+    void Text(const wchar_t*){++status;}
+    void OnNativeChange(std::uint64_t,std::uint64_t);
+};
+"""+source[begin:end]+r"""
+int main(){
+    MainWindow foreground; foreground.OnNativeChange(41,8);
+    if(foreground.chrome!=1||!foreground.reportedPending||
+       foreground.status!=1||foreground.mNavigationLoadingRequest!=73)return 1;
+    MainWindow background; background.OnNativeChange(42,9);
+    if(background.chrome||background.status||
+       background.tab.model.panes[1].pending[0]!=73)return 2;
+    MainWindow rejected; rejected.nav.next=Change::SubmitFailed; rejected.OnNativeChange(41,8);
+    if(rejected.chrome||rejected.status!=1||rejected.mNavigationLoadingRequest)return 3;
+    MainWindow ignored; ignored.nav.next=Change::Ignored; ignored.OnNativeChange(41,9);
+    if(ignored.chrome||ignored.status)return 4;
+    MainWindow closing; closing.mClosing=true; closing.OnNativeChange(41,8);
+    if(closing.nav.calls||closing.chrome||closing.status)return 5;
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-watch-chrome-") as tmp:
+            root=Path(tmp)
+            unit=root/"watch.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  str(unit),"-o",str(exe)],capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"watch chrome case: {ran.returncode}")
+
     def test_same_folder_refresh_keeps_an_active_address_draft(self):
         source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
         body=source.split("void MainWindow::Refresh(hstring const& status",1)[1]

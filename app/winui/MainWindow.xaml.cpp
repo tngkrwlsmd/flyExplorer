@@ -2348,6 +2348,7 @@ namespace winrt::FlyExplorer::implementation
             return;
         if(changed==Change::Queued){
             mNavigationLoadingRequest=pane.pending[pane.active];
+            UpdateNavigationChrome();
             StatusText().Text(L"폴더를 불러오는 중입니다.");
         }
         else if(changed==Change::InvalidTarget)
