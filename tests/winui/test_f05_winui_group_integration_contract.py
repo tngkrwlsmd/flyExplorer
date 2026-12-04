@@ -1,5 +1,9 @@
 """F05 feature bridge contract: headings must never be native Shell rows."""
 from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -13,7 +17,36 @@ STATE=(ROOT/"app/winui/file_list_state.h").read_text(encoding="utf-8")
 TRANSFERS=(ROOT/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8")
 
 
+def group_count_bridge(window):
+    fill=window.split("void MainWindow::FillFiles(int side)",1)[1]
+    footer=window.split("void MainWindow::UpdateFooterSummary()",1)[1].split(
+        "void MainWindow::QueueSelectionPresentationUpdate()",1)[0]
+    more=window.split("void MainWindow::OnLoadMoreFiles(",1)[1].split(
+        "void MainWindow::OnLoadPreviousFiles(",1)[0]
+    return "\n".join((
+        re.search(r"        state\.(?:filteredCount|matchedFilterCount)=.*?;\n(?:(?:        state\.displayableCount=).*?;)?",fill).group(0),
+        re.search(r"count=state\.(?:filteredCount|matchedFilterCount);",footer).group(0),
+        re.search(r"const auto available=state\.\w+;",more).group(0)))
+
+
 class F05WinUIGroupIntegrationContract(unittest.TestCase):
+    def test_collapsing_filtered_groups_does_not_change_the_match_count(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        fixture=Path(__file__).with_name("native_f05_filtered_group_count.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-group-count-") as tmp:
+            root=Path(tmp)
+            (root/"group-count-bridge.inc").write_text(group_count_bridge(WINDOW_CPP),
+                                                        encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),6,result.stdout)
+
     def test_group_control_is_opt_in_and_routes_through_active_pane(self):
         root=ET.fromstring(XAML)
         x="{http://schemas.microsoft.com/winfx/2006/xaml}Name"

@@ -71,7 +71,9 @@ struct PaneState final {
     // currently streamed native pages; route/tab identity resets both view
     // paging and continuation intent on navigation without stale UI rows.
     std::wstring filenameFilter;
-    std::size_t filteredCount=0;
+    // Collapsing a group changes paging, not which files match the filter.
+    std::size_t matchedFilterCount=0;
+    std::size_t displayableCount=0;
     std::size_t visibleCount=160;
     std::uint64_t visibleRoute=0;
     std::size_t visibleTab=0;

@@ -2991,7 +2991,7 @@ namespace winrt::FlyExplorer::implementation
         auto& state=ActiveWindowTab().fileLists[side];
         if(state.visibleRoute!=pane.routeIds[pane.active]||
            state.visibleTab!=pane.active)return;
-        const auto available=state.filteredCount;
+        const auto available=state.displayableCount;
         auto const& snapshot=pane.tabs[pane.active].snapshot();
         const bool hasForward=
             snapshot.residentEndOffset()<snapshot.nextOffset||
@@ -3551,7 +3551,8 @@ namespace winrt::FlyExplorer::implementation
                     L"전체 목록과 그룹화에 필요한 파일 정보가 준비된 로컬 폴더에서만 그룹화할 수 있습니다.");
             }
         }
-        state.filteredCount=grouped?groupPage.totalFileRows:order.size();
+        state.matchedFilterCount=order.size();
+        state.displayableCount=grouped?groupPage.totalFileRows:state.matchedFilterCount;
         const bool hasPrevious=
             !indexedProjection&&snapshot.baseOffset!=0&&!state.streamToComplete;
         const bool hasForward=indexedProjection?
@@ -4625,7 +4626,7 @@ namespace winrt::FlyExplorer::implementation
                 count=snapshot.nextOffset;
                 if(indexedComplete)incomplete=false;
             }else{
-                count=state.filteredCount;
+                count=state.matchedFilterCount;
                 incomplete=indexedComplete?false:
                     incomplete||snapshot.baseOffset||
                     snapshot.residentEndOffset()<snapshot.nextOffset;
