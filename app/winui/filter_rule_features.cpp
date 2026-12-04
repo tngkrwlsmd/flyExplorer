@@ -57,9 +57,25 @@ void MainWindow::RefreshFilterRuleManager(int selected)
     FilterRuleIconBox().SelectedIndex(rule.icon);
 }
 
+MainWindow::FilterRuleApplyOwner MainWindow::CaptureFilterRuleApplyOwner()
+{
+    auto const& window=ActiveWindowTab();
+    const int side=window.model.activePane;
+    if(side<0||side>1)return {};
+    auto const& pane=window.model.panes[side];
+    const auto tab=pane.active;
+    if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
+       tab>=pane.pending.size()||pane.pending[tab]||!pane.routeIds[tab])
+        return {};
+    auto const& snapshot=pane.tabs[tab].snapshot();
+    if(!snapshot.folder.valid())return {};
+    return {window.identity,pane.routeIds[tab],side,snapshot.parsingName};
+}
+
 void MainWindow::OnToggleFilterRules(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing)return;
     const auto next=FilterRulePanel().Visibility()==Visibility::Collapsed?
                     Visibility::Visible:Visibility::Collapsed;
     BookmarkPanel().Visibility(Visibility::Collapsed);
@@ -67,6 +83,8 @@ void MainWindow::OnToggleFilterRules(
     CloseSearchPanel();
     RecentActivityPanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Collapsed);
+    mFilterRuleApplyOwner=next==Visibility::Visible?
+        CaptureFilterRuleApplyOwner():FilterRuleApplyOwner{};
     FilterRulePanel().Visibility(next);
     if(next==Visibility::Visible){
         RefreshFilterRuleManager(FilterRuleManagerBox().SelectedIndex());
@@ -176,6 +194,11 @@ void MainWindow::OnApplyFilterRule(
 {
     if(mClosing||mPopulatingFilterRules||
        FilterRulePanel().Visibility()!=Visibility::Visible)return;
+    const auto owner=CaptureFilterRuleApplyOwner();
+    if(!owner.route||owner!=mFilterRuleApplyOwner){
+        StatusText().Text(L"현재 폴더에 적용하려면 필터 프리셋 패널을 다시 여세요.");
+        return;
+    }
     if(!FilterRuleEditorMatchesSelection(FilterRuleManagerBox().SelectedIndex())){
         StatusText().Text(L"적용할 필터 프리셋을 다시 선택하세요.");
         return;
@@ -187,7 +210,7 @@ void MainWindow::OnApplyFilterRule(
             L"필터 규칙을 확인하세요. 세미콜론 사이에는 비어 있지 않은 이름/마스크가 필요합니다.");
         return;
     }
-    const int side=ActiveWindowTab().model.activePane;
+    const int side=owner.side;
     auto box=side==0?LeftNameFilterBox():RightNameFilterBox();
     if(box.Opacity()<0.5)ToggleNameFilter(side);
     box.Text(hstring(masks));

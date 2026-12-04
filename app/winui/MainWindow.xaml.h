@@ -456,6 +456,13 @@ namespace winrt::FlyExplorer::implementation
         fxfile::filterrules::Store mFilterRules{};
         bool mPopulatingFilterRules=false;
         IInspectable mFilterRuleEditorItem{nullptr};
+        struct FilterRuleApplyOwner final {
+            std::uint64_t window=0,route=0;
+            int side=-1;
+            std::wstring folder;
+            bool operator==(FilterRuleApplyOwner const&) const=default;
+        } mFilterRuleApplyOwner;
+        FilterRuleApplyOwner CaptureFilterRuleApplyOwner();
         bool FilterRuleEditorMatchesSelection(int selected);
         void InitializeFilterRules();
         void RefreshFilterRuleManager(int selected);

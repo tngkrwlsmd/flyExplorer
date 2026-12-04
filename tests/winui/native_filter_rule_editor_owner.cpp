@@ -1,3 +1,4 @@
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -77,8 +78,25 @@ struct MainWindow {
  bool mClosing=false,mPopulatingFilterRules=false;
  IInspectable mFilterRuleEditorItem{nullptr};
  fxfile::filterrules::Store mFilterRules;
+ struct FilterRuleApplyOwner final {
+  std::uint64_t window=0,route=0;
+  int side=-1;
+  std::wstring folder;
+  bool operator==(FilterRuleApplyOwner const&) const=default;
+ } mFilterRuleApplyOwner;
+ FilterRuleApplyOwner CaptureFilterRuleApplyOwner();
  struct {
-  struct {int activePane=0;} model;
+  struct Location {bool available=true;bool valid()const{return available;}};
+  struct Snapshot {Location folder;hstring parsingName=L"C:/owned";};
+  struct Tab {Snapshot data;auto const& snapshot()const{return data;}};
+  struct Pane {
+   std::size_t active=0;
+   std::vector<Tab> tabs{{}};
+   std::vector<std::uint64_t> routeIds{4};
+   std::vector<std::uint64_t> pending{0};
+  };
+  struct {int activePane=0;std::array<Pane,2> panes;} model;
+  std::uint64_t identity=2;
   struct {hstring filenameFilter=L"*.initial";} fileLists[2];
  } state;
  auto& ActiveWindowTab(){return state;}
@@ -119,8 +137,13 @@ int main(){
  int failed=0;
  auto check=[&](bool ok,char const* what){std::cout<<(ok?"PASS ":"FAIL ")<<what<<'\n';failed+=!ok;};
  const RoutedEventArgs event{};
+ auto open=[&](MainWindow& w){
+  w.RefreshFilterRuleManager(0);
+  w.FilterRulePanel().Visibility(Visibility::Collapsed);
+  w.OnToggleFilterRules(nullptr,event);
+ };
  {
-  MainWindow w;w.RefreshFilterRuleManager(0);
+  MainWindow w;open(w);
   const auto removed=w.FilterRuleManagerBox().SelectedItem();
   w.RefreshFilterRuleManager(0);
   w.FilterRuleNameEdit().Text(L"draft");
@@ -131,7 +154,7 @@ int main(){
   check(w.FilterRuleNameEdit().Text()==L"draft","duplicate event preserves draft");
  }
  {
-  MainWindow w;w.RefreshFilterRuleManager(0);
+  MainWindow w;open(w);
   w.FilterRuleNameEdit().Text(L"draft");
   w.FilterRuleManagerBox().SelectedIndex(1);
   w.OnSaveFilterRule(nullptr,event);
@@ -142,7 +165,7 @@ int main(){
   check(w.mFilterRules.items().size()==2,"delete cannot remove newly selected rule");
  }
  {
-  MainWindow w;w.RefreshFilterRuleManager(0);
+  MainWindow w;open(w);
   w.FilterRuleManagerBox().SelectedIndex(1);
   const auto current=w.FilterRuleManagerBox().SelectedItem();
   w.OnFilterRuleSelectionChanged(nullptr,{current});
@@ -156,14 +179,14 @@ int main(){
   check(w.mFilterRules.items().size()==1&&w.mFilterRules.items()[0].name==L"Alpha","matching rule deletes");
  }
  {
-  MainWindow w;w.RefreshFilterRuleManager(0);
+  MainWindow w;open(w);
   w.OnNewFilterRule(nullptr,event);
   w.FilterRuleNameEdit().Text(L"Gamma");
   w.OnSaveFilterRule(nullptr,event);
   check(w.mFilterRules.items().size()==3&&w.mFilterRules.items()[2].name==L"Gamma","new draft saves");
  }
  for(bool closing:{false,true}){
-  MainWindow w;w.RefreshFilterRuleManager(0);
+  MainWindow w;open(w);
   w.FilterRuleMasksEdit().Text(L"*.changed");
   if(closing)w.mClosing=true;
   else w.FilterRulePanel().Visibility(Visibility::Collapsed);
@@ -182,6 +205,21 @@ int main(){
   check(w.mFilterRules.items().size()==2 &&
         w.StatusText().Text()==L"keep current status",
         closing?"closing delete is inert":"hidden delete is inert");
+ }
+ for(int k=0;k<7;++k){
+  MainWindow w;open(w);
+  auto& pane=w.state.model.panes[0];
+  if(k==0)++w.state.identity;
+  if(k==1)w.state.model.activePane=1;
+  if(k==2)++pane.routeIds[0];
+  if(k==3)pane.tabs[0].data.parsingName=L"C:/another";
+  if(k==4)pane.pending[0]=29;
+  if(k==5)pane.tabs[0].data.folder.available=false;
+  if(k==6){++w.state.identity;open(w);}
+  w.OnApplyFilterRule(nullptr,event);
+  check(k==6?w.LeftNameFilterBox().Text()==L"*.a":
+        w.LeftNameFilterBox().Text().empty()&&w.RightNameFilterBox().Text().empty(),
+        "apply only affects the owner captured on open");
  }
  return failed?1:0;
 }
