@@ -5178,7 +5178,23 @@ namespace winrt::FlyExplorer::implementation
         struct Segment{std::wstring label,target;};std::vector<Segment> segments;
         const auto friendly=FriendlyAddress(address);
         if(address.rfind(L"shell:",0)==0||friendly!=address){segments.push_back({friendly,address});}
-        else{
+        else if(address.size()>=3&&address[1]==L':'&&
+                ((address[0]>=L'A'&&address[0]<=L'Z')||
+                 (address[0]>=L'a'&&address[0]<=L'z'))&&
+                (address[2]==L'\\'||address[2]==L'/')){
+            // A drive designator alone is relative to that drive's working
+            // directory. Always keep the separator in the clickable root.
+            constexpr wchar_t separators[]=L"\\/";
+            segments.push_back({address.substr(0,2),address.substr(0,3)});
+            auto start=address.find_first_not_of(separators,3);
+            while(start!=std::wstring::npos){
+                const auto end=address.find_first_of(separators,start);
+                segments.push_back({address.substr(start,end==std::wstring::npos?
+                    end:end-start),address.substr(0,end)});
+                if(end==std::wstring::npos)break;
+                start=address.find_first_not_of(separators,end);
+            }
+        }else{
             try{
                 std::filesystem::path built;
                 for(auto const& part:std::filesystem::path(address)){

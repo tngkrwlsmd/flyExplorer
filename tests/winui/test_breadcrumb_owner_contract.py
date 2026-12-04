@@ -30,6 +30,29 @@ class BreadcrumbOwnerContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),11,result.stdout)
 
+    def test_windows_drive_breadcrumb_targets_include_the_root_separator(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        app=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        update=app.split("void MainWindow::UpdateBreadcrumb(",1)[1]
+        a=update.index("        struct Segment")
+        b=update.index("        auto add=",a)
+        # Match Windows root-name/root-directory iteration without host paths.
+        code=update[a:b].replace("std::filesystem::path built", "WindowsPath built").replace(
+            "std::filesystem::path(address)", "PathView(address)")
+        fixture=Path(__file__).with_name("native_breadcrumb_drive_root.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-breadcrumb-drive-") as tmp:
+            root=Path(tmp)
+            (root/"drive-breadcrumb.inc").write_text(code,encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),7)
+
     def test_click_and_middle_click_require_a_current_displayed_button(self):
         app = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
         update, remaining = app.split("void MainWindow::UpdateBreadcrumb(", 1)[1].split(
