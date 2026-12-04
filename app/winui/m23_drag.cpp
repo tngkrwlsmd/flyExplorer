@@ -82,13 +82,27 @@ void MainWindow::OnFileRowPointerPressed(
  if(point.Properties().IsMiddleButtonPressed()){
   // The clicked row, not a possibly stale multi-selection, owns the target.
   // Copy the path before AddTab may reallocate the original pane's tabs.
-  auto const& model=ActiveWindowTab().model;
-  if(side==1&&!model.split)return;
+  auto const& window=ActiveWindowTab();
+  auto const& model=window.model;
+  if(mClosing||(side==1&&!model.split))return;
+  const auto view=side==0?LeftFiles():RightFiles();
+  std::uint32_t currentIndex{};
+  if(!view.Items().IndexOf(row,currentIndex))return;
   auto const& pane=model.panes[side];
-  if(pane.active>=pane.pending.size()||pane.pending[pane.active])return;
+  if(pane.active>=pane.pending.size()||pane.active>=pane.tabs.size()||
+     pane.pending[pane.active])return;
   const auto logical=unbox_value<std::uint64_t>(row.Tag());
   auto const* indexed=pane.tabs[pane.active].indexedItem(
       static_cast<std::size_t>(logical));
+  if(!indexed)return;
+  // Reloading a folder can reuse a logical index for a different item.
+  auto const& shown=window.fileLists[side];
+  const auto rendered=std::find(shown.renderedLogical.begin(),
+                               shown.renderedLogical.end(),logical);
+  if(rendered==shown.renderedLogical.end())return;
+  const auto position=static_cast<std::size_t>(rendered-shown.renderedLogical.begin());
+  if(position>=shown.renderedPaths.size()||
+     shown.renderedPaths[position]!=indexed->parsingName)return;
   if(indexed&&indexed->isFolder()&&indexed->isFileSystem()&&
      !indexed->parsingName.empty()){
    const auto path=indexed->parsingName;

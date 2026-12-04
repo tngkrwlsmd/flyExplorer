@@ -20,6 +20,25 @@ def double_tap_handlers(source):
 
 
 class WindowTabChromeContract(unittest.TestCase):
+    def test_middle_click_opens_only_the_current_rendered_folder_row(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/m23_drag.cpp").read_text(encoding="utf-8-sig")
+        start=source.index(" if(point.Properties().IsMiddleButtonPressed()){")
+        end=source.index(" if(!point.Properties().IsLeftButtonPressed())",start)
+        fixture=Path(__file__).with_name("native_middle_click_folder.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-middle-click-folder-") as tmp:
+            folder=Path(tmp)
+            (folder/"middle-click-folder.inc").write_text(source[start:end],encoding="utf-8")
+            exe=folder/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(folder),str(fixture),
+                                   "-o",str(exe)],capture_output=True,text=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),12,result.stdout)
+
     def test_double_tap_requires_the_clicked_live_selected_row(self):
         compiler=shutil.which("g++")
         if not compiler:
