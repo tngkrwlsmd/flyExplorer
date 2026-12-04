@@ -35,6 +35,10 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
             press.index("mDetailColumnPointerWindowIdentity="),
             press.index("mDetailColumnPointerDrag=true;"),
         )
+        self.assertLess(
+            press.index("mDetailColumnPointerId=args.Pointer().PointerId();"),
+            press.index("mDetailColumnPointerDrag=true;"),
+        )
         # The established 16ms timer and explicit release-tail flush remain.
         self.assertIn("std::chrono::milliseconds(16)", press)
         self.assertIn("ui->ApplyDetailColumnPointerPosition();", press)
@@ -79,6 +83,70 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
             "state.sizeColumnWidth+delta,64.0,180.0",
         ):
             self.assertIn(prior_limit, body)
+
+    def test_release_only_finishes_drag_for_initiating_pointer(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("MainWindow.xaml.cpp")
+        start=main.index("    void MainWindow::OnDetailColumnResizePointerReleased(")
+        end=main.index("    void MainWindow::OnDetailColumnResizePointerCaptureLost(",start)
+        fixture=r'''
+#include <cstdint>
+#include <iostream>
+struct IInspectable {};
+namespace Microsoft::UI::Xaml::Input {
+struct PointerRoutedEventArgs {
+    std::uint32_t id;
+    mutable bool handled{};
+    auto Pointer() const { return *this; }
+    auto PointerId() const { return id; }
+    void Handled(bool state) const { handled=state; }
+};
+}
+using Microsoft::UI::Xaml::Input::PointerRoutedEventArgs;
+struct MainWindow {
+    bool mDetailColumnPointerDrag=true;
+    int mDetailColumnPointerSide=0,mDetailColumnPointerColumn=1;
+    std::uint32_t mDetailColumnPointerId=5;
+    int applied{};
+    struct Timer {
+        int stops{};
+        explicit operator bool() const { return true; }
+        void Stop() { ++stops; }
+    } mDetailColumnDragTimer;
+    void ApplyDetailColumnPointerPosition() { ++applied; }
+    void OnDetailColumnResizePointerReleased(IInspectable const&, PointerRoutedEventArgs const&);
+};
+HANDLER
+int main() {
+    MainWindow ui;
+    PointerRoutedEventArgs foreign{6},owner{5},repeat{5};
+    ui.OnDetailColumnResizePointerReleased({},foreign);
+    bool a=ui.mDetailColumnPointerDrag && ui.applied==0 &&
+           ui.mDetailColumnDragTimer.stops==0 && !foreign.handled;
+    ui.OnDetailColumnResizePointerReleased({},owner);
+    bool b=!ui.mDetailColumnPointerDrag && ui.applied==1 &&
+           ui.mDetailColumnDragTimer.stops==1 && owner.handled;
+    ui.OnDetailColumnResizePointerReleased({},repeat);
+    bool c=ui.applied==1 && ui.mDetailColumnDragTimer.stops==1 && !repeat.handled;
+    std::cout << (a?"PASS ":"FAIL ") << "foreign_release_ignored\n"
+              << (b?"PASS ":"FAIL ") << "owner_release_flushes_tail\n"
+              << (c?"PASS ":"FAIL ") << "duplicate_release_is_inert\n";
+    return !(a && b && c);
+}
+'''.replace("HANDLER",main[start:end])
+        with tempfile.TemporaryDirectory(prefix="fly-column-release-") as tmp:
+            root=Path(tmp)
+            src=root/"probe.cpp"
+            src.write_text(fixture,encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20",str(src),"-o",str(exe)],
+                                  text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),3,result.stdout)
 
     def test_queued_tick_cannot_control_a_new_drag(self):
         compiler = shutil.which("g++")

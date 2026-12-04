@@ -2689,6 +2689,7 @@ namespace winrt::FlyExplorer::implementation
         mDetailColumnPointerWindowIdentity=ActiveWindowTab().identity;
         mDetailColumnPointerPaneTab=
             ActiveWindowTab().model.panes[side].active;
+        mDetailColumnPointerId=args.Pointer().PointerId();
         mDetailColumnPointerDrag=true;
         mDetailColumnPointerSide=side;
         mDetailColumnPointerColumn=column;
@@ -2933,7 +2934,8 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnDetailColumnResizePointerReleased(
         IInspectable const&,
         Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args){
-        if(!mDetailColumnPointerDrag)return;
+        if(!mDetailColumnPointerDrag||
+           args.Pointer().PointerId()!=mDetailColumnPointerId)return;
         // Flush movement shorter than one timer tick, including the final tail.
         ApplyDetailColumnPointerPosition();
         mDetailColumnPointerDrag=false;
