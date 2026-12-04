@@ -1,5 +1,8 @@
 """Stale native rename/create completions must not disappear without feedback."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -291,6 +294,26 @@ class TransferFeedbackContract(unittest.TestCase):
         self.assertNotIn("fileOperationNotice.clear()",entry)
         self.assertIn("if(mFileOperations.pendingConfirmationToken()){",entry)
         self.assertIn("mFileOperations.requestTransfer(",entry)
+
+    def test_transfer_refresh_does_not_replace_pending_folder_navigation(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=(APP/"m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        start=code.index(" if(completion.context.windowTabIdentity==ActiveWindowTab().identity){",
+                         code.index("void MainWindow::OnTransferCompleted("))
+        refresh=code[start:code.index(" if(disposition==Disposition::StaleContext)",start)]
+        fixture=Path(__file__).with_name("native_transfer_completion_refresh.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-transfer-refresh-") as tmp:
+            root=Path(tmp)
+            (root/"post-transfer-refresh.inc").write_text(refresh,encoding="utf-8")
+            exe=root/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                  "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),8)
 
     def test_transfer_outcome_is_preserved_for_inactive_origin_workspace(self):
         source=(APP/"m22_transfers.cpp").read_text(encoding="utf-8-sig")

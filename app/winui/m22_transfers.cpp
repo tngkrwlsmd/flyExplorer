@@ -1123,14 +1123,16 @@ void MainWindow::OnTransferCompleted(
  // Failed or canceled transfers can have committed earlier items. Refresh
  // only the currently visible folders touched by this exact request, even
  // on failure; never infer that the batch was atomic or delete partial data.
- // ShellNavigationController supersedes earlier same-pane navigation.
+ // A refresh shares the navigation slot; never replace a user request.
  // A completed operation may outlive its WindowTab. Do not navigate
  // a different workspace just because it displays the same folder path.
  if(completion.context.windowTabIdentity==ActiveWindowTab().identity){
  for(int side=0;side<2;++side){
   if(side==1&&!ActiveWindowTab().model.split)continue;
   auto const& pane=ActiveWindowTab().model.panes[side];
-  if(pane.active>=pane.filesystemPaths.size())continue;
+  if(pane.active>=pane.filesystemPaths.size()||
+     pane.active>=pane.tabs.size()||pane.active>=pane.pending.size()||
+     pane.pending[pane.active])continue;
   const auto& visible=pane.filesystemPaths[pane.active];
   const auto& shellVisible=pane.tabs[pane.active].snapshot().parsingName;
   const bool providerTarget=completion.request.destinationMode==
