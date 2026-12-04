@@ -1909,6 +1909,8 @@ void MainWindow::HandleFileShortcut(
  const auto alt=(::GetKeyState(VK_MENU)&0x8000)!=0;
  // Consume Ctrl+A here so native handling cannot select a stale projection.
  if(ctrl&&vk==Windows::System::VirtualKey::A){
+  // Leave other chords to their original input owner, including AltGr.
+  if(shift||alt)return;
   args.Handled(true);
   auto ownsProjection=[&]{
    if(mClosing||mPopulatingFileLists||mFileOperations.pendingConfirmationToken())

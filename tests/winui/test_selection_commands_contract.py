@@ -33,7 +33,11 @@ class SelectionCommandsContract(unittest.TestCase):
 #include <string>
 #include <vector>
 constexpr int VK_CONTROL=1,VK_SHIFT=2,VK_MENU=3;
-int GetKeyState(int code){return code==VK_CONTROL?0x8000:0;}
+bool shiftDown=false,altDown=false;
+int GetKeyState(int code) {
+ return (code==VK_CONTROL||(code==VK_SHIFT&&shiftDown)||
+         (code==VK_MENU&&altDown))?0x8000:0;
+}
 namespace Windows::System {enum class VirtualKey{A};}
 template<class T>T unbox_value(std::uint64_t n){return static_cast<T>(n);}
 struct KeyArgs {
@@ -90,6 +94,15 @@ int main(){
  exercise([](Window& w){w.tab.fileLists[0].visibleRoute=4;},0,0,0,"previous route selected");
  exercise([](Window& w){w.tab.fileLists[0].visibleTab=1;},0,0,0,"previous tab selected");
  exercise([](Window& w){w.activateChanges=true;},1,0,1,"activation replaced projection");
+ for(unsigned extra=1;extra<=3;++extra){
+  shiftDown=(extra&1)!=0;altDown=(extra&2)!=0;
+  Window w;KeyArgs args;w.shortcut(1,args);
+  if(args.handled||w.selected||w.activations){
+   std::cerr<<"modified Ctrl+A dispatched: "<<extra<<'\n';++errors;
+  }
+ }
+ shiftDown=altDown=false;
+ exercise(none,1,1,1,"plain Ctrl+A after modified keys");
  return errors!=0;
 }
 """
