@@ -2073,6 +2073,7 @@ namespace winrt::FlyExplorer::implementation
             state.sortMode=0;
             if(side==ActiveWindowTab().model.activePane)
                 fileBar()->SetSortIndex(0);
+            UpdateSortPresentation(side);
         };
         if(completed.kind==Kind::NoChange){
             if(completed.active&&ActiveWindowTab().fileLists[completed.side]

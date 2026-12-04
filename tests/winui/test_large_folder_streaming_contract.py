@@ -326,5 +326,62 @@ int main(){
             branch=result.split(key,1)[1].split("state.indexToComplete=false;",1)[0]
             self.assertIn("abandonIndexedMetadataPaging(completed.side);",branch)
 
+    def test_interrupted_indexed_sort_updates_only_affected_header_and_picker(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        window=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        body=window.split("auto abandonIndexedMetadataPaging=",1)[1].split(
+            "if(completed.kind==Kind::NoChange)",1)[0]
+        fixture=r"""
+#include <array>
+#include <cassert>
+struct List {
+    bool indexToComplete=true,indexedMetadataSort=true,indexedNameProjection=true,
+        indexedNameSort=false,invalidated=false;
+    int sortMode=6;
+    void invalidateMetadata(){invalidated=true;}
+};
+struct Tab { std::array<List,2> fileLists; struct { int activePane=0; } model; };
+struct Window {
+    Tab tab;
+    std::array<int,2> headers{6,6};
+    int picker=6;
+    Window* fileBar(){return this;}
+    Tab& ActiveWindowTab(){return tab;}
+    void SetSortIndex(int index){picker=index;}
+    void UpdateSortPresentation(int side){headers[side]=tab.fileLists[side].sortMode;}
+    void abandon(int side);
+};
+void Window::abandon(int side){
+    auto abandonIndexedMetadataPaging=BODY
+    abandonIndexedMetadataPaging(side);
+}
+int main(){
+    Window active;
+    active.abandon(0);
+    assert(active.tab.fileLists[0].invalidated);
+    assert(active.headers[0]==0 && active.picker==0 && active.headers[1]==6);
+    Window background;
+    background.abandon(1);
+    assert(background.headers[1]==0 && background.picker==6 && background.headers[0]==6);
+    Window unaffected;
+    unaffected.tab.fileLists[0].indexToComplete=false;
+    unaffected.abandon(0);
+    assert(!unaffected.tab.fileLists[0].invalidated && unaffected.headers[0]==6 &&
+           unaffected.picker==6);
+}
+""".replace("BODY",body)
+        with tempfile.TemporaryDirectory(prefix="fly-sort-paging-header-") as directory:
+            cpp=Path(directory)/"probe.cpp"
+            exe=Path(directory)/"probe.exe"
+            cpp.write_text(fixture,encoding="utf-8")
+            compiled=subprocess.run([compiler,"-std=c++20",str(cpp),"-o",str(exe)],
+                                    capture_output=True,text=True,timeout=30)
+            self.assertEqual(compiled.returncode,0,compiled.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=5)
+            self.assertEqual(run.returncode,0,run.stderr)
+
+
 if __name__=="__main__":
     unittest.main()
