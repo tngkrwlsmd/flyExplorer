@@ -3009,7 +3009,7 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnNameFilterChanged(
         IInspectable const& sender,
         Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&){
-        if(!mColumnControlsReady)return;
+        if(mClosing||!mColumnControlsReady)return;
         const auto input=sender.try_as<TextBox>();
         if(!input)return;
         const auto name=input.Name();
@@ -3051,7 +3051,7 @@ namespace winrt::FlyExplorer::implementation
         if(state.indexedNameProjection){
             if(state.indexToComplete)
                 QueueNextFolderPage(side,true);
-            else
+            else if(side==ActiveWindowTab().model.activePane)
                 StatusText().Text(L"전체 이름 인덱스에 필터를 적용했습니다.");
         }else if(!state.filenameFilter.empty()&&
                 (snapshot.baseOffset||

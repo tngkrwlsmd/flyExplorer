@@ -46,6 +46,89 @@ class FilterSortFrontier(unittest.TestCase):
         self.assertLess(changed.index("if(state.filenameFilter==text)return;"),
                         changed.index("state.filenameFilter=std::move(text);"))
 
+    def test_filter_changes_only_publish_shared_status_for_the_active_pane(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        src=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        start=src.index("void MainWindow::OnNameFilterChanged(")
+        end=src.index("void MainWindow::OnLoadMoreFiles(",start)
+        fixture=r"""
+#include <string>
+#include <utility>
+
+namespace Microsoft::UI::Xaml::Controls { struct TextChangedEventArgs {}; }
+namespace fxfile {
+namespace filterrules { struct Store { static constexpr auto kMaxMasks=260U; }; }
+namespace isolation { static constexpr auto kMaxCompleteModelEntries=100U; }
+}
+struct TextBox {
+    bool valid=true;
+    std::wstring name=L"LeftNameFilterBox",text=L"*.txt";
+    explicit operator bool() const{return valid;}
+    auto const& Name() const{return name;}
+    auto const& Text() const{return text;}
+};
+struct IInspectable { TextBox box; template<class T> T try_as() const{return box;} };
+struct Snapshot { unsigned nextOffset=120,resident=120,baseOffset=0; bool truncated=false;
+    unsigned residentEndOffset()const{return resident;} };
+struct Session { Snapshot data; auto const& snapshot()const{return data;} };
+struct Tab {
+    struct Pane { unsigned active=0; Session tabs[1]; };
+    struct Model { int activePane=0; Pane panes[2]; } model;
+    struct FileList {
+        std::wstring filenameFilter;
+        unsigned visibleCount=5;
+        int sortMode=0;
+        bool indexedNameSort=false,indexedNameProjection=false,indexToComplete=false,streamToComplete=false;
+    } fileLists[2];
+};
+struct MainWindow {
+    bool mClosing=false,mColumnControlsReady=true;
+    Tab tab;
+    int renders=0,toolbar=0,footer=0,pages=0,status=0;
+    Tab& ActiveWindowTab(){return tab;}
+    void FillFiles(int){++renders;}
+    void UpdateSelectionChrome(){++toolbar;}
+    void UpdateFooterSummary(){++footer;}
+    void QueueNextFolderPage(int,bool){++pages;}
+    MainWindow& StatusText(){return *this;}
+    void Text(wchar_t const*){++status;}
+    void OnNameFilterChanged(IInspectable const&,Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
+};
+"""+src[start:end]+r"""
+int main(){
+    const IInspectable left{{true,L"LeftNameFilterBox",L"*.txt"}};
+    const IInspectable right{{true,L"RightNameFilterBox",L"*.md"}};
+    MainWindow background;
+    background.OnNameFilterChanged(right,{});
+    if(background.status||background.footer||background.renders!=1||
+       background.tab.fileLists[1].filenameFilter!=L"*.md")return 1;
+    MainWindow foreground;
+    foreground.OnNameFilterChanged(left,{});
+    if(foreground.status!=1||foreground.footer!=1||foreground.renders!=1)return 2;
+    MainWindow disposing;
+    disposing.mClosing=true;
+    disposing.OnNameFilterChanged(left,{});
+    if(disposing.renders||disposing.status||disposing.pages||
+       !disposing.tab.fileLists[0].filenameFilter.empty())return 3;
+    MainWindow incomplete;
+    incomplete.tab.model.panes[1].tabs[0].data.resident=100;
+    incomplete.OnNameFilterChanged(right,{});
+    if(incomplete.status||incomplete.pages!=1)return 4;
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-filter-status-") as temp:
+            cpp=Path(temp)/"filter.cpp"
+            exe=Path(temp)/("filter.exe" if os.name=="nt" else "filter")
+            cpp.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
+                                  str(cpp),"-o",str(exe)],capture_output=True,text=True,timeout=30)
+            self.assertEqual(build.returncode,0,build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=5)
+            self.assertEqual(run.returncode,0,f"filter status case: {run.returncode}")
+
     def test_source_filters_before_stable_sort_without_changing_paging(self):
         src=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(
             encoding="utf-8-sig")
