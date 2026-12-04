@@ -29,6 +29,13 @@ struct Root {
 };
 struct Window {
  PaneState fileLists[2];
+ struct Active {
+  bool running=false;
+  bool inFlight(int side,std::uint64_t ticket,std::uint64_t route,
+                std::size_t tab,std::size_t count) const {
+   return running&&side==0&&ticket==1&&route==4&&tab==0&&count==1;
+  }
+ } mFileDetails;
  Root RootShell()const{return {};}
  Window& ActiveWindowTab(){return *this;}
  bool schedules(int side,std::uint64_t route,std::size_t tab,bool force) {
@@ -71,6 +78,21 @@ int main() {
  check(w.schedules(0,4,0,false),"equal icon and thumbnail dimensions must distinguish different view modes");
  check(w.schedules(0,5,0,false),"different route must reschedule");
  check(w.schedules(1,4,0,false),"other pane has an independent visual cache");
+ pane.viewMode=FileViewMode::LargeIcons;
+ pane.detailViewMode=FileViewMode::LargeIcons;
+ pane.visualPixels=64;
+ pane.detailThumbnailPixels=96;
+ pane.details.clear();
+ w.mFileDetails.running=true;
+ check(!w.schedules(0,4,0,false),"matching pending request is not canceled and replaced");
+ check(w.schedules(0,4,0,true),"forced refresh replaces a pending request");
+ check(w.schedules(0,5,0,false),"a new route launches while another is pending");
+ check(w.schedules(0,4,1,false),"a different tab launches while another is pending");
+ pane.detailThumbnailPixels=48;
+ check(w.schedules(0,4,0,false),"a different scale launches while another is pending");
+ pane.detailThumbnailPixels=96;
+ w.mFileDetails.running=false;
+ check(w.schedules(0,4,0,false),"an undelivered or canceled completion can retry");
  return failed?1:0;
 }
 '''
@@ -84,7 +106,32 @@ int main() {
    self.assertEqual(cc.returncode,0,cc.stdout+cc.stderr)
    result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=15)
    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-   self.assertEqual(result.stdout.count("PASS "),6)
+   self.assertEqual(result.stdout.count("PASS "),12)
+
+ def test_in_flight_detail_request_lives_only_through_worker_or_delivery(self):
+  compiler=shutil.which("g++")
+  if not compiler:
+   self.skipTest("host C++ compiler unavailable")
+  worker=src("app/winui/file_detail_controller.cpp")
+  start=worker.index("namespace fxfile::previewdetail {")
+  before_work=worker.index("            using FileDetail=",start)
+  after_work=worker.index("            if(cancelToken->load())return;\n            Completion result",before_work)
+  # Keep the real validation and delivery; avoid running any Shell reads.
+  body=worker[start:before_work].replace("std::thread(", "TestThread(")
+  body+="            std::vector<fxfile::previewlist::FileDetail> details;\n"
+  body+=worker[after_work:]
+  fixture=Path(__file__).with_name("native_thumbnail_request_lifetime.cpp")
+  with tempfile.TemporaryDirectory(prefix="fly-thumb-inflight-") as folder:
+   root=Path(folder)
+   (root/"detail-request.inc").write_text(body,encoding="utf-8")
+   exe=root/"probe.exe"
+   built=subprocess.run([compiler,"-std=c++20","-I",str(R/"app/winui"),
+                         "-I",str(root),str(fixture),"-o",str(exe)],
+                        capture_output=True,text=True,timeout=45)
+   self.assertEqual(built.returncode,0,built.stderr)
+   ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+   self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+   self.assertEqual(ran.stdout.count("PASS "),8)
 
  def test_completion_checks_the_requested_view_before_rebuilding_rows(self):
   app=src("app/winui/MainWindow.xaml.cpp")

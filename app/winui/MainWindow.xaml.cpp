@@ -2533,10 +2533,12 @@ namespace winrt::FlyExplorer::implementation
         const auto thumbnailPixels=static_cast<std::uint32_t>((std::min)(128.0,
             (std::max)(32.0,thumbnailBase*raster+0.5)));
         auto& listState=ActiveWindowTab().fileLists[side];
-        if(!force&&listState.isCurrent(route,tab,items.size())&&
-           listState.visualPixels==visualPixels&&
+        if(!force&&listState.visualPixels==visualPixels&&
            listState.detailThumbnailPixels==thumbnailPixels&&
-           listState.detailViewMode==requestedView)return;
+           listState.detailViewMode==requestedView&&
+           (listState.isCurrent(route,tab,items.size())||
+            mFileDetails.inFlight(side,listState.epoch,route,tab,items.size())))
+            return;
         auto const& folder=pane.filesystemPaths[tab];
         if(snapshot.truncated||items.size()>1200)return;
         const bool shellProviderRoot=

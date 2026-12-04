@@ -13,34 +13,47 @@ namespace fxfile::previewdetail {
 
 FileDetailController::~FileDetailController(){prepareForClose();}
 
+bool FileDetailController::inFlight(
+    int side,std::uint64_t ticket,std::uint64_t route,
+    std::size_t tab,std::size_t count) const noexcept
+{
+    if(side<0||side>=static_cast<int>(active_.size()))return false;
+    auto const& current=active_[static_cast<std::size_t>(side)];
+    if(current.ticket!=ticket||current.route!=route||
+       current.tab!=tab||current.count!=count)return false;
+    const auto token=current.cancel.lock();
+    return token&&!token->load();
+}
+
 void FileDetailController::cancel(int side) noexcept
 {
-    if(side<0||side>=static_cast<int>(cancel_.size()))return;
-    auto& current=cancel_[static_cast<std::size_t>(side)];
-    if(current)current->store(true);
-    current.reset();
+    if(side<0||side>=static_cast<int>(active_.size()))return;
+    auto& current=active_[static_cast<std::size_t>(side)];
+    if(auto token=current.cancel.lock())token->store(true);
+    current={};
 }
 
 void FileDetailController::prepareForClose() noexcept
 {
     closing_.store(true);
-    for(int side=0;side<static_cast<int>(cancel_.size());++side)cancel(side);
+    for(int side=0;side<static_cast<int>(active_.size());++side)cancel(side);
 }
 
 bool FileDetailController::start(
     Request request,Post post,CompletionCallback completion)
 {
     if(closing_.load()||request.side<0||
-       request.side>=static_cast<int>(cancel_.size())||
+       request.side>=static_cast<int>(active_.size())||
        request.route==0||request.ticket==0||request.paths.size()>1200||
        request.folderHints.size()!=request.paths.size()||
        request.shellParsingNames.size()!=request.paths.size()||
        !post||!completion)return false;
     const int side=request.side;
     cancel(side);
-    auto cancelToken=std::make_shared<std::atomic_bool>(false);
-    cancel_[static_cast<std::size_t>(side)]=cancelToken;
     try{
+        auto cancelToken=std::make_shared<std::atomic_bool>(false);
+        active_[static_cast<std::size_t>(side)]={request.ticket,request.route,
+            request.tab,request.paths.size(),cancelToken};
         std::thread([
             request=std::move(request),cancelToken,
             post=std::move(post),completion=std::move(completion)]() mutable {
@@ -300,14 +313,16 @@ bool FileDetailController::start(
             result.ticket=request.ticket;
             result.details=std::move(details);
             try{
-                post([completion=std::move(completion),
+                // Hold the token through UI delivery. If posting fails or the
+                // queued task is discarded, the weak registration expires.
+                post([completion=std::move(completion),cancelToken,
                       result=std::move(result)]() mutable {
-                    completion(std::move(result));
+                    if(!cancelToken->load())completion(std::move(result));
                 });
             }catch(...){}
         }).detach();
     }catch(...){
-        cancel_[static_cast<std::size_t>(side)].reset();
+        active_[static_cast<std::size_t>(side)]={};
         return false;
     }
     return true;

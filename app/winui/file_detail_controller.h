@@ -42,11 +42,19 @@ public:
     FileDetailController()=default;
     ~FileDetailController();
     bool start(Request request,Post post,CompletionCallback completion);
+    // UI-thread query: a worker or its queued completion still owns this request.
+    bool inFlight(int side,std::uint64_t ticket,std::uint64_t route,
+                  std::size_t tab,std::size_t count) const noexcept;
     void cancel(int side) noexcept;
     void prepareForClose() noexcept;
 
 private:
-    std::array<std::shared_ptr<std::atomic_bool>,2> cancel_{};
+    struct Active final {
+        std::uint64_t ticket=0,route=0;
+        std::size_t tab=0,count=0;
+        std::weak_ptr<std::atomic_bool> cancel;
+    };
+    std::array<Active,2> active_{};
     std::atomic_bool closing_{false};
 };
 
