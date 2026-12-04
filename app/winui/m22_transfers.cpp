@@ -79,10 +79,11 @@ void MainWindow::OnCancelTransfer(IInspectable const&,RoutedEventArgs const&){
  }
 }
 void MainWindow::OpenSelectedWith(int side){
- if(mClosing||side<0||side>1||
+ if(mClosing||mPopulatingFileLists||side<0||side>1||
     ActiveWindowTab().model.activePane!=side||
     mFileOperations.busy())return;
  const auto& state=ActiveWindowTab();
+ if(side==1&&!state.model.split)return;
  const auto& pane=state.model.panes[side];
  if(pane.active>=pane.tabs.size()||
     pane.active>=pane.pending.size()||pane.pending[pane.active]||
@@ -91,16 +92,24 @@ void MainWindow::OpenSelectedWith(int side){
     pane.filesystemPaths[pane.active].empty())return;
  const auto& visible=state.fileLists[side];
  if(visible.visibleTab!=pane.active||
-    visible.visibleRoute!=pane.routeIds[pane.active])return;
+    visible.visibleRoute!=pane.routeIds[pane.active]||
+    visible.renderedFolder!=pane.tabs[pane.active].snapshot().parsingName)return;
  auto view=side==0?LeftFiles():RightFiles();
  if(view.SelectedItems().Size()!=1){
   StatusText().Text(L"연결 프로그램은 파일 하나를 선택해야 합니다.");
   return;
  }
- auto row=view.SelectedItem().try_as<ListViewItem>();
+ const auto picked=view.SelectedItem();
+ std::uint32_t rowIndex=0;
+ if(!view.Items().IndexOf(picked,rowIndex))return;
+ auto row=picked.try_as<ListViewItem>();
  if(!row||!row.Tag())return;
  std::uint64_t logical=0;
- try{logical=winrt::unbox_value<std::uint64_t>(row.Tag());}
+ try{
+  const auto owner=view.Tag();
+  if(!owner||winrt::unbox_value<std::uint64_t>(owner)!=state.identity)return;
+  logical=winrt::unbox_value<std::uint64_t>(row.Tag());
+ }
  catch(...){return;}
  auto const* selected=pane.tabs[pane.active].indexedItem(
      static_cast<std::size_t>(logical));
@@ -109,6 +118,13 @@ void MainWindow::OpenSelectedWith(int side){
   StatusText().Text(L"실제 파일 하나만 연결 프로그램으로 열 수 있습니다.");
   return;
  }
+ // The logical number identifies a model slot, not the file shown in it.
+ const auto rendered=std::find(visible.renderedLogical.begin(),
+                               visible.renderedLogical.end(),logical);
+ if(rendered==visible.renderedLogical.end())return;
+ const auto position=static_cast<std::size_t>(rendered-visible.renderedLogical.begin());
+ if(position>=visible.renderedPaths.size()||
+    visible.renderedPaths[position]!=selected->parsingName)return;
  const auto context=FileOperationContext(side);
  auto weak=get_weak();
  using Open=fxfile::previewops::FileOpenController;

@@ -4,6 +4,9 @@ This file documents expected behavior only; it does not launch a file,
 alter associations, run a GUI, or test the operating system.
 """
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -147,6 +150,27 @@ class OpenWithFileAssociationContract(unittest.TestCase):
         for forbidden in ("SHOpenWithDialog","ShellExecuteEx",
                           "RegSetValue","OAIF_REGISTER_EXT"):
             self.assertNotIn(forbidden,code)
+
+    def test_picker_uses_the_live_rendered_row_not_a_reused_logical_number(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = (ROOT / "app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        start = source.index("void MainWindow::OpenSelectedWith(int side){")
+        end = source.index(" const auto context=FileOperationContext(side);", start)
+        fixture = Path(__file__).with_name("native_open_with_row_identity.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-open-with-row-") as folder:
+            tmp = Path(folder)
+            (tmp / "open-with-preflight.inc").write_text(
+                source[start:end] + " requestedPath=selected->parsingName; }", encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 12)
 
     def test_single_selected_file_scoped_to_window_tab(self):
         app=(ROOT/"app"/"winui"/"m22_transfers.cpp").read_text(encoding="utf-8-sig")
