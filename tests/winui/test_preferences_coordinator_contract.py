@@ -55,6 +55,29 @@ class PreferencesCoordinatorContract(unittest.TestCase):
         self.assertNotIn('expected=b"schema=2',harness)
         self.assertNotIn('light_expected=b"schema=2',harness)
 
+    def test_shortcut_notice_distinguishes_apply_from_async_persistence(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=text("MainWindow.xaml.cpp")
+        surface=text("m20_shell.cpp")
+        handlers=main[main.index("void MainWindow::OnApplyShortcuts("):
+                      main.index("void MainWindow::RefreshWindowTabs()")]
+        persist=surface[surface.index("void MainWindow::PersistPreferences()"):
+                        surface.index("void MainWindow::ApplyThemeChoice(")]
+        fixture=Path(__file__).with_name("native_shortcut_persistence_notice.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-preferences-notice-") as tmp:
+            scratch=Path(tmp)
+            (scratch/"shortcut-persistence-notice.inc").write_text(handlers+persist,encoding="utf-8")
+            exe=scratch/"probe.exe"
+            build=subprocess.run(
+                [compiler,"-std=c++20","-I",str(scratch),str(fixture),"-o",str(exe)],
+                text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),8)
+
     def test_preferences_save_does_not_replace_an_unreadable_profile(self):
         compiler=shutil.which("g++")
         if not compiler:

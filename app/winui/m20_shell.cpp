@@ -7,6 +7,7 @@ using namespace Microsoft::UI::Xaml;
 namespace winrt::FlyExplorer::implementation {
 void MainWindow::OnThisPCClicked(IInspectable const&,RoutedEventArgs const&){OpenFolder(L"shell:MyComputerFolder");}
 void MainWindow::PersistPreferences(){
+    if(mClosing)return;
     const auto weak=get_weak();
     const auto dispatch=DispatcherQueue();
     const bool started=mPreferencesCoordinator.persist(
@@ -16,7 +17,7 @@ void MainWindow::PersistPreferences(){
             catch(...){return false;}
         },
         [weak]{
-            if(auto ui=weak.get())
+            if(auto ui=weak.get();ui&&!ui->mClosing)
                 ui->StatusText().Text(L"\uD654\uBA74 \uC124\uC815\uC744 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
         });
     if(!started)

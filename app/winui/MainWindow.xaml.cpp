@@ -4121,6 +4121,7 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnApplyShortcuts(
         IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing)return;
         const int address=AddressShortcutBox().SelectedIndex();
         const int search=SearchShortcutBox().SelectedIndex();
         if(!mPreferencesCoordinator.setFocusShortcuts(address,search)){
@@ -4128,17 +4129,18 @@ namespace winrt::FlyExplorer::implementation
                 L"주소창과 검색창은 서로 다른 Ctrl 단축키를 사용해야 합니다.");
             return;
         }
+        StatusText().Text(L"주소창·검색창 단축키를 적용했습니다.");
         PersistPreferences();
-        StatusText().Text(L"주소창·검색창 단축키를 적용하고 개인 설정에 저장했습니다.");
     }
     void MainWindow::OnResetShortcuts(
         IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing)return;
         AddressShortcutBox().SelectedIndex(0);
         SearchShortcutBox().SelectedIndex(2);
         mPreferencesCoordinator.setFocusShortcuts(0,2);
-        PersistPreferences();
         StatusText().Text(L"주소창 Ctrl+L, 검색창 Ctrl+F 기본값을 복원했습니다.");
+        PersistPreferences();
     }
     void MainWindow::RefreshWindowTabs()
     {
