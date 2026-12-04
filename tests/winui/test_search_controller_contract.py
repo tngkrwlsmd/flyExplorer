@@ -547,6 +547,8 @@ class SearchControllerContracts(unittest.TestCase):
         handlers+=section("void MainWindow::OnSaveSearchPreset(",
                           "void MainWindow::OnApplySearchPreset(")
         handlers+=section("void MainWindow::OnDeleteSearchPreset(","} // namespace winrt::")
+        handlers+=section("void MainWindow::RefreshSearchPresetManager(",
+                          "void MainWindow::OnSearchPresetSelectionChanged(")
         fixture=Path(__file__).with_name("native_search_preset_store_mutation.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-search-preset-mutation-") as tmp:
             root=Path(tmp)
@@ -557,7 +559,7 @@ class SearchControllerContracts(unittest.TestCase):
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
-            self.assertEqual(run.stdout.count("PASS "),7)
+            self.assertEqual(run.stdout.count("PASS "),9)
 
     def test_stale_preset_selection_event_cannot_apply_the_current_index(self):
         compiler = shutil.which("g++")

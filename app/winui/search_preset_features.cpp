@@ -57,7 +57,7 @@ bool MainWindow::EnsureSearchPresetStoreWritable()
         return false;
     }
 
-    RefreshSearchPresetManager(-1,false);
+    RefreshSearchPresetManager(-1);
     StatusText().Text(L"기존 검색 조건을 다시 불러왔습니다. 대상을 확인하고 다시 시도하세요.");
     return false;
 }
@@ -100,7 +100,7 @@ void MainWindow::ApplySearchPresetToUi(
     SearchTargetBox().SelectedIndex((std::clamp)(p.kind,0,2));
 }
 
-void MainWindow::RefreshSearchPresetManager(int selected,bool selectFirst)
+void MainWindow::RefreshSearchPresetManager(int selected)
 {
     struct Guard final{
         bool& value;
@@ -115,14 +115,14 @@ void MainWindow::RefreshSearchPresetManager(int selected,bool selectFirst)
         item.Content(box_value(hstring(p.name)));
         rows.Append(item);
     }
-    if(mSearchPresets.items().empty()||(!selectFirst&&selected<0)){
+    // Population alone does not load the selected row's search conditions.
+    // Never pair the previous query draft with a newly selected row name.
+    if(selected<0||
+       static_cast<std::size_t>(selected)>=mSearchPresets.items().size()){
         SearchPresetBox().SelectedIndex(-1);
         SearchPresetNameBox().Text(L"");
         return;
     }
-    if(selected<0||
-       static_cast<std::size_t>(selected)>=mSearchPresets.items().size())
-        selected=0;
     SearchPresetBox().SelectedIndex(selected);
     auto const& p=mSearchPresets.items()[static_cast<std::size_t>(selected)];
     SearchPresetNameBox().Text(hstring(p.name));
@@ -233,7 +233,7 @@ void MainWindow::OnDeleteSearchPreset(
         StatusText().Text(L"검색 조건 세트 삭제를 저장하지 못했습니다.");
         return;
     }
-    RefreshSearchPresetManager(selected);
+    RefreshSearchPresetManager(-1);
     StatusText().Text(L"검색 조건 세트를 삭제했습니다.");
 }
 
