@@ -17,7 +17,8 @@ struct Button {
  int id=0;hstring path;int* focused=nullptr;
  explicit operator bool() const{return id!=0;}
  Boxed Tag()const{return {path};}
- void Focus(FocusState)const{*focused=id;}
+ void Focus(::FocusState)const{*focused=id;}
+ auto FocusState()const{return *focused==id?::FocusState::Keyboard : ::FocusState::Unfocused;}
 };
 struct IInspectable{
  Button button{};
@@ -51,6 +52,14 @@ struct Rows {
   for(i=0;i<values.size();++i)if(values[i].id==b.id)return true;
   return false;
  }
+ struct Iterator {
+  std::vector<Button>::const_iterator inner;
+  IInspectable operator*()const{return *inner;}
+  void operator++(){++inner;}
+  bool operator!=(const Iterator& right)const{return inner!=right.inner;}
+ };
+ Iterator begin()const{return {values.begin()};}
+ Iterator end()const{return {values.end()};}
  size_t Size()const{return values.size();}
  IInspectable GetAt(std::uint32_t i)const{return values.at(i);}
 };
@@ -59,7 +68,7 @@ struct WindowSnapshot{hstring parsingName=L"committed";};
 struct FolderModel{WindowSnapshot snapshot()const{return {};}};
 struct Queue{std::vector<std::function<void()>> callbacks;void TryEnqueue(std::function<void()> f){callbacks.push_back(f);}};
 struct MainWindow {
- bool mClosing=false,mAddressSuggestionKeyboardFocus=false;
+ bool mClosing=false;
  std::uint64_t mAddressFocusEpoch=0;
  int focused=0;Cell panel,display,box,status,home;Rows rows;Queue queue;
  bool acceptFolder=true;
@@ -109,6 +118,11 @@ void dispatchKey(MainWindow& w,size_t candidateIndex,IInspectable const& sender,
  auto weak=w.get_weak();
  (void)sender;
  #include "keys.inc"
+}
+void dispatchLoss(MainWindow& w,IInspectable const& sender,RoutedEventArgs const& args){
+ [[maybe_unused]] auto weak=w.get_weak();
+ (void)sender;(void)args;
+ #include "candidate-loss.inc"
 }
 int main(){
  MainWindow w; Button stale{1,L"old",&w.focused},live{2,L"new",&w.focused},next{3,L"next",&w.focused};
@@ -203,7 +217,7 @@ int main(){
   if(staleReason==3)z.state.model.activePane=1;
   Input::KeyRoutedEventArgs key{Key::Down};
   z.OnAddressKeyDown(nullptr,key);
-  check(!key.handled&&z.focused==-1&&!z.mAddressSuggestionKeyboardFocus,
+  check(!key.handled&&z.focused==-1,
         "Down focused an outline owned by an earlier edit or tab");
  }
  {
@@ -211,7 +225,7 @@ int main(){
   z.rows.values={{2,L"new",&z.focused}};
   Input::KeyRoutedEventArgs key{Key::Down};
   z.OnAddressKeyDown(nullptr,key);
-  check(key.handled&&z.focused==2&&z.mAddressSuggestionKeyboardFocus,
+  check(key.handled&&z.focused==2,
         "Down did not focus the current edit's first candidate");
  }
  {
@@ -254,6 +268,32 @@ int main(){
   z.OnAddressKeyDown(nullptr,key);
   check(key.handled&&z.box.text.empty()&&z.box.opacity==1&&z.folderAttempts==0,
         "empty Enter discarded the address editor or queued a request");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";z.focused=-1;
+  z.rows.values={{2,L"first",&z.focused},{3,L"next",&z.focused}};
+  Input::KeyRoutedEventArgs key{Key::Down};
+  z.OnAddressKeyDown(nullptr,key);
+  z.OnAddressLostFocus(nullptr,nullptr);
+  auto editorLoss=z.queue.callbacks.front();
+  z.queue.callbacks.clear();
+  editorLoss();
+  check(z.panel.value==Visibility::Visible&&z.box.text==L"new draft",
+        "editor to live candidate incorrectly closed current edit");
+  z.focused=3;
+  dispatchLoss(z,z.rows.GetAt(0),nullptr);
+  auto flush=[&]{auto pending=std::move(z.queue.callbacks);z.queue.callbacks.clear();
+                 for(auto& task:pending)task();};
+  flush();
+  check(z.panel.value==Visibility::Visible&&z.box.text==L"new draft",
+        "moving within candidates incorrectly closed current edit");
+  z.focused=0;
+  dispatchLoss(z,Button{7,L"obsolete",&z.focused},nullptr);
+  check(z.queue.callbacks.empty(),"removed control queued a focus reconciliation");
+  dispatchLoss(z,z.rows.GetAt(1),nullptr);
+  flush();
+  check(z.panel.value==Visibility::Collapsed&&z.box.text==L"committed"&&z.box.opacity==0,
+        "leaving the last candidate for an outside control left the old edit visible");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";

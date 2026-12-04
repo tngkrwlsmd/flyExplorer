@@ -562,7 +562,6 @@ namespace winrt::FlyExplorer::implementation
             int side=-1;
         } mAddressSuggestionOwner{};
         std::uint64_t mAddressFocusEpoch=0;
-        bool mAddressSuggestionKeyboardFocus=false;
         void FillFiles(int side);
         bool OpenFolder(std::wstring const& path);
         void ActivatePane(int side);

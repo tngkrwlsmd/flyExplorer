@@ -4942,7 +4942,6 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::HideAddressSuggestions()
     {
         mAddressSuggestionOwner={};
-        mAddressSuggestionKeyboardFocus=false;
         AddressSuggestionPanel().Visibility(Visibility::Collapsed);
     }
     void MainWindow::UpdateAddressSuggestions()
@@ -4951,6 +4950,7 @@ namespace winrt::FlyExplorer::implementation
         auto editor=AddressBox();
         auto panel=AddressSuggestionPanel();
         auto rows=AddressSuggestionRows();
+        ++mAddressFocusEpoch; // A rebuilt list supersedes deferred focus from its old rows.
         rows.Children().Clear();
         mAddressSuggestionOwner={};
         if(editor.Opacity()<0.5||
@@ -5056,6 +5056,15 @@ namespace winrt::FlyExplorer::implementation
                 button,L"주소 후보: "+hstring(path));
             button.Click({this,&MainWindow::OnAddressSuggestionClicked});
             auto weak=get_weak();
+            button.LostFocus([weak](
+                IInspectable const& sender,RoutedEventArgs const& args){
+                if(auto ui=weak.get();ui&&!ui->mClosing){
+                    auto candidate=sender.try_as<Button>();
+                    std::uint32_t liveIndex=0;
+                    if(candidate&&ui->AddressSuggestionRows().Children().IndexOf(candidate,liveIndex))
+                        ui->OnAddressLostFocus(sender,args);
+                }
+            });
             // Candidate Buttons can handle arrows for default focus navigation.
             // The handled-event path keeps focus within the bounded candidate set.
             button.AddHandler(UIElement::KeyDownEvent(),
@@ -5092,7 +5101,6 @@ namespace winrt::FlyExplorer::implementation
                     if(target<siblings.Size()){
                         if(auto next=siblings.GetAt(static_cast<std::uint32_t>(target))
                                 .try_as<Button>()){
-                            ui->mAddressSuggestionKeyboardFocus=true;
                             next.Focus(FocusState::Keyboard);
                         }
                     }
@@ -5152,7 +5160,6 @@ namespace winrt::FlyExplorer::implementation
            AddressSuggestionRows().Children().Size()>0){
             if(auto first=AddressSuggestionRows().Children().GetAt(0)
                     .try_as<Button>()){
-                mAddressSuggestionKeyboardFocus=true;
                 first.Focus(FocusState::Keyboard);
             }
             args.Handled(true);
@@ -5198,7 +5205,6 @@ namespace winrt::FlyExplorer::implementation
     {
         if(mClosing||AddressBox().FocusState()==FocusState::Unfocused)return;
         ++mAddressFocusEpoch;
-        mAddressSuggestionKeyboardFocus=false;
         AddressDisplayButton().Visibility(Visibility::Collapsed);
         AddressBox().Opacity(1.0);
         AddressBox().SelectAll();
@@ -5207,18 +5213,22 @@ namespace winrt::FlyExplorer::implementation
     {
         if(mClosing||AddressBox().FocusState()!=FocusState::Unfocused)return;
         // Pointer Click arrives before this deferred focus reconciliation.
-        // Keyboard Down+Enter may deliberately keep a candidate focused.
+        // Keep the edit open while focus is on the editor or a live candidate.
         if(AddressSuggestionPanel().Visibility()==Visibility::Visible){
             auto weak=get_weak();
             const auto editEpoch=mAddressFocusEpoch;
             DispatcherQueue().TryEnqueue([weak,editEpoch]{
                 if(auto ui=weak.get()){
                     if(ui->mClosing||ui->mAddressFocusEpoch!=editEpoch||
-                       ui->mAddressSuggestionKeyboardFocus||
                        ui->AddressBox().FocusState()!=FocusState::Unfocused||
                        ui->AddressSuggestionPanel().Visibility()!=Visibility::Visible||
                        !ui->AddressSuggestionsMatchEdit())
                         return;
+                    for(auto const& item:ui->AddressSuggestionRows().Children()){
+                        if(auto candidate=item.try_as<Button>();
+                           candidate&&candidate.FocusState()!=FocusState::Unfocused)
+                            return;
+                    }
                     ui->HideAddressSuggestions();
                     ui->OnAddressLostFocus(nullptr,nullptr);
                 }

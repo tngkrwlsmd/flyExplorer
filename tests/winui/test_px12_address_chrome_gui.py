@@ -166,6 +166,26 @@ def run(*, win, element, focus, eventually, left, right, owned):
                "PX12 second Escape did not restore committed address", 8)
     print("PX12_GUI_KEYBOARD_CANDIDATE_UP_DOWN=PASS", flush=True)
 
+    # Move focus off a candidate without clicking or navigating the target.
+    # Use the owned toolbar button's UIA focus, not a global Tab sequence.
+    press("^l")
+    address = element("AddressBox")
+    eventually(lambda: address.has_keyboard_focus(),
+               "PX12 editor not focused before testing candidate exit", 8)
+    address.set_edit_text(str(left) + "\\PX12")
+    eventually(lambda: candidate(first) is not None,
+               "PX12 candidate not re-created for focus exit", 8)
+    press("{DOWN}")
+    eventually(lambda: candidate(first) and candidate(first).has_keyboard_focus(),
+               "PX12 candidate not focused before testing exit", 8)
+    outside = element("NewTabButton")
+    assert outside.wrapper_object().element_info.process_id == pid and owned_foreground()
+    outside.set_focus()
+    eventually(lambda: outside.has_keyboard_focus() and candidate(first) is None
+               and candidate(second) is None and committed(left),
+               "PX12 leaving candidate did not restore the committed address", 8)
+    print("PX12_GUI_CANDIDATE_FOCUS_EXIT=PASS", flush=True)
+
     # Cache a child in an inactive folder tab. Removing a direct child of
     # the active folder races the failure message against an independent
     # watcher refresh of that folder. The native filesystem watcher does not

@@ -34,10 +34,14 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
         handler = SOURCE.index("[weak,candidateIndex]")
         key_start = SOURCE.index("                const auto key=args.Key();", handler)
         key_end = SOURCE.index("            }}),true);", key_start)
+        lost = SOURCE.split("button.LostFocus([weak](",1)
+        lost_body = (lost[1].split("RoutedEventArgs const& args){",1)[1].split("            });",1)[0]
+                     if len(lost)==2 else "")
         with tempfile.TemporaryDirectory(prefix="fly-address-events-") as folder:
             temp = Path(folder)
             (temp/"functions.inc").write_text(functions, encoding="utf-8")
             (temp/"keys.inc").write_text(SOURCE[key_start:key_end], encoding="utf-8")
+            (temp/"candidate-loss.inc").write_text(lost_body,encoding="utf-8")
             probe = Path(__file__).with_name("native_f06_address_events.cpp")
             exe = temp/"probe.exe"
             cc = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra",
@@ -93,7 +97,6 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
             "candidateIndex+1:candidateIndex-1",
             "if(target<siblings.Size())",
             "siblings.GetAt(static_cast<std::uint32_t>(target))",
-            "ui->mAddressSuggestionKeyboardFocus=true;",
             "next.Focus(FocusState::Keyboard);",
             "args.Handled(true);",
         ):
@@ -109,6 +112,10 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
                         handler.index("siblings.GetAt(static_cast<std::uint32_t>(target))"))
         self.assertIn("button.Click({this,&MainWindow::OnAddressSuggestionClicked});",
                       source)
+        self.assertIn("button.LostFocus([weak](",source)
+        lost=SOURCE.split("void MainWindow::OnAddressLostFocus(",1)[1]
+        self.assertIn("candidate.FocusState()!=FocusState::Unfocused",lost)
+        self.assertLess(source.index("++mAddressFocusEpoch"),source.index("rows.Children().Clear()"))
 
 
 

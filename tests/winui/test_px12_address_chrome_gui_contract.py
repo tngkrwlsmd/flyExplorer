@@ -25,6 +25,8 @@ class Px12GuiChromeContract(unittest.TestCase):
                          'PX12_GUI_FAILED_CANDIDATE_PANE_RETAINED=PASS',
                          'PX12_GUI_VALID_CANDIDATE_IMMEDIATE_CHROME=PASS',
                          'PX12_GUI_KEYBOARD_CANDIDATE_UP_DOWN=PASS',
+                         'PX12_GUI_CANDIDATE_FOCUS_EXIT=PASS',
+                         'outside.wrapper_object().element_info.process_id == pid',
                          'candidate(first).has_keyboard_focus()',
                          'candidate(second).has_keyboard_focus()'):
             self.assertIn(fragment, s)
