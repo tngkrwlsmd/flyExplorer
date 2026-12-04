@@ -38,6 +38,80 @@ class WindowTabChromeContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),13,result.stdout)
 
+    def test_new_folder_tab_reports_only_accepted_navigation_as_loading(self):
+        import shutil
+        import subprocess
+        import tempfile
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = (ROOT/"app"/"winui"/"MainWindow.xaml.cpp").read_text(encoding="utf-8")
+        command = source.split("void MainWindow::OnNewTabClicked(", 1)[1].split(
+            "void MainWindow::CloseFolderTab(", 1)[0]
+        code = r"""
+#include <cstdint>
+#include <cstddef>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using std::size_t;
+using hstring=std::wstring;
+struct IInspectable{};struct RoutedEventArgs{};
+namespace fxfile::shellnav {
+ enum class NavigationAction { Open };
+ struct Location{bool available;bool valid()const{return available;}};
+}
+namespace fxfile::explorerui {enum class Command {AddTab};}
+struct MainWindow {
+ struct Snapshot{bool folder=true;};
+ struct Tab{Snapshot value;auto const& snapshot()const{return value;}};
+ struct Pane{std::vector<Tab> tabs{1};size_t active=0;};
+ struct Window{struct Model{int activePane=0;Pane panes[2];} model;} window;
+ auto& ActiveWindowTab(){return window;}
+ struct Workspace{bool accept=true;struct Result{bool accepted;};
+  Result dispatch(fxfile::explorerui::Command,int){return {accept};}} mWorkspace;
+ struct{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ std::uint64_t mNavigationLoadingRequest=900;
+ struct Label{hstring text=L"initial";auto Text()const{return text;}
+  void Text(hstring value){text=std::move(value);}} status;
+ auto& StatusText(){return status;}
+ bool acceptsNavigation=true;
+ int refreshes=0,queued=0;
+ void QueuePidl(int,fxfile::shellnav::Location,fxfile::shellnav::NavigationAction){
+  ++queued;mNavigationLoadingRequest=acceptsNavigation?1:0;
+  status.Text(acceptsNavigation?L"accepted":L"rejected");
+ }
+ void Refresh(hstring const& value){++refreshes;status.Text(value);}
+ void OnNewTabClicked(IInspectable const&,RoutedEventArgs const&);
+};
+void MainWindow::OnNewTabClicked(""" + command + r"""
+int main(){
+ int errors=0;
+ auto check=[&](bool ok,const char* n){if(!ok){++errors;std::cerr<<n<<'\n';}};
+ MainWindow normal;normal.OnNewTabClicked({},{});
+ check(normal.queued==1&&normal.refreshes==1&&normal.status.text==L"새 탭의 폴더를 불러오는 중입니다.","accepted shows new tab loading");
+ MainWindow refused;refused.acceptsNavigation=false;refused.OnNewTabClicked({},{});
+ check(refused.queued==1&&refused.refreshes==1&&refused.status.text==L"rejected","rejected navigation must keep failure status");
+ MainWindow denied;denied.mWorkspace.accept=false;denied.OnNewTabClicked({},{});
+ check(!denied.queued&&!denied.refreshes&&denied.status.text==L"initial","rejected tab add must not navigate");
+ MainWindow invalid;invalid.window.model.panes[0].tabs[0].value.folder=false;invalid.OnNewTabClicked({},{});
+ check(!invalid.queued&&!invalid.refreshes&&invalid.status.text!=L"initial","invalid location must not navigate");
+ MainWindow limit;limit.window.model.panes[0].tabs.resize(32);limit.OnNewTabClicked({},{});
+ check(!limit.queued&&!limit.refreshes&&limit.status.text!=L"initial","tab limit remains");
+ return errors!=0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-new-tab-status-") as directory:
+            root = Path(directory)
+            unit, exe = root / "new_tab.cpp", root / "new_tab.exe"
+            unit.write_text(code, encoding="utf-8")
+            build = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                                    str(unit), "-o", str(exe)], text=True, capture_output=True, timeout=40)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_g06_window_tabs_and_folder_tabs_have_distinct_accessible_names(self):
         xaml=(ROOT/"app"/"winui"/"MainWindow.xaml").read_text(encoding="utf-8-sig")
         header_xaml=(ROOT/"app"/"winui"/"ShellHeader.xaml").read_text(encoding="utf-8-sig")

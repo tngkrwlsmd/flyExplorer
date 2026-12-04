@@ -5308,7 +5308,11 @@ namespace winrt::FlyExplorer::implementation
         mFileOperations.invalidateRenameOwnerOnNavigation();
         QueuePidl(ActiveWindowTab().model.activePane,std::move(start),
                   fxfile::shellnav::NavigationAction::Open);
-        Refresh(L"새 탭의 폴더를 불러오는 중입니다.");
+        // QueuePidl records rejection synchronously. Refresh the new tab
+        // without replacing that failure message with a loading status.
+        const auto status=mNavigationLoadingRequest?
+            hstring(L"새 탭의 폴더를 불러오는 중입니다."):StatusText().Text();
+        Refresh(status);
     }
     void MainWindow::CloseFolderTab(int side,std::size_t index)
     {
