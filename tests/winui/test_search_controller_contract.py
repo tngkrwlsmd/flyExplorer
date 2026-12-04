@@ -539,6 +539,8 @@ class SearchControllerContracts(unittest.TestCase):
         main = src("app/winui/MainWindow.xaml.cpp")
         queue = main.split("void MainWindow::QueuePidl(", 1)[1].split(
             "bool MainWindow::QueueNextFolderPage(", 1)[0]
+        queue_path = main.split("std::uint64_t MainWindow::QueuePath(", 1)[1].split(
+            "void MainWindow::QueuePidl(", 1)[0]
         features = src("app/winui/m19_features.cpp")
         reset = ""
         if "void MainWindow::ResetInterruptedSearchPresentation(" in features:
@@ -550,6 +552,7 @@ class SearchControllerContracts(unittest.TestCase):
 #include <iostream>
 #include <string>
 #include <utility>
+#include <vector>
 namespace fxfile::shellnav {
  enum class NavigationAction { Open, Refresh };
  struct Location { bool exists; bool valid()const{return exists;} };
@@ -561,10 +564,21 @@ struct Button { bool value;bool IsEnabled()const{return value;}void IsEnabled(bo
 struct Label {std::wstring value=L"original";void Text(const wchar_t* v){value=v;}};
 struct MainWindow {
  bool mClosing=false;
- struct Model {int activePane=0;};
- struct Tab {Model model;std::wstring fileOperationNotice; } tab;
+ struct Snapshot { std::wstring parsingName=L"C:/owned"; fxfile::shellnav::Location folder{true}; };
+ struct FolderTab {Snapshot current;auto const& snapshot()const{return current;}};
+ struct Pane {unsigned active=0;std::vector<FolderTab> tabs{{}};std::vector<std::wstring> filesystemPaths{L"C:/owned"};};
+ struct Model {int activePane=0;Pane panes[2];};
+ struct FileList {struct Reveal{void clear(){}} fileCommandReveal;};
+ struct Tab {Model model;std::wstring fileOperationNotice;FileList fileLists[2];} tab;
  auto& ActiveWindowTab(){return tab;}
- struct Nav {std::uint64_t id=88;std::uint64_t submitActive(Model&,int,fxfile::shellnav::Location,NavigationAction){return id;} } nav;
+ struct Nav {
+  std::uint64_t id=88;int parsing=0,refresh=0;
+  std::uint64_t submitActive(Model&,int,fxfile::shellnav::Location,NavigationAction a){
+   if(a==NavigationAction::Refresh)++refresh;
+   return id;
+  }
+  std::uint64_t submitParsing(Model&,int,unsigned,std::wstring,bool){++parsing;return id;}
+ } nav;
  Nav* mShellNavigation=&nav;
  struct Search{int invalidations=0;void invalidate(){++invalidations;}} mSearchController;
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
@@ -580,9 +594,11 @@ struct MainWindow {
  auto& SearchActiveScopeText(){return scope;}
  auto& StatusText(){return status;}
  void ResetInterruptedSearchPresentation(const wchar_t*);
+ void TraceG01OwnedStartup(const char*){}
+ std::uint64_t QueuePath(int,std::wstring,bool);
  void QueuePidl(int,fxfile::shellnav::Location,NavigationAction);
 };
-""" + reset + "void MainWindow::QueuePidl(" + queue + r"""
+""" + reset + "std::uint64_t MainWindow::QueuePath(" + queue_path + "void MainWindow::QueuePidl(" + queue + r"""
 int main(){
  int failures=0;
  auto check=[&](bool ok,const char* name){
@@ -603,6 +619,19 @@ int main(){
  MainWindow hidden;hidden.panel.value=Visibility::Collapsed;
  hidden.QueuePidl(0,{true},NavigationAction::Open);
  check(hidden.mSearchController.invalidations==1&&still(hidden),"hidden panel is untouched");
+ MainWindow typed;typed.QueuePath(0,L"C:/another",false);
+ check(typed.mSearchController.invalidations==1&&typed.run.value&&!typed.cancel.value&&
+       typed.nav.parsing==1,"typed active location");
+ MainWindow refused;refused.nav.id=0;refused.QueuePath(0,L"C:/another",false);
+ check(refused.mSearchController.invalidations==0&&still(refused),"rejected typed location");
+ MainWindow background;background.QueuePath(1,L"C:/another",false);
+ check(background.mSearchController.invalidations==0&&still(background),"background path");
+ MainWindow same;same.QueuePath(0,L"C:/owned",true);
+ check(same.mSearchController.invalidations==0&&still(same)&&same.nav.refresh==1&&same.nav.parsing==0,
+       "locate command retains its same-folder refresh before closing the panel");
+ MainWindow locate;locate.QueuePath(0,L"C:/another",true);
+ check(locate.mSearchController.invalidations==0&&still(locate)&&locate.nav.parsing==1,
+       "locate command may close its own panel after accepted different-folder navigation");
  return failures!=0;
 }
 """

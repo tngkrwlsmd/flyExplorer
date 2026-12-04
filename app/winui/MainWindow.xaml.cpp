@@ -1687,7 +1687,6 @@ namespace winrt::FlyExplorer::implementation
         else if(side==1)TraceG01OwnedStartup("RIGHT_SUBMIT_BEGIN");
         CancelTextPreview();
         ActiveWindowTab().fileOperationNotice.clear();
-        mSearchController.invalidate();
         auto& model=ActiveWindowTab().model;
         auto& pane=model.panes[side];
         std::uint64_t id=0;
@@ -1716,6 +1715,13 @@ namespace winrt::FlyExplorer::implementation
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
         else if(side==1)TraceG01OwnedStartup(id?
             "RIGHT_SUBMIT_ACCEPTED":"RIGHT_SUBMIT_REJECTED");
+        // A search locate command closes its own panel after this call
+        // accepts the request, including its same-folder refresh path.
+        if(id&&!refreshSearchTarget&&side==ActiveWindowTab().model.activePane){
+            mSearchController.invalidate();
+            ResetInterruptedSearchPresentation(
+                L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
+        }
         if(id&&side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
         if(id)ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
         if(id)mFileOperations.invalidateRenameOwnerOnNavigation();
