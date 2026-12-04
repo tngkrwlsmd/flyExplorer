@@ -149,6 +149,25 @@ int main(){
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertEqual(run.stdout.count("PASS "),6)
 
+    def test_view_switch_ends_drag_even_if_details_returns_before_a_tick(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=read("m20_shell.cpp")
+        i=code.index("void MainWindow::UpdateView(")
+        j=code.index("\n}",i)+2
+        fixture=Path(__file__).with_name("native_detail_column_view_switch.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-column-view-switch-") as tmp:
+            folder=Path(tmp)
+            (folder/"column-view-switch.inc").write_text(code[i:j],encoding="utf-8")
+            exe=folder/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",tmp,str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),5)
+
     def test_reused_tab_slot_cannot_move_the_new_tab_columns(self):
         compiler = shutil.which("g++")
         if not compiler:
