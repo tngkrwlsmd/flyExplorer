@@ -28,12 +28,30 @@ std::wstring defaultBookmarkName(std::wstring const& path)
 
 void MainWindow::InitializeBookmarks()
 {
-    const bool loaded = mBookmarks.load();
+    mBookmarkStoreLoaded = mBookmarks.load();
     RefreshBookmarks();
     RefreshBookmarkManager(-1);
-    if (!loaded)
+    if (!mBookmarkStoreLoaded)
         StatusText().Text(
-            L"북마크 파일이 손상되어 기존 항목을 불러오지 않았습니다.");
+            L"북마크 파일을 읽지 못했습니다. 확인 전에는 저장하지 않습니다.");
+}
+
+bool MainWindow::EnsureBookmarkStoreWritable()
+{
+    if (mClosing) return false;
+    if (mBookmarkStoreLoaded) return true;
+    // The in-memory list did not originate from a successful read. Even
+    // if save() can now parse the repaired file, the list still lacks it.
+    mBookmarkStoreLoaded = mBookmarks.load();
+    if (!mBookmarkStoreLoaded) {
+        StatusText().Text(L"기존 북마크를 읽을 수 없어 변경하지 않았습니다.");
+        return false;
+    }
+    RefreshBookmarks();
+    RefreshBookmarkManager(-1);
+    // Selection and the edit fields may now describe different items.
+    StatusText().Text(L"기존 북마크를 다시 불러왔습니다. 대상 확인 후 다시 시도하세요.");
+    return false;
 }
 
 bool MainWindow::OpenBookmarkFolder(std::wstring const& path)
@@ -130,6 +148,7 @@ void MainWindow::RefreshBookmarkManager(int selected)
 void MainWindow::OnAddBookmark(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (!EnsureBookmarkStoreWritable()) return;
     auto const& model = ActiveWindowTab().model;
     auto const& pane = model.panes[
         static_cast<std::size_t>(model.activePane)];
@@ -205,6 +224,7 @@ void MainWindow::OnBookmarkSelectionChanged(
 void MainWindow::OnRenameBookmark(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (!EnsureBookmarkStoreWritable()) return;
     const int selected = BookmarkManagerBox().SelectedIndex();
     if (selected < 0) {
         StatusText().Text(L"이름을 바꿀 북마크를 선택하세요.");
@@ -232,6 +252,7 @@ void MainWindow::OnRenameBookmark(
 void MainWindow::OnDeleteBookmark(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (!EnsureBookmarkStoreWritable()) return;
     const int selected = BookmarkManagerBox().SelectedIndex();
     if (selected < 0) {
         StatusText().Text(L"삭제할 북마크를 선택하세요.");
@@ -255,6 +276,7 @@ void MainWindow::OnDeleteBookmark(
 void MainWindow::OnImportBookmarks(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (!EnsureBookmarkStoreWritable()) return;
     const auto source = std::wstring(BookmarkImportPathBox().Text().c_str());
     if (source.empty()) {
         StatusText().Text(L"가져올 기존 북마크 파일의 전체 경로를 입력하세요.");

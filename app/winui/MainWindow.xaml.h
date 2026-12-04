@@ -443,6 +443,8 @@ namespace winrt::FlyExplorer::implementation
         fxfile::previewrestore::WorkspaceRestoreCoordinator mWorkspaceRestore{};
         fxfile::bookmarks::Store mBookmarks{};
         bool mPopulatingBookmarks=false;
+        bool mBookmarkStoreLoaded=false;
+        bool EnsureBookmarkStoreWritable();
         void InitializeBookmarks();
         bool OpenBookmarkFolder(std::wstring const& path);
         void RefreshBookmarks();

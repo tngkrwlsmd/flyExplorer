@@ -11,7 +11,32 @@ BASE = ROOT / "src" / "base"
 def read(path):
     return path.read_text(encoding="utf-8-sig")
 
+def recovery_handlers(source):
+    slices=(("void MainWindow::InitializeBookmarks()", "bool MainWindow::OpenBookmarkFolder("),
+            ("void MainWindow::OnAddBookmark(", "void MainWindow::OnToggleBookmarks("),
+            ("void MainWindow::OnRenameBookmark(", "} // namespace winrt::"))
+    return "\n".join(source[source.index(a):source.index(b,source.index(a))] for a,b in slices)
+
+
 class BookmarkContracts(unittest.TestCase):
+    def test_repaired_store_is_reloaded_before_any_bookmark_mutation(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=read(APP/"bookmark_features.cpp")
+        fixture=Path(__file__).with_name("native_bookmark_storage_recovery.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-bookmark-recovery-") as tmp:
+            root=Path(tmp)
+            (root/"bookmark-recovery-actions.inc").write_text(recovery_handlers(source),
+                                                              encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),8,result.stdout)
+
     def test_native_store_is_built_into_product(self):
         project = read(APP / "flyExplorer.project-template.xml")
         for path in ("bookmark_features.cpp",
