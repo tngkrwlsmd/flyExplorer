@@ -23,6 +23,13 @@ A force-killed process can strand the stage. **The stage filename pattern,
 a GUID, last-modified timestamp or ownership SID alone is not proof of
 exclusive stage ownership.** Never scan and purge matching names.
 
+## 원본 파일의 신원 확인
+
+로컬 일반 파일 복사는 읽기 전용으로 연 원본을 최종 이름 확정까지 유지한다.
+이 동안 쓰기와 삭제 공유를 허용하지 않는다. 복사 API에서 실제로 읽는 파일의
+볼륨과 파일 식별값이 처음 연 원본과 일치해야 한다. 일치하지 않으면 최종 이름을
+만들지 않고, 관찰한 임시 파일만 기존 정리 규칙에 따라 처리한다.
+
 ## 실행 중 복사 실패의 정리 검증 (2026-12-04)
 
 로컬 일반 파일 복사에서 이미 존재하던 임시 이름, 중간에 같은 경로로 바뀐 파일,

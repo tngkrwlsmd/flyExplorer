@@ -120,7 +120,7 @@ class FileOperationContracts(unittest.TestCase):
         self.assertIn("::GetDriveTypeW(destRoot.c_str())!=DRIVE_FIXED", core)
         self.assertIn("COPY_FILE_FAIL_IF_EXISTS", core)
         self.assertNotIn("::MoveFileExW(stage.c_str()", core)
-        self.assertIn("copied?publishOwnedStage(stage,leaf,parent.value,parentId,callback):copyError", core)
+        self.assertIn("else if(copied)publishError=publishOwnedStage(", core)
         self.assertNotIn("::DeleteFileW(stage.c_str())", core)
         self.assertIn("if(canceled(progress))", core)
         self.assertNotIn("MOVEFILE_REPLACE_EXISTING", core)
@@ -139,9 +139,9 @@ class FileOperationContracts(unittest.TestCase):
         for token in ("FILE_FLAG_OPEN_REPARSE_POINT", "readStageIdentity(handle.value,identity)",
                       "safeFilesystemFolder(path.parent_path(),Kind::Copy)"):
             self.assertIn(token, probe)
-        identity = core[core.index("bool readStageIdentity("):core.index("bool safeFilesystemFolder(")]
+        identity = core[core.index("bool readFileIdentity("):core.index("bool safeFilesystemFolder(")]
         for token in ("FileIdInfo", "FILE_ATTRIBUTE_REPARSE_POINT",
-                      "attributes.nNumberOfLinks!=1"):
+                      "attributes.nNumberOfLinks==1"):
             self.assertIn(token, identity)
         for forbidden in ("DeleteFileW", "MoveFileExW",
                           "SetFileInformationByHandle"):
@@ -200,6 +200,24 @@ class FileOperationContracts(unittest.TestCase):
         copy = core[core.index("Report copyStagedFiles("):core.index("Report execute(Request")]
         self.assertLess(copy.index("readStageDirectoryIdentity(parent.value,parentId)"),
                         copy.index("::CopyFileExW("))
+
+    def test_staged_copy_checks_the_source_opened_by_windows(self):
+        core = read("src/base/shell_transfer_core.cpp")
+        copy = core[core.index("Report copyStagedFiles("):core.index("Report execute(Request")]
+        guard = copy[copy.index("const Handle source("):copy.index("::CopyFileExW(")]
+        self.assertIn("FILE_READ_DATA|FILE_READ_ATTRIBUTES,FILE_SHARE_READ", guard)
+        self.assertIn("OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT", guard)
+        self.assertIn("FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT", guard)
+        self.assertLess(guard.index("readFileIdentity(source.value,sourceId)"),
+                        guard.index("StagedCopyProgress callback{progress,i,task.sources.size(),sourceId}"))
+        progress = core[core.index("DWORD CALLBACK onStagedCopyProgress("):
+                        core.index("void discardOwnedStage(")]
+        self.assertLess(progress.index("readStageIdentity(destination,value.stageIdentity)"),
+                        progress.index("readFileIdentity(source,observed)"))
+        self.assertLess(progress.index("sameStageFile(value.sourceIdentity,observed)"),
+                        progress.index("return PROGRESS_STOP;"))
+        self.assertLess(copy.index("else if(callback.sourceMismatch)publishError=ERROR_FILE_INVALID"),
+                        copy.index("else if(copied)publishError=publishOwnedStage("))
 
     def test_partial_failure_notice_survives_navigation_refresh(self):
         ui = read("app/winui/MainWindow.xaml.cpp")

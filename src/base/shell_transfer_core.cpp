@@ -75,15 +75,10 @@ struct Handle final {
  bool valid() const noexcept{return value&&value!=INVALID_HANDLE_VALUE;}
 };
 
-bool readStageIdentity(HANDLE handle,StageFileIdentity& identity) noexcept {
+bool readFileIdentity(HANDLE handle,StageFileIdentity& identity) noexcept {
  identity={};
- BY_HANDLE_FILE_INFORMATION attributes{};
  FILE_ID_INFO file{};
- if(!::GetFileInformationByHandle(handle,&attributes)||
-    attributes.nNumberOfLinks!=1||
-    (attributes.dwFileAttributes&
-        (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))||
-    !::GetFileInformationByHandleEx(handle,FileIdInfo,&file,sizeof(file)))
+ if(!::GetFileInformationByHandleEx(handle,FileIdInfo,&file,sizeof(file)))
   return false;
  if(std::none_of(std::begin(file.FileId.Identifier),
                  std::end(file.FileId.Identifier),
@@ -92,6 +87,16 @@ bool readStageIdentity(HANDLE handle,StageFileIdentity& identity) noexcept {
  std::copy(std::begin(file.FileId.Identifier),
            std::end(file.FileId.Identifier),identity.fileId.begin());
  return true;
+}
+
+bool readStageIdentity(HANDLE handle,StageFileIdentity& identity) noexcept {
+ identity={};
+ BY_HANDLE_FILE_INFORMATION attributes{};
+ return ::GetFileInformationByHandle(handle,&attributes)&&
+        attributes.nNumberOfLinks==1&&
+        !(attributes.dwFileAttributes&
+          (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&
+        readFileIdentity(handle,identity);
 }
 
 bool safeFilesystemFolder(fs::path const& folder,Kind kind) {
@@ -533,15 +538,25 @@ struct StagedCopyProgress final {
  Progress& progress;
  std::size_t index=0;
  std::size_t count=1;
+ StageFileIdentity sourceIdentity{};
  StageFileIdentity stageIdentity{};
  bool capturedStage=false;
+ bool sourceMismatch=false;
 };
 DWORD CALLBACK onStagedCopyProgress(
  LARGE_INTEGER total,LARGE_INTEGER transferred,LARGE_INTEGER,
- LARGE_INTEGER,DWORD,DWORD reason,HANDLE,HANDLE destination,LPVOID state) noexcept{
+ LARGE_INTEGER,DWORD,DWORD reason,HANDLE source,HANDLE destination,LPVOID state) noexcept{
  auto& value=*static_cast<StagedCopyProgress*>(state);
- if(reason==CALLBACK_STREAM_SWITCH&&!value.capturedStage)
-  value.capturedStage=readStageIdentity(destination,value.stageIdentity);
+ if(reason==CALLBACK_STREAM_SWITCH){
+  if(!value.capturedStage)
+   value.capturedStage=readStageIdentity(destination,value.stageIdentity);
+  StageFileIdentity observed{};
+  if(!readFileIdentity(source,observed)||!sameStageFile(value.sourceIdentity,observed)){
+   value.sourceMismatch=true;
+   // Leave any stage for the identity-checked cleanup below.
+   return PROGRESS_STOP;
+  }
+ }
  if(value.progress.cancel.load(std::memory_order_relaxed))
   return PROGRESS_CANCEL;
  const auto part=total.QuadPart>0?
@@ -687,17 +702,33 @@ Report copyStagedFiles(Request const& task,Progress& progress,
    if(stage.native().size()>32000||target.native().size()>32000){
     report.error=ERROR_FILENAME_EXCED_RANGE;return report;
    }
-   StagedCopyProgress callback{progress,i,task.sources.size()};
+   // Keep the regular source open without write or delete sharing until
+   // publication, and check the file CopyFileEx actually reads by path.
+   const Handle source(::CreateFileW(task.sources[i].c_str(),
+       FILE_READ_DATA|FILE_READ_ATTRIBUTES,FILE_SHARE_READ,nullptr,
+       OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+   if(!source.valid()){report.error=::GetLastError();return report;}
+   FILE_ATTRIBUTE_TAG_INFO sourceAttributes{};
+   StageFileIdentity sourceId{};
+   if(!::GetFileInformationByHandleEx(source.value,FileAttributeTagInfo,
+          &sourceAttributes,sizeof(sourceAttributes))||
+      (sourceAttributes.FileAttributes&
+       (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))||
+      !readFileIdentity(source.value,sourceId)){
+    report.error=ERROR_FILE_INVALID;return report;
+   }
+   StagedCopyProgress callback{progress,i,task.sources.size(),sourceId};
    // FAIL_IF_EXISTS avoids silently reusing a stale or unowned stage.
    const BOOL copied=::CopyFileExW(
        task.sources[i].c_str(),stage.c_str(),
        &onStagedCopyProgress,&callback,nullptr,COPY_FILE_FAIL_IF_EXISTS);
    const DWORD copyError=copied?ERROR_SUCCESS: ::GetLastError();
-   const bool wasCanceled=canceled(progress)||
-       copyError==ERROR_REQUEST_ABORTED||
-       copyError==ERROR_OPERATION_ABORTED;
-   const DWORD publishError=wasCanceled?ERROR_CANCELLED:
-       copied?publishOwnedStage(stage,leaf,parent.value,parentId,callback):copyError;
+   DWORD publishError=copyError;
+   if(canceled(progress))publishError=ERROR_CANCELLED;
+   else if(callback.sourceMismatch)publishError=ERROR_FILE_INVALID;
+   else if(copyError==ERROR_REQUEST_ABORTED||copyError==ERROR_OPERATION_ABORTED)
+    publishError=ERROR_CANCELLED;
+   else if(copied)publishError=publishOwnedStage(stage,leaf,parent.value,parentId,callback);
    if(publishError!=ERROR_SUCCESS){
     if(callback.capturedStage&&copyError!=ERROR_FILE_EXISTS&&
        copyError!=ERROR_ALREADY_EXISTS&&stageParentStillVisible(dest,parentId))
