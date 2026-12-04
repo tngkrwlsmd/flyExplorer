@@ -95,6 +95,8 @@ namespace winrt::FlyExplorer::implementation
             Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const&);
         void OnRightFileDoubleTapped(IInspectable const&,
             Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const&);
+        void ActivatePaneFromListTap(int side,IInspectable const&,
+            Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&);
         void OnLeftPaneTapped(IInspectable const&,
             Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&);
         void OnRightPaneTapped(IInspectable const&,

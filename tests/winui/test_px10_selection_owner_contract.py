@@ -148,6 +148,123 @@ int main() {
             run=subprocess.run([str(exe)],cwd=root,text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 
+    def test_list_tap_does_not_bypass_row_ownership(self):
+        main=read("app/winui/MainWindow.xaml.cpp")
+        block=main.split("void MainWindow::OnLeftPaneTapped(",1)[1].split(
+            "bool MainWindow::FileListOwnsShortcutInput(",1)[0]
+        for token in ("ActivatePaneFromListTap(0,sender,args);",
+                      "ActivatePaneFromListTap(1,sender,args);",
+                      "args.OriginalSource()", "node!=view", "view.Items().IndexOf(row,index)",
+                      "shown.visibleRoute!=pane.routeIds[tab]", "if(side==1&&!window.model.split)return;"):
+            self.assertIn(token,block)
+        self.assertLess(block.index("view.Items().IndexOf(row,index)"),
+                        block.index("ActivatePane(side);"))
+
+    def test_list_tap_scope_on_synthetic_visual_tree(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("app/winui/MainWindow.xaml.cpp")
+        start=main.index("    void MainWindow::ActivatePaneFromListTap(")
+        end=main.index("    bool MainWindow::FileListOwnsShortcutInput(",start)
+        unit=r"""
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <string>
+namespace winrt { template<class T> T unbox_value(unsigned value){return value;} }
+struct Node { int kind{}; Node* parent=nullptr; Node* member=nullptr; unsigned tag=5; };
+template<int Kind=0> struct Ref {
+    static constexpr int kind=Kind;
+    Node* node{};
+    explicit operator bool() const {return node!=nullptr;}
+    template<int K> bool operator==(Ref<K> other) const {return node==other.node;}
+    template<class T> T try_as() const {
+        return T{node && (!T::kind || node->kind==T::kind) ? node : nullptr};
+    }
+    unsigned Tag() const {return node->tag;}
+    Ref Items() const {return *this;}
+    template<int K> bool IndexOf(Ref<K> item,std::uint32_t&) const {
+        return node->member==item.node;
+    }
+};
+using DependencyObject=Ref<>;
+using IInspectable=DependencyObject;
+using ListView=Ref<1>;
+using ListViewItem=Ref<2>;
+namespace Microsoft::UI::Xaml::Media {
+struct VisualTreeHelper {
+    static DependencyObject GetParent(DependencyObject item){return {item.node->parent};}
+};
+}
+namespace Input {
+struct TappedRoutedEventArgs {
+    Node* origin{};
+    bool handled{};
+    bool Handled() const {return handled;}
+    IInspectable OriginalSource() const {return {origin};}
+};
+}
+struct Folder { std::wstring parsingName=L"folder"; const Folder& snapshot() const {return *this;} };
+struct Pane {
+    unsigned active{};
+    std::array<Folder,1> tabs{};
+    std::array<unsigned,1> pending{0},routeIds{1};
+};
+struct ViewState { unsigned visibleRoute=1,visibleTab=0;std::wstring renderedFolder=L"folder"; };
+struct Model { int activePane=0;bool split=true;Pane panes[2]; };
+struct Window { unsigned identity=5;Model model;ViewState fileLists[2]; };
+struct MainWindow {
+    bool mClosing=false,mPopulatingFileLists=false;
+    int activated=0,refreshes=0;
+    Window window;
+    Node left{1},right{1},row{2,&right},itemChild{0,&row},blank{0,&right},
+        heading{2,&right,nullptr,0},stale{2,&right},foreign{1,&right},
+        nested{0,&foreign},detached{0};
+    MainWindow(){right.member=&row;}
+    const Window& ActiveWindowTab() const {return window;}
+    ListView LeftFiles(){return {&left};}
+    ListView RightFiles(){return {&right};}
+    void ActivatePane(int side){++activated;window.model.activePane=side;}
+    void QueueSelectionPresentationUpdate(){++refreshes;}
+    void ActivatePaneFromListTap(int,IInspectable const&,Input::TappedRoutedEventArgs const&);
+};
+""" + main[start:end] + r"""
+int main(){
+    auto check=[](auto source,auto setup,int calls){
+        MainWindow w;
+        setup(w);
+        w.ActivatePaneFromListTap(1,{&w.right},{source(w)});
+        assert(w.activated==calls && w.refreshes==calls);
+    };
+    auto none=[](auto&){};
+    auto row=[](auto& w){return &w.itemChild;};
+    check(row,none,1);
+    check([](auto& w){return &w.blank;},none,1);
+    check([](auto& w){return &w.right;},none,1);
+    check([](auto& w){return &w.heading;},[](auto& w){w.right.member=&w.heading;},1);
+    check([](auto& w){return &w.stale;},none,0);
+    check([](auto& w){return &w.detached;},none,0);
+    check([](auto& w){return &w.nested;},none,0);
+    check(row,[](auto& w){w.right.tag=6;},0);
+    check(row,[](auto& w){w.window.model.split=false;},0);
+    check(row,[](auto& w){w.mClosing=true;},0);
+    check(row,[](auto& w){w.window.model.panes[1].pending[0]=2;},0);
+    MainWindow wrong;
+    wrong.ActivatePaneFromListTap(1,{&wrong.left},{&wrong.itemChild});
+    assert(wrong.activated==0 && wrong.refreshes==0);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-list-tapped-") as directory:
+            temp=Path(directory)
+            fixture,exe=temp/"probe.cpp",temp/"probe.exe"
+            fixture.write_text(unit,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20",str(fixture),"-o",str(exe)],
+                                 text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=temp,text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_only_a_current_rendered_file_can_activate_other_pane(self):
         h=self.handler
         self.assertIn("for(auto const& candidate:args.AddedItems())",h)

@@ -5932,16 +5932,48 @@ namespace winrt::FlyExplorer::implementation
         IInspectable const& sender,Input::DoubleTappedRoutedEventArgs const& args)
     {OpenDoubleTappedFile(1,sender,args);}
     void MainWindow::OnLeftPaneTapped(
-        IInspectable const&,Input::TappedRoutedEventArgs const&)
-    {
-        if(ActiveWindowTab().model.activePane!=0)ActivatePane(0);
-        QueueSelectionPresentationUpdate();
-    }
+        IInspectable const& sender,Input::TappedRoutedEventArgs const& args)
+    {ActivatePaneFromListTap(0,sender,args);}
     void MainWindow::OnRightPaneTapped(
-        IInspectable const&,Input::TappedRoutedEventArgs const&)
+        IInspectable const& sender,Input::TappedRoutedEventArgs const& args)
+    {ActivatePaneFromListTap(1,sender,args);}
+    void MainWindow::ActivatePaneFromListTap(
+        int side,IInspectable const& sender,Input::TappedRoutedEventArgs const& args)
     {
-        if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);
-        QueueSelectionPresentationUpdate();
+        if(side<0||side>1||mClosing||mPopulatingFileLists||args.Handled())return;
+        const auto view=side==0?LeftFiles():RightFiles();
+        if(sender.try_as<ListView>()!=view)return;
+        const auto& window=ActiveWindowTab();
+        if(side==1&&!window.model.split)return;
+        const auto& pane=window.model.panes[side];
+        const auto& shown=window.fileLists[side];
+        const auto tab=pane.active;
+        if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+           tab>=pane.routeIds.size()||pane.pending[tab]||!pane.routeIds[tab]||
+           shown.visibleRoute!=pane.routeIds[tab]||shown.visibleTab!=tab||
+           shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return;
+        try{
+            const auto owner=view.Tag();
+            if(!owner||winrt::unbox_value<std::uint64_t>(owner)!=window.identity)return;
+        }catch(...){return;}
+
+        // A rejected row Tapped can still bubble to the ListView. The
+        // active view may accept blank space and group headers, but not
+        // recycled rows, a detached subtree, or an embedded foreign list.
+        auto node=args.OriginalSource().try_as<DependencyObject>();
+        ListViewItem row{nullptr};
+        for(int depth=0;node&&node!=view&&depth<64;++depth){
+            if(auto candidate=node.try_as<ListViewItem>();candidate&&!row)row=candidate;
+            if(node.try_as<ListView>())return;
+            node=Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(node);
+        }
+        if(node!=view)return;
+        if(row){
+            std::uint32_t index{};
+            if(!view.Items().IndexOf(row,index))return;
+        }
+        if(window.model.activePane!=side)ActivatePane(side);
+        if(ActiveWindowTab().model.activePane==side)QueueSelectionPresentationUpdate();
     }
     bool MainWindow::FileListOwnsShortcutInput(
         ListView const& view,Input::KeyRoutedEventArgs const& args)
