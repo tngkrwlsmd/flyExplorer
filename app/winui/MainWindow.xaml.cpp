@@ -1719,6 +1719,7 @@ namespace winrt::FlyExplorer::implementation
         if(id&&side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
         if(id)ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
         if(id)mFileOperations.invalidateRenameOwnerOnNavigation();
+        mNavigationLoadingRequest=id;
         if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
         else StatusText().Text(L"이 위치로 이동할 수 없습니다.");
         return id;
@@ -1742,6 +1743,7 @@ namespace winrt::FlyExplorer::implementation
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh)
             mFileOperations.invalidateRenameOwnerOnNavigation();
         if(id&&side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
+        mNavigationLoadingRequest=id;
         if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
         else StatusText().Text(L"폴더를 불러올 수 없습니다.");
     }
@@ -1899,6 +1901,9 @@ namespace winrt::FlyExplorer::implementation
             TraceG01OwnedStartup("RESULT_IGNORED");
             return;
         }
+        const bool ownsLoadingNotice=mNavigationLoadingRequest!=0&&
+            mNavigationLoadingRequest==completed.request;
+        if(ownsLoadingNotice)mNavigationLoadingRequest=0;
 #if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)
         // accept() has settled this exact native request. Only a successful
         // same-tab Refresh may resume the test-owned rename restore; all
@@ -2046,6 +2051,10 @@ namespace winrt::FlyExplorer::implementation
                 UpdateNavigationChrome();
                 if(!continuation)ScheduleFileMetadata(completed.side);
             }
+            if(ownsLoadingNotice&&completed.active&&!continuation&&
+               !acceptedSearchLocate&&completed.side==ActiveWindowTab().model.activePane&&
+               StatusText().Text()==L"폴더를 불러오는 중입니다.")
+                StatusText().Text(L"현재 폴더가 이미 열려 있습니다.");
             continueRestore();
             return;
         }
@@ -2277,8 +2286,10 @@ namespace winrt::FlyExplorer::implementation
         auto const& pane=model.panes[side];
         if(pane.active>=pane.routeIds.size()||pane.routeIds[pane.active]!=route)
             return;
-        if(changed==Change::Queued)
+        if(changed==Change::Queued){
+            mNavigationLoadingRequest=pane.pending[pane.active];
             StatusText().Text(L"폴더를 불러오는 중입니다.");
+        }
         else if(changed==Change::InvalidTarget)
             StatusText().Text(L"이 위치를 열 수 없습니다.");
         else if(changed==Change::SubmitFailed)

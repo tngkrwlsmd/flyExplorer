@@ -1,0 +1,56 @@
+// Replay the actual no-change completion branch against an in-memory window.
+#include <cstdint>
+#include <iostream>
+#include <string>
+
+struct Window {
+    using HString=std::wstring;
+    enum class Kind{NoChange,Failed};
+    struct Completion {bool active=true;int side=0;std::uint64_t request=7;Kind kind=Kind::NoChange;};
+    struct TextBlock {
+        HString text=L"폴더를 불러오는 중입니다.";
+        HString const& Text()const{return text;}
+        void Text(HString value){text=std::move(value);}
+    } status;
+    struct Tab{
+        struct{int activePane=0;}model;
+        struct{struct{bool afterRefresh=false;}fileCommandReveal;}fileLists[2];
+    } tab;
+    std::uint64_t mNavigationLoadingRequest=7;
+    int chrome=0,metadata=0,reveal=0,restore=0;
+    Tab& ActiveWindowTab(){return tab;}
+    TextBlock& StatusText(){return status;}
+    void UpdateNavigationChrome(){++chrome;}
+    void ScheduleFileMetadata(int){++metadata;}
+    void FillFiles(int){++reveal;}
+    void UpdateSelectionChrome(){}
+    void UpdateFooterSummary(){}
+    void Replay(Completion completed,bool continuation=false) {
+        const bool acceptedSearchLocate=tab.fileLists[completed.side].fileCommandReveal.afterRefresh;
+        auto reportSearchTargetNotShown=[&]{status.text=L"search result unavailable";};
+        auto continueRestore=[&]{++restore;};
+#include "navigation-nochange.inc"
+    }
+};
+int main(){
+    int failures=0;
+    for(int i=0;i<8;++i){
+        Window w;
+        Window::Completion c;
+        if(i==1)c.active=false;
+        if(i==2)c.side=1;
+        if(i==3)c.request=6;
+        if(i==4)w.status.text=L"new notice";
+        if(i==5)w.tab.fileLists[0].fileCommandReveal.afterRefresh=true;
+        if(i==6)w.mNavigationLoadingRequest=0;
+        if(i==7)c.kind=Window::Kind::Failed;
+        const auto initial=w.status.text;
+        w.Replay(c,i==6);
+        const bool okStatus=i==0?w.status.text==L"현재 폴더가 이미 열려 있습니다.":
+            i==5?w.status.text==L"search result unavailable":w.status.text==initial;
+        const bool okTicket=w.mNavigationLoadingRequest==(i==3?7:0);
+        const bool ok=okStatus&&okTicket&&(i==7||w.restore==1);
+        std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failures+=!ok;
+    }
+    return failures?1:0;
+}

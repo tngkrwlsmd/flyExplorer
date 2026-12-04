@@ -30,6 +30,30 @@ class NavigationSubmitChrome(unittest.TestCase):
         before=result.split('if(completed.kind==Kind::NoChange)',1)[0]
         self.assertIn('if(completed.active&&continuation)UpdateNavigationChrome();',before)
 
+    def test_same_folder_completion_replaces_only_its_own_loading_notice(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=CODE.split("void MainWindow::OnNativeResult(",1)[1]
+        start=code.index("        if(completed.kind==Kind::NoChange){")
+        finish=code.index("        // Completion.active",start)
+        body=code[start:finish]
+        owner="        const bool ownsLoadingNotice="
+        if owner in code:
+            offset=code.index(owner)
+            body=code[offset:code.index("#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)",offset)]+body
+        fixture=Path(__file__).with_name("native_navigation_nochange_status.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-nochange-status-") as tmp:
+            root=Path(tmp)
+            (root/"navigation-nochange.inc").write_text(body,encoding="utf-8")
+            exe=root/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                  "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),8)
+
     def test_history_completion_only_reports_for_its_current_view(self):
         compiler = shutil.which("g++")
         if not compiler:

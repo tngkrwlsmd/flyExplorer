@@ -401,6 +401,7 @@ namespace winrt::FlyExplorer::implementation
         bool mPopulatingTabs = false;
         bool mSuppressWindowTabRefresh = false;
         bool mClosing = false;
+        std::uint64_t mNavigationLoadingRequest=0;
         bool mPopulatingFileLists = false;
         void UpdateFooterSummary();
         void UpdateFileInfoPane();
