@@ -61,6 +61,7 @@ public:
         RestorePayload& payload,
         fxfile::previewtabs::WindowWorkspaceController& workspace);
 
+    void invalidatePendingRestore() noexcept;
     void prepareForClose() noexcept;
 
 private:

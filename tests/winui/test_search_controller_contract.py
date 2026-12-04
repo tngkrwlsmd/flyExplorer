@@ -547,7 +547,12 @@ class SearchControllerContracts(unittest.TestCase):
             reset = "void MainWindow::ResetInterruptedSearchPresentation(" + features.split(
                 "void MainWindow::ResetInterruptedSearchPresentation(", 1)[1].split(
                 "void MainWindow::CloseSearchPanel()", 1)[0]
+        session = src("app/winui/session_coordinator.cpp")
+        start = "void SessionCoordinator::invalidatePendingRestore() noexcept"
+        invalidation = start + session.split(start,1)[1].split(
+            "void SessionCoordinator::prepareForClose()",1)[0]
         code = r"""
+#include <atomic>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -562,7 +567,16 @@ enum class Visibility { Visible, Collapsed };
 struct Panel{::Visibility value=::Visibility::Visible;auto Visibility()const{return value;}};
 struct Button { bool value;bool IsEnabled()const{return value;}void IsEnabled(bool v){value=v;} };
 struct Label {std::wstring value=L"original";void Text(const wchar_t* v){value=v;}};
+struct SessionCoordinator {
+ struct State {std::atomic_uint64_t epoch{4},revision{17};} state;
+ State* state_=&state;
+ void invalidatePendingRestore() noexcept;
+ bool canPublish(std::uint64_t epoch) const {
+  return epoch==state.epoch.load()&&state.revision.load()==17;
+ }
+};
 struct MainWindow {
+ SessionCoordinator mSessionCoordinator;
  bool mClosing=false;
  struct Snapshot { std::wstring parsingName=L"C:/owned"; fxfile::shellnav::Location folder{true}; };
  struct FolderTab {Snapshot current;auto const& snapshot()const{return current;}};
@@ -598,7 +612,7 @@ struct MainWindow {
  std::uint64_t QueuePath(int,std::wstring,bool);
  void QueuePidl(int,fxfile::shellnav::Location,NavigationAction);
 };
-""" + reset + "std::uint64_t MainWindow::QueuePath(" + queue_path + "void MainWindow::QueuePidl(" + queue + r"""
+""" + invalidation + reset + "std::uint64_t MainWindow::QueuePath(" + queue_path + "void MainWindow::QueuePidl(" + queue + r"""
 int main(){
  int failures=0;
  auto check=[&](bool ok,const char* name){
@@ -632,6 +646,22 @@ int main(){
  MainWindow locate;locate.QueuePath(0,L"C:/another",true);
  check(locate.mSearchController.invalidations==0&&still(locate)&&locate.nav.parsing==1,
        "locate command may close its own panel after accepted different-folder navigation");
+ auto restore=[&](const MainWindow& w,bool shouldPublish,const char* name){
+  check(w.mSessionCoordinator.canPublish(4)==shouldPublish&&
+        w.mSessionCoordinator.state.revision.load()==17,name);
+ };
+ restore(active,false,"accepted foreground PIDL invalidates the late session");
+ restore(rejected,true,"rejected PIDL leaves the restore current");
+ restore(invalid,true,"invalid PIDL leaves the restore current");
+ restore(other,true,"background PIDL leaves the restore current");
+ restore(refresh,true,"a refresh leaves the restore current");
+ restore(typed,false,"accepted foreground path invalidates the late session");
+ restore(refused,true,"refused path leaves the restore current");
+ restore(background,true,"background path leaves the restore current");
+ restore(same,false,"an accepted search locate overrides the session");
+ restore(locate,false,"accepted different-folder locate overrides the session");
+ auto fresh=typed.mSessionCoordinator.state.epoch.fetch_add(1)+1;
+ check(typed.mSessionCoordinator.canPublish(fresh),"a newly requested restore may publish");
  return failures!=0;
 }
 """

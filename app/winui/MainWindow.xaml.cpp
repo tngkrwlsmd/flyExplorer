@@ -1720,6 +1720,8 @@ namespace winrt::FlyExplorer::implementation
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
         else if(side==1)TraceG01OwnedStartup(id?
             "RIGHT_SUBMIT_ACCEPTED":"RIGHT_SUBMIT_REJECTED");
+        if(id&&side==model.activePane)
+            mSessionCoordinator.invalidatePendingRestore();
         // A search locate command closes its own panel after this call
         // accepts the request, including its same-folder refresh path.
         if(id&&!refreshSearchTarget&&side==ActiveWindowTab().model.activePane){
@@ -1754,6 +1756,7 @@ namespace winrt::FlyExplorer::implementation
             mFileOperations.invalidateRenameOwnerOnNavigation();
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh&&
            side==ActiveWindowTab().model.activePane){
+            mSessionCoordinator.invalidatePendingRestore();
             mSearchController.invalidate();
             ResetInterruptedSearchPresentation(
                 L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
