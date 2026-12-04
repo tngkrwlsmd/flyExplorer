@@ -166,13 +166,49 @@ def run(*, win, element, focus, eventually, left, right, owned):
                "PX12 second Escape did not restore committed address", 8)
     print("PX12_GUI_KEYBOARD_CANDIDATE_UP_DOWN=PASS", flush=True)
 
-    stale = left / "PX12Vanishing"
+    # Cache a child in an inactive folder tab. Removing a direct child of
+    # the active folder races the failure message against an independent
+    # watcher refresh of that folder. The native filesystem watcher does not
+    # watch subtrees; the active panes can stay on their original fixtures.
+    def left_tabs():
+        tabs = element("LeftTabs").descendants(control_type="TabItem")
+        assert all(tab.element_info.process_id == pid for tab in tabs)
+        return tabs
+
+    assert len(left_tabs()) == 1
+    focus()
+    add_tab = element("NewTabButton").wrapper_object()
+    assert owned_foreground() and add_tab.element_info.process_id == pid
+    add_tab.iface_invoke.Invoke()
+    eventually(lambda: len(left_tabs()) == 2 and
+               left_tabs()[1].iface_selection_item.CurrentIsSelected and
+               committed(left) and has_row("readme.txt"),
+               "PX12 owned cache tab did not open", 12)
+    cache_folder = left / "Nested"
+    focus()
+    press("^l")
+    editor = element("AddressBox")
+    eventually(lambda: editor.has_keyboard_focus(), "PX12 cache editor not focused", 9)
+    editor.set_edit_text(str(cache_folder))
+    editor.set_focus()
+    eventually(lambda: editor.has_keyboard_focus(), "PX12 cache editor lost focus", 8)
+    press("{ENTER}")
+    eventually(lambda: committed(cache_folder) and has_row("PX12CachedVanishing"),
+               "PX12 owned child did not enter cache", 17)
+    assert owned_foreground()
+    left_tabs()[0].iface_selection_item.Select()
+    eventually(lambda: len(left_tabs()) == 2 and
+               left_tabs()[0].iface_selection_item.CurrentIsSelected and
+               committed(left) and has_row("readme.txt"),
+               "PX12 active pane did not leave cache folder", 12)
+
+    stale = left / "Nested" / "PX12CachedVanishing"
     assert stale.is_dir() and stale.is_relative_to(owned)
-    offer(str(left) + "\\PX12V", stale)
+    offer(str(cache_folder) + "\\PX12C", stale)
     print("PX12_GUI_STALE_CANDIDATE_OFFERED=PASS", flush=True)
 
-    # The candidate is already in a visible WinUI menu. Remove only the
-    # disposable empty folder; the asynchronous Shell open must now fail.
+    # Remove only the owned empty child. It is not a direct child of either
+    # active folder, and the cached inactive tab is not actively watched.
     stale.rmdir()
     assert not stale.exists() and candidate(stale) is not None
     invoke_candidate(stale)
@@ -185,7 +221,7 @@ def run(*, win, element, focus, eventually, left, right, owned):
                "PX12 missing real native Shell failed-navigation completion", 17)
     assert committed(left) and has_row("Nested") and has_row("readme.txt")
     assert not has_row("PX12OwnedDestination.txt")
-    assert len(element("LeftTabs").descendants(control_type="TabItem")) == 1
+    assert len(left_tabs()) == 2 and left_tabs()[0].iface_selection_item.CurrentIsSelected
     print("PX12_GUI_FAILED_CANDIDATE_PANE_RETAINED=PASS", flush=True)
 
     # Repeat with a real, known candidate. At the first observable moment
@@ -203,5 +239,5 @@ def run(*, win, element, focus, eventually, left, right, owned):
                has_row("PX12OwnedDestination.txt"),
                "PX12 actual successful candidate navigation not committed", 17)
     assert not has_row("readme.txt")
-    assert len(element("LeftTabs").descendants(control_type="TabItem")) == 1
+    assert len(left_tabs()) == 2 and left_tabs()[0].iface_selection_item.CurrentIsSelected
     print("PX12_GUI_VALID_CANDIDATE_NAVIGATED=PASS", flush=True)

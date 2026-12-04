@@ -33,5 +33,21 @@ class Px12GuiChromeContract(unittest.TestCase):
             self.assertNotIn(banned, s)
 
 
+    def test_stale_candidate_does_not_mutate_a_watched_parent(self):
+        s = source("tests/winui/test_px12_address_chrome_gui.py")
+        fixture = source("tests/winui/test_shell_gui.py")
+        self.assertIn('(inner/"PX12CachedVanishing").mkdir()', fixture)
+        deletion = s.split('stale = left / "Nested" / "PX12CachedVanishing"', 1)[1]
+        before = s.split('    stale = left / "Nested"', 1)[0]
+        self.assertIn('len(left_tabs()) == 2', before)
+        self.assertIn('committed(cache_folder)', before)
+        self.assertIn('committed(left) and has_row("readme.txt")', before)
+        self.assertIn('left_tabs()[0].iface_selection_item.CurrentIsSelected', before)
+        self.assertLess(deletion.index('offer('), deletion.index('stale.rmdir()'))
+        self.assertLess(deletion.index('stale.rmdir()'), deletion.index('invoke_candidate(stale)'))
+        self.assertLess(deletion.index('invoke_candidate(stale)'), deletion.index('기존 폴더는 유지됩니다'))
+        self.assertIn('open(entry.second.path.c_str(),false,kFilesAndFolders)',
+                      source("src/base/directory_watcher.cpp"))
+
 if __name__ == "__main__":
     unittest.main()
