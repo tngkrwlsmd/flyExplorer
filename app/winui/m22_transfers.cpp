@@ -1908,14 +1908,28 @@ void MainWindow::HandleFileShortcut(
   view.SelectAll();
   return;
  }
- if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  // Explorer Backspace is history navigation only while the file list owns
  // input. Text editors keep their own deletion behavior outside this route.
  if(!ctrl&&!shift&&!alt&&vk==Windows::System::VirtualKey::Back){
   if(mClosing||mFileOperations.pendingConfirmationToken())return;
+  auto const& origin=ActiveWindowTab();
+  if(side<0||side>1||(side==1&&!origin.model.split))return;
+  const auto window=origin.identity;
+  const auto tab=origin.model.panes[side].active;
+  const auto& routes=origin.model.panes[side].routeIds;
+  if(tab>=routes.size()||!routes[tab])return;
+  const auto route=routes[tab];
+  if(side!=origin.model.activePane)ActivatePane(side);
+  if(mClosing||mFileOperations.pendingConfirmationToken())return;
+  auto const& current=ActiveWindowTab();
+  if(current.identity!=window||current.model.activePane!=side||
+     (side==1&&!current.model.split))return;
+  auto const& pane=current.model.panes[side];
+  if(pane.active!=tab||tab>=pane.routeIds.size()||pane.routeIds[tab]!=route)return;
   OnBackClicked(nullptr,nullptr);
   args.Handled(true);return;
  }
+ if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  // Explorer Alt+Enter opens the selected items' canonical, nonmutating
  // Windows Properties verb through the same isolated Shell boundary.
  if(!ctrl&&!shift&&alt&&vk==Windows::System::VirtualKey::Enter){

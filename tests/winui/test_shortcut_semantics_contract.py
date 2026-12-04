@@ -111,6 +111,27 @@ class ShortcutSemanticsContract(unittest.TestCase):
         )[0]
         self.assertNotIn("VirtualKey::Back", root)
 
+    def test_backspace_never_navigates_a_different_or_replaced_pane(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = TRANSFERS.read_text(encoding="utf-8")
+        select_all_end = "  view.SelectAll();\n  return;\n }\n"
+        start = source.index(select_all_end, source.index("void MainWindow::HandleFileShortcut("))
+        start += len(select_all_end)
+        end = source.index(" // Explorer Alt+Enter", start)
+        fixture = Path(__file__).with_name("native_backspace_pane_ownership.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-backspace-owner-") as temp:
+            tmp = Path(temp)
+            (tmp/"backspace-ownership.inc").write_text(source[start:end], encoding="utf-8")
+            exe = tmp/"probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp), str(fixture),
+                                     "-o", str(exe)], text=True, capture_output=True, timeout=40)
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 13)
+
     def test_ctrl_d_recycles_only_from_file_list_with_existing_confirmation(self):
         source = compact(TRANSFERS.read_text(encoding="utf-8"))
         handler = source.split("void MainWindow::HandleFileShortcut(", 1)[1]
