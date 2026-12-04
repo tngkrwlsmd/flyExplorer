@@ -56,6 +56,30 @@ class SessionCoordinatorContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),9,result.stdout)
 
+    def test_accepted_window_tab_changes_invalidate_a_late_restore(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read(APP/"MainWindow.xaml.cpp")
+        coordinator=read(APP/"session_coordinator.cpp")
+        start="void SessionCoordinator::invalidatePendingRestore() noexcept"
+        invalidate=start+coordinator.split(start,1)[1].split(
+            "void SessionCoordinator::prepareForClose()",1)[0]
+        first="bool MainWindow::CreateWindowTab("
+        body=first+main.split(first,1)[1].split(
+            "void MainWindow::UpdateNavigationChrome()",1)[0]
+        fixture=Path(__file__).with_name("native_window_tab_restore_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-window-tab-restore-") as tmp:
+            root=Path(tmp)
+            (root/"window-tab-restore.inc").write_text(invalidate+body,encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),10)
+
     def test_name_width_from_older_sessions_matches_current_resize_range(self):
         compiler=shutil.which("g++")
         if not compiler:

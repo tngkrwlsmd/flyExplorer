@@ -4270,6 +4270,7 @@ namespace winrt::FlyExplorer::implementation
         if(!mWorkspace.canCreate())return false;
         SuspendActiveWindowTab();
         if(!mWorkspace.create())return false;
+        mSessionCoordinator.invalidatePendingRestore();
         const auto defaultView=static_cast<FileViewMode>(
             (std::clamp)(mPreferencesCoordinator.current().defaultViewMode,0,7));
         for(auto& list:ActiveWindowTab().fileLists)list.viewMode=defaultView;
@@ -4285,6 +4286,7 @@ namespace winrt::FlyExplorer::implementation
         if(mWorkspace.isActive(index))return true;
         SuspendActiveWindowTab();
         if(!mWorkspace.activate(index))return false;
+        mSessionCoordinator.invalidatePendingRestore();
         ApplyActiveWindowTab(L"창 탭을 전환했습니다.");
         return true;
     }
@@ -4295,6 +4297,7 @@ namespace winrt::FlyExplorer::implementation
         if(closingActive)SuspendActiveWindowTab();
         ReleaseWindowTabRoutes(mWorkspace.state(index));
         if(!mWorkspace.close(index))return false;
+        mSessionCoordinator.invalidatePendingRestore();
         mFileOperations.invalidateRenameOwnerOnNavigation();
         if(closingActive)ApplyActiveWindowTab(L"창 탭을 닫았습니다.");
         else RefreshWindowTabs();
