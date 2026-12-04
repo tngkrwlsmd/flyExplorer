@@ -156,11 +156,13 @@ fire_and_forget MainWindow::StartFileRowDragAsync(
  }
 }
 void MainWindow::OnFileRowPointerReleased(
- int side,IInspectable const&,
+ int side,IInspectable const& sender,
  Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args){
- if(mFileRowPointerArmed&&side==mFileRowPointerSide&&
-    args.Pointer().PointerId()==mFileRowPointerId)
-  ResetFileRowPointerDrag();
+ if(!mFileRowPointerArmed||side!=mFileRowPointerSide||
+    args.Pointer().PointerId()!=mFileRowPointerId)return;
+ // A delayed release from a replaced row can reuse this pointer ID.
+ const auto row=sender.try_as<UIElement>();
+ if(row&&row==mFileRowPointerElement)ResetFileRowPointerDrag();
 }
 void MainWindow::OnFileDragItemsStarting(
  IInspectable const& sender,DragItemsStartingEventArgs const& args){

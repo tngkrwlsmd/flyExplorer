@@ -2,6 +2,9 @@
 
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +16,26 @@ def compact(text: str) -> str:
 
 
 class OutboundDragContract(unittest.TestCase):
+    def test_late_release_only_resets_the_armed_row(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        src = SOURCE.read_text(encoding="utf-8")
+        start = src.index("void MainWindow::OnFileRowPointerReleased(")
+        end = src.index("void MainWindow::OnFileDragItemsStarting(", start)
+        fixture = Path(__file__).with_name("native_file_drag_release.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-file-drag-release-") as folder:
+            tmp = Path(folder)
+            (tmp / "file-drag-release.inc").write_text(src[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 7)
+
     def test_row_drag_keeps_private_payload_and_adds_standard_storage_items(self):
         source = compact(SOURCE.read_text(encoding="utf-8"))
         row = source[source.index("void MainWindow::OnFileRowDragStarting"):]
