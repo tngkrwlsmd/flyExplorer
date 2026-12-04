@@ -174,16 +174,17 @@ class LargeFolderStreamingContracts(unittest.TestCase):
         self.assertLess(check,merge.index("nameIndex_[page.baseOffset+i]=IndexedItem"))
         self.assertIn("return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);",merge[check:])
 
-    def test_new_index_page_rejects_duplicate_filesystem_paths(self):
+    def test_index_rejects_duplicate_filesystem_paths(self):
         compiler=shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         source=read("src/base/shell_navigation_core.cpp")
-        start=source.index("HRESULT Session::mergeIndexPage(")
+        start=source.index("std::vector<IndexedItem> Session::buildIndex(")
         end=source.index("void Session::replaceCurrent(",start)
         fixture=r"""
 #include <algorithm>
 #include <cassert>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -202,10 +203,20 @@ struct Snapshot{
 };
 struct Session{
     std::vector<IndexedItem> nameIndex_;
+    static std::vector<IndexedItem> buildIndex(Snapshot const&);
     HRESULT mergeIndexPage(Snapshot const&) noexcept;
 };
 """ + source[start:end] + r"""
 int main(){
+    const auto initial=Session::buildIndex({0,4,{
+        {L"lower",L"C:/owned/a"},{L"upper",L"C:/owned/A"},
+        {L"virtual",L"shell:virtual",false},{L"virtual",L"shell:virtual",false}}});
+    assert(initial.size()==4);
+    bool rejected=false;
+    try{
+        (void)Session::buildIndex({0,2,{{L"old",L"C:/owned/a"},{L"dup",L"C:/owned/a"}}});
+    }catch(std::invalid_argument const&){rejected=true;}
+    assert(rejected && "a duplicate in the initial snapshot cannot seed the index");
     Session model;
     constexpr std::size_t limit=20500;
     for(std::size_t base=0;base<limit;){

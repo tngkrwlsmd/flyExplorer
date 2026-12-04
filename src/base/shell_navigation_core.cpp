@@ -180,9 +180,15 @@ std::vector<IndexedItem> Session::buildIndex(Snapshot const& snapshot)
         throw std::invalid_argument("initial Shell snapshot must start at zero");
     std::vector<IndexedItem> index;
     index.reserve(snapshot.children.size());
-    for(auto const& child:snapshot.children)
+    std::unordered_set<std::wstring_view> paths;
+    paths.reserve(snapshot.children.size());
+    for(auto const& child:snapshot.children){
+        if(child.isFileSystem()&&!child.parsingName.empty()&&
+           !paths.emplace(child.parsingName).second)
+            throw std::invalid_argument("duplicate filesystem path in initial Shell snapshot");
         index.push_back(IndexedItem{
             child.label,child.parsingName,child.attributes});
+    }
     return index;
 }
 
@@ -460,7 +466,8 @@ HRESULT Session::commit(Location next,bool record) noexcept {
         }
         replaceCurrent(std::move(fresh),std::move(freshIndex));
         return S_OK;
-    } catch(...) {return E_OUTOFMEMORY;}
+    }catch(std::invalid_argument const&){return E_INVALIDARG;}
+    catch(...) {return E_OUTOFMEMORY;}
 }
 HRESULT Session::open(std::wstring const& parsingName) noexcept {
     if(parsingName.empty())return E_INVALIDARG;
@@ -495,7 +502,8 @@ HRESULT Session::refresh() noexcept {
         auto freshIndex=buildIndex(fresh);
         replaceCurrent(std::move(fresh),std::move(freshIndex));
         return S_OK;
-    }catch(std::bad_alloc const&){return E_OUTOFMEMORY;}
+    }catch(std::invalid_argument const&){return E_INVALIDARG;}
+    catch(std::bad_alloc const&){return E_OUTOFMEMORY;}
     catch(...){return E_FAIL;}
 }
 HRESULT Session::back() noexcept {
@@ -509,7 +517,8 @@ HRESULT Session::back() noexcept {
         replaceCurrent(std::move(fresh),std::move(freshIndex));
         back_.pop_back();
         return S_OK;
-    }catch(...) {return E_OUTOFMEMORY;}
+    }catch(std::invalid_argument const&){return E_INVALIDARG;}
+    catch(...) {return E_OUTOFMEMORY;}
 }
 HRESULT Session::forward() noexcept {
     if(forward_.empty())return S_FALSE;
@@ -522,7 +531,8 @@ HRESULT Session::forward() noexcept {
         replaceCurrent(std::move(fresh),std::move(freshIndex));
         forward_.pop_back();
         return S_OK;
-    }catch(...) {return E_OUTOFMEMORY;}
+    }catch(std::invalid_argument const&){return E_INVALIDARG;}
+    catch(...) {return E_OUTOFMEMORY;}
 }
 HRESULT Session::up() noexcept {
     if(!current_.folder.valid() || ILIsEmpty(current_.folder.get()))
