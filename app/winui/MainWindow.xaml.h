@@ -512,6 +512,7 @@ namespace winrt::FlyExplorer::implementation
         // Column widths are pane-local, but stale events must not cross views.
         std::uint64_t mDetailColumnPointerWindowIdentity=0;
         std::size_t mDetailColumnPointerPaneTab=0;
+        std::uint64_t mDetailColumnPointerRoute=0;
         std::uint32_t mDetailColumnPointerId=0;
         std::uint64_t mBackgroundContextMenuGeneration=0;
         LONG mDetailColumnPointerLastScreenX=0;

@@ -1632,6 +1632,7 @@ namespace winrt::FlyExplorer::implementation
         mDetailColumnPointerColumn=-1;
         mDetailColumnPointerWindowIdentity=0;
         mDetailColumnPointerPaneTab=0;
+        mDetailColumnPointerRoute=0;
         try{if(mDetailColumnDragTimer)mDetailColumnDragTimer.Stop();}catch(...){}
         try{if(mFileRowDragTimer)mFileRowDragTimer.Stop();}catch(...){}
         try{if(mOwnedSearchVisualTimer)mOwnedSearchVisualTimer.Stop();}catch(...){}
@@ -2727,9 +2728,11 @@ namespace winrt::FlyExplorer::implementation
         if(ActiveWindowTab().model.activePane!=side)ActivatePane(side);
         // The timer must never resize whichever workspace happens to be
         // active after a later WindowTab/PaneTab/pane transition.
+        auto const& pane=ActiveWindowTab().model.panes[side];
+        if(pane.active>=pane.routeIds.size())return;
         mDetailColumnPointerWindowIdentity=ActiveWindowTab().identity;
-        mDetailColumnPointerPaneTab=
-            ActiveWindowTab().model.panes[side].active;
+        mDetailColumnPointerPaneTab=pane.active;
+        mDetailColumnPointerRoute=pane.routeIds[pane.active];
         mDetailColumnPointerId=args.Pointer().PointerId();
         mDetailColumnPointerDrag=true;
         mDetailColumnPointerSide=side;
@@ -2773,6 +2776,10 @@ namespace winrt::FlyExplorer::implementation
            ActiveWindowTab().model.activePane!=mDetailColumnPointerSide||
            ActiveWindowTab().model.panes[mDetailColumnPointerSide].active!=
                mDetailColumnPointerPaneTab||
+           mDetailColumnPointerPaneTab>=
+               ActiveWindowTab().model.panes[mDetailColumnPointerSide].routeIds.size()||
+           ActiveWindowTab().model.panes[mDetailColumnPointerSide].
+               routeIds[mDetailColumnPointerPaneTab]!=mDetailColumnPointerRoute||
            ActiveWindowTab().fileLists[mDetailColumnPointerSide].viewMode!=
                FileViewMode::Details||
            DetailLayoutProfile(mDetailColumnPointerSide)<

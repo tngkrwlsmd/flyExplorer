@@ -27,10 +27,10 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
         self.assertIn(
             "mDetailColumnPointerWindowIdentity=ActiveWindowTab().identity;", press
         )
-        self.assertIn(
-            "mDetailColumnPointerPaneTab=\n"
-            "            ActiveWindowTab().model.panes[side].active;", press
-        )
+        self.assertIn("mDetailColumnPointerPaneTab=pane.active;", press)
+        self.assertIn("mDetailColumnPointerRoute=pane.routeIds[pane.active];", press)
+        self.assertLess(press.index("pane.active>=pane.routeIds.size()"),
+                        press.index("mDetailColumnPointerRoute="))
         self.assertLess(
             press.index("mDetailColumnPointerWindowIdentity="),
             press.index("mDetailColumnPointerDrag=true;"),
@@ -83,6 +83,26 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
             "state.sizeColumnWidth+delta,64.0,180.0",
         ):
             self.assertIn(prior_limit, body)
+
+    def test_reused_tab_slot_cannot_move_the_new_tab_columns(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = read("MainWindow.xaml.cpp")
+        begin = source.index("    void MainWindow::ApplyDetailColumnPointerPosition()")
+        end = source.index("    LRESULT CALLBACK MainWindow::OnDetailColumnCursorMessage(", begin)
+        with tempfile.TemporaryDirectory(prefix="fly-pane-route-drag-") as folder:
+            temp = Path(folder)
+            (temp/"column-apply.inc").write_text(source[begin:end], encoding="utf-8")
+            fixture = Path(__file__).with_name("native_detail_column_route.cpp")
+            exe = temp/"probe.exe"
+            cc = subprocess.run([compiler, "-std=c++20", "-I", folder,
+                                 str(fixture), "-o", str(exe)], text=True,
+                                capture_output=True, timeout=45)
+            self.assertEqual(cc.returncode, 0, cc.stdout+cc.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 4)
 
     def test_release_only_finishes_drag_for_initiating_pointer(self):
         compiler=shutil.which("g++")
