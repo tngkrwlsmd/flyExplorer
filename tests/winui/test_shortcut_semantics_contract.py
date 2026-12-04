@@ -364,6 +364,20 @@ class ShortcutSemanticsContract(unittest.TestCase):
         self.assertEqual(root.count("VirtualKey::F5"), 1)
         self.assertEqual(root.count("if(refreshAlias){"), 1)
 
+    def test_manual_refresh_does_not_supersede_active_navigation(self):
+        window = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        refresh = window.split("if(refreshAlias){", 1)[1].split(
+            "if(!control&&!shift&&!alt&&", 1)[0]
+        guard = refresh.split("if(pane.active>=pane.tabs.size()", 1)[1].split(
+            "auto const& current=", 1)[0]
+        self.assertIn("pane.active>=pane.pending.size()", guard)
+        self.assertIn("pane.pending[pane.active]", guard)
+        self.assertIn("args.Handled(true);", guard)
+        self.assertIn("return;", guard)
+        self.assertNotIn("StatusText()", guard)
+        self.assertLess(refresh.index("auto const& current="),
+                        refresh.index("ui->QueuePidl(side,"))
+
     def test_f5_is_window_preview_refresh_not_file_transfer(self):
         window = compact(WINDOW.read_text(encoding="utf-8"))
         preview = window.split("RootShell().PreviewKeyDown(", 1)[1].split(

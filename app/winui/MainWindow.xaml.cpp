@@ -829,6 +829,14 @@ namespace winrt::FlyExplorer::implementation
                     if(auto ui=nativeWeak.get()){
                         const int side=ui->ActiveWindowTab().model.activePane;
                         auto const& pane=ui->ActiveWindowTab().model.panes[side];
+                        // A refresh of the previously committed folder must
+                        // not supersede navigation awaiting its native result.
+                        if(pane.active>=pane.tabs.size()||
+                           pane.active>=pane.pending.size()||
+                           pane.pending[pane.active]){
+                            args.Handled(true);
+                            return;
+                        }
                         auto const& current=pane.tabs[pane.active].snapshot();
                         if(current.folder.valid()){
                             ui->QueuePidl(side,
