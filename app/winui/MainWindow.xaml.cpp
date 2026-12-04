@@ -3384,7 +3384,12 @@ namespace winrt::FlyExplorer::implementation
         for(auto const& old:view.SelectedItems()){
             auto row=old.try_as<ListViewItem>();
             if(!row||!row.Tag())continue;
-            const auto logical=winrt::unbox_value<std::uint64_t>(row.Tag());
+            // A selection event can retain a row the current list discarded.
+            std::uint32_t currentIndex{};
+            if(!view.Items().IndexOf(old,currentIndex))continue;
+            std::uint64_t logical{};
+            try{logical=winrt::unbox_value<std::uint64_t>(row.Tag());}
+            catch(...){continue;}
             auto const& renderedState=ActiveWindowTab().fileLists[side];
             auto found=std::find(
                 renderedState.renderedLogical.begin(),

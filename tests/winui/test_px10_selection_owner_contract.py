@@ -25,6 +25,24 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
             "void MainWindow::FillFiles(int side)",1)[1].split(
             "std::wstring MainWindow::WindowTabLabel(",1)[0]
 
+    def test_restore_captures_only_live_selected_rows_with_numeric_tags(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start=self.fill.index("        if(sameRenderedFolder&&!revealAfterRefresh)")
+        end=self.fill.index("        view.Items().Clear();",start)
+        fixture=Path(__file__).with_name("native_selection_restoration_rows.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-selection-restore-") as tmp:
+            root=Path(tmp)
+            (root/"selection-restoration.inc").write_text(self.fill[start:end],encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),9)
+
     def test_delayed_selection_must_match_active_workspace_and_route(self):
         h=self.handler
         for guard in (
