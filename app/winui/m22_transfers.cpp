@@ -1230,6 +1230,8 @@ void MainWindow::OnTransferCompleted(
 
 }
 bool MainWindow::CopySelectedToWindowsClipboard(int side,bool cut,bool pathsOnly){
+ // A list rebuild can dispatch a menu or key event while rows are incomplete.
+ if(pathsOnly&&mPopulatingFileLists)return false;
  if(mClosing||side<0||side>1||(pathsOnly&&cut)||mFileOperations.busy()||
     mFileOperations.pendingConfirmationToken())return false;
  auto const& window=ActiveWindowTab();

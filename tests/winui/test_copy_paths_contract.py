@@ -1,5 +1,8 @@
 """Copy-as-path has explicit input, current ownership and a text-only writer."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -8,6 +11,66 @@ APP=ROOT/'app/winui'
 
 
 class CopyPathsContract(unittest.TestCase):
+    def test_path_copy_during_rebuild_stops_before_reading_the_list(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(APP/"m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        begin=source.index("bool MainWindow::CopySelectedToWindowsClipboard(")
+        end=source.index(" auto const& window=ActiveWindowTab();",begin)
+        shim=r"""
+#include <iostream>
+struct Operation {
+ bool running=false,confirmation=false;
+ bool busy() const{return running;}
+ unsigned pendingConfirmationToken() const{return confirmation?1:0;}
+};
+struct MainWindow {
+ bool mClosing=false,mPopulatingFileLists=false;
+ Operation mFileOperations;
+ int readOrPublish=0;
+ bool CopySelectedToWindowsClipboard(int,bool,bool);
+};
+""" + source[begin:end] + r"""
+ ++readOrPublish;
+ return true;
+}
+int main(){
+ int failures=0;
+ for(int i=0;i<10;++i){
+  MainWindow w;
+  w.mPopulatingFileLists=i==1||i==2||i==3||i==9;
+  w.mClosing=i==4;
+  w.mFileOperations.running=i==5;
+  w.mFileOperations.confirmation=i==6;
+  int side=i==7?-1:i==8?2:i==9?1:0;
+  bool cut=i==3,pathsOnly=i!=2;
+  bool allowed=i==0||i==2;
+  bool pass=w.CopySelectedToWindowsClipboard(side,cut,pathsOnly)==allowed&&
+            w.readOrPublish==(allowed?1:0);
+  if(i==1){
+   w.mPopulatingFileLists=false;
+   const bool retry=w.CopySelectedToWindowsClipboard(side,false,true);
+   pass=pass&&retry&&w.readOrPublish==1;
+  }
+  failures+=!pass;
+  std::cout<<(pass?"PASS ":"FAIL ")<<i<<'\n';
+ }
+ return failures?1:0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-copy-rebuild-") as tmp:
+            root=Path(tmp)
+            cpp=root/"copy-rebuild.cpp"
+            cpp.write_text(shim,encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20",str(cpp),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),10)
+
     def test_explicit_file_menu_and_ctrl_shift_c_are_distinct_from_file_copy(self):
         code=(APP/'m22_transfers.cpp').read_text(encoding='utf-8')
         menu=code.split('menu.Items().Append(make(L"경로 복사"',1)[1].split('menu.Items().Append(make',1)[0]
