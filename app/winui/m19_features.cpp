@@ -1168,6 +1168,9 @@ void MainWindow::OnLocateSearchMatch(
         .fileCommandReveal;
     reveal.clear();
     reveal.target=match;
+    // A search result already carries the native item path. Do not select a
+    // case-distinct sibling if that exact item is no longer rendered.
+    reveal.exactTarget=true;
     reveal.folder=std::move(containingFolder);
     reveal.route=mSearchResultContext.route;
     reveal.tab=mSearchResultContext.tab;

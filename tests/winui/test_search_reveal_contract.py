@@ -79,6 +79,61 @@ class SearchRevealContracts(unittest.TestCase):
         arm = commands.split("auto& reveal=ActiveWindowTab().fileLists[side].fileCommandReveal;", 1)[1]
         self.assertLess(arm.index("reveal.clear();"), arm.index("reveal.target=completion.result.target;"))
 
+    def test_rendered_search_target_does_not_select_case_variant(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        ui = src("app/winui/MainWindow.xaml.cpp")
+        condition = ui.split("if(revealAfterRefresh&&!itemParsing.empty()&&", 1)[1].split("){", 1)[0]
+        state = src("app/winui/file_list_state.h")
+        value = "struct FileCommandReveal final {" + state.split("struct FileCommandReveal final {", 1)[1].split("} fileCommandReveal{};", 1)[0] + "};"
+        locate = src("app/winui/m19_features.cpp").split("    reveal.target=match;", 1)[1].split("    CloseSearchPanel();", 1)[0]
+        code = "#include <string>\n#include <cstdint>\n#include <cstddef>\n#include <cwctype>\n#include <cassert>\n" + value + r"""
+constexpr int TRUE=1, CSTR_EQUAL=2;
+int CompareStringOrdinal(const wchar_t* a,int,const wchar_t* b,int,int){
+ while(*a&&*b&&std::towlower(*a)==std::towlower(*b)){++a;++b;}
+ return !*a&&!*b?CSTR_EQUAL:1;
+}
+bool picks(const FileCommandReveal& reveal,const std::wstring& itemParsing){
+ const struct { FileCommandReveal fileCommandReveal; } state{reveal};
+ const bool revealAfterRefresh=reveal.afterRefresh;
+ return revealAfterRefresh&&!itemParsing.empty()&&
+""" + condition + r""";
+}
+int main(int argc,char** argv){
+ assert(argc==2);
+ FileCommandReveal reveal;
+ const std::wstring match=L"C:\\Owned\\Report.txt";
+ auto containingFolder=std::wstring(L"C:\\Owned");
+ const struct { std::uint64_t route; std::size_t tab; } mSearchResultContext{7,2};
+ const std::uint64_t request=91;
+ reveal.target=match;""" + locate + r"""
+ if(*argv[1]=='0'){assert(!picks(reveal,match));return 0;}
+ reveal.completeNavigation(91,7,2,true,true);
+ switch(*argv[1]){
+ case '1': assert(picks(reveal,match));break;
+ case '2': assert(!picks(reveal,L"C:\\Owned\\report.txt"));break;
+ case '3': assert(!picks(reveal,L"C:\\Owned\\Report.txt.bak"));break;
+ case '4': assert(!picks(reveal,L""));break;
+ case '5': assert(!picks(reveal,L"C:\\Elsewhere\\Report.txt"));break;
+ case '6':
+  reveal.clear();reveal.target=match;reveal.afterRefresh=true;
+  assert(picks(reveal,L"C:\\Owned\\report.txt"));break;
+ case '7': assert(picks(reveal,match)+picks(reveal,L"C:\\Owned\\REPORT.txt")==1);break;
+ }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-reveal-identity-") as directory:
+            source = Path(directory) / "reveal.cpp"
+            binary = Path(directory) / "reveal"
+            source.write_text(code, encoding="utf-8")
+            built = subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic", str(source), "-o", str(binary)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            for scenario in range(8):
+                with self.subTest(scenario=scenario):
+                    run = subprocess.run([str(binary), str(scenario)], cwd=directory, capture_output=True, text=True, timeout=5)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_actual_one_shot_state_compiles_and_rejects_stale_results(self):
         compiler = shutil.which("g++")
         if not compiler:

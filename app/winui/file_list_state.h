@@ -99,6 +99,7 @@ struct PaneState final {
         std::size_t tab=0;
         std::uint64_t navigationRequest=0;
         bool afterRefresh=false;
+        bool exactTarget=false;
         void clear() noexcept {
             target.clear();
             folder.clear();
@@ -106,6 +107,7 @@ struct PaneState final {
             tab=0;
             navigationRequest=0;
             afterRefresh=false;
+            exactTarget=false;
         }
         void completeNavigation(std::uint64_t request,
             std::uint64_t currentRoute,std::size_t currentTab,
