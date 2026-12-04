@@ -18,10 +18,7 @@ class LargeFolderStreamingContracts(unittest.TestCase):
         main=read("app/winui/MainWindow.xaml.cpp")
         queue=main[main.index("    bool MainWindow::QueueNextFolderPage("):
                    main.index("    void MainWindow::UpdateWatch(")]
-        start=main.index("        const bool historyStatusOwner=")
-        marker=main.rfind("        // Completion.active refers",0,start)
-        if marker>=0 and start-marker<450:
-            start=marker
+        start=main.index("        const bool pageStatusOwner=")
         terminal=main[start:main.index(
             "        if(completed.kind==Kind::Applied&&completed.active&&",start)]
         fixture=Path(__file__).with_name("native_folder_page_status.cpp")
@@ -35,7 +32,7 @@ class LargeFolderStreamingContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),16)
+            self.assertEqual(result.stdout.count("PASS "),25)
 
     def test_global_stream_queues_before_rebuilding_rows_but_settles_failures(self):
         main=read("app/winui/MainWindow.xaml.cpp")

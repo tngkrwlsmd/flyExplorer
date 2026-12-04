@@ -2078,10 +2078,6 @@ namespace winrt::FlyExplorer::implementation
         // A background pane can still settle data, but not the shared status.
         const bool pageStatusOwner=completed.active&&
             completed.side==ActiveWindowTab().model.activePane;
-        const bool historyStatusOwner=
-            (completed.action!=Action::Back&&completed.action!=Action::Forward&&
-             completed.action!=Action::Up)||
-            (completed.active&&completed.side==ActiveWindowTab().model.activePane);
         if(completed.kind==Kind::Failed){
             if(completed.active&&continuation){
                 auto& state=ActiveWindowTab().fileLists[completed.side];
@@ -2099,7 +2095,7 @@ namespace winrt::FlyExplorer::implementation
                         L"추가 폴더 항목을 불러오지 못했습니다. 이미 불러온 항목은 유지됩니다.");
                 return;
             }
-            if(completed.active&&!staleSearchPresentation&&historyStatusOwner){
+            if(pageStatusOwner&&!staleSearchPresentation){
                 if(completed.timedOut)
                     StatusText().Text(
                         L"Shell 폴더가 4.5초씩 두 번 응답하지 않았습니다. "
@@ -2134,7 +2130,7 @@ namespace winrt::FlyExplorer::implementation
                 return;
             }
             if(continuation)return; // An inactive folder tab has no page status.
-            if(!staleSearchPresentation&&historyStatusOwner)
+            if(pageStatusOwner&&!staleSearchPresentation)
                 StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
             if(completed.active)UpdateNavigationChrome();
             continueRestore();

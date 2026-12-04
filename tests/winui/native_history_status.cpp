@@ -54,7 +54,7 @@ int main(){
  check({Kind::Rejected, Action::Back, 1, false},false,0,"inactive tab rejection");
  check({Kind::Failed, Action::Forward, 1, true},false,1,"active forward failure");
  check({Kind::Rejected, Action::Back, 1, true},false,1,"active back rejection");
- check({Kind::Failed, Action::Open, 0, true},false,1,"unrelated action unchanged");
+ check({Kind::Failed, Action::Open, 0, true},false,0,"background open failure");
  check({Kind::Rejected, Action::Back, 1, true},true,0,"stale search guard unchanged");
  check({Kind::Failed, Action::Up, 0, true},false,0,"background pane up failure");
  check({Kind::Rejected, Action::Up, 1, false},false,0,"inactive folder tab up rejection");

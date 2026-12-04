@@ -84,10 +84,10 @@ struct MainWindow {
 #include "folder-page-queue.inc"
 int main(){
  int failed=0;
- for(int k=0;k<16;++k){
+ for(int k=0;k<25;++k){
   MainWindow w;
   const bool visible=k%2==0;
-  w.w.model.activePane=visible?0:1;
+  w.w.model.activePane=(visible||k>=14)?0:1;
   bool ok=false;
   if(k<8){
    const bool back=k>=4;
@@ -105,9 +105,30 @@ int main(){
    // generic navigation failure, even in the currently selected pane.
    w.Apply({Kind::Rejected,Action::Continue,0,false});
    ok=w.fills==0&&w.status==L"current";
-  }else{
+  }else if(k==15){
    w.Apply({Kind::Rejected,Action::Open,1,true});
+   ok=w.fills==0&&w.status==L"current";
+  }else if(k==16){
+   w.Apply({Kind::Rejected,Action::Open,0,false});
+   ok=w.fills==0&&w.status==L"current";
+  }else if(k==17){
+   w.Apply({Kind::Rejected,Action::Open,0,true});
    ok=w.fills==0&&w.status!=L"current";
+  }else if(k==18){
+   w.Apply({Kind::Failed,Action::Open,1,true});
+   ok=w.fills==0&&w.metadata==1&&w.status==L"current";
+  }else if(k==19){
+   w.Apply({Kind::Failed,Action::Open,0,false});
+   ok=w.fills==0&&w.metadata==0&&w.status==L"current";
+  }else if(k<23){
+   const bool timedOut=k==21,network=k==22;
+   w.Apply({Kind::Failed,Action::Open,0,true,timedOut,network});
+   const auto expected=timedOut?L"4.5":network?L"권한":L"Shell";
+   ok=w.fills==0&&w.metadata==1&&w.status.find(expected)!=std::wstring::npos;
+  }else{
+   const int side=k==23?1:0;
+   w.Apply({Kind::Failed,Action::Back,side,true});
+   ok=w.fills==0&&w.metadata==1&&(w.status!=L"current")== (side==0);
   }
   failed+=!ok;
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
