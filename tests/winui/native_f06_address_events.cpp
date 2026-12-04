@@ -74,7 +74,7 @@ struct MainWindow {
  int focused=0;Cell panel,display,box,status,home;Rows rows;Queue queue;
  bool acceptFolder=true;
  int folderAttempts=0;
- struct {void reset(int){}} mWorkspaceRestore;
+ struct {int resets=0,side=-1;void reset(int value){++resets;side=value;}} mWorkspaceRestore;
  hstring lastOpened;
  struct Active {
   std::uint64_t identity=1;
@@ -314,6 +314,27 @@ int main(){
   check(z.box.text==L"committed"&&z.box.opacity==0&&
         z.panel.value==Visibility::Collapsed,
         "programmatic committed address repopulated closed editor suggestions");
+ }
+ {
+  MainWindow z;
+  z.home.value=Visibility::Visible;
+  z.state.model.activePane=1;
+  z.acceptFolder=false;
+  check(!z.OpenFolder(L"folder")&&z.folderAttempts==1&&
+        z.home.value==Visibility::Visible&&z.mWorkspaceRestore.resets==0,
+        "rejected folder collapsed Home or reset its retained restore queue");
+  z.acceptFolder=true;
+  check(z.OpenFolder(L"folder")&&z.home.value==Visibility::Collapsed&&
+        z.mWorkspaceRestore.resets==1&&z.mWorkspaceRestore.side==1,
+        "accepted folder did not close Home or did not reset its own pane");
+ }
+ {
+  MainWindow z;
+  z.home.value=Visibility::Visible;
+  z.mClosing=true;
+  check(!z.OpenFolder(L"folder")&&z.folderAttempts==0&&
+        z.home.value==Visibility::Visible&&z.mWorkspaceRestore.resets==0,
+        "closing window still submitted navigation");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";

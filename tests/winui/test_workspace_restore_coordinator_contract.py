@@ -60,7 +60,11 @@ class WorkspaceRestoreCoordinatorContracts(unittest.TestCase):
         core=src("app/winui/MainWindow.xaml.cpp")
         self.assertIn("mWorkspaceRestore.reset();",core)
         self.assertGreaterEqual(core.count("mWorkspaceRestore.reset("),4)
-        self.assertIn("mWorkspaceRestore.reset(ActiveWindowTab().model.activePane)",core)
+        open_folder=core.split("bool MainWindow::OpenFolder(",1)[1].split(
+            "void MainWindow::ActivatePane(",1)[0]
+        self.assertIn("const int side=ActiveWindowTab().model.activePane;",open_folder)
+        self.assertLess(open_folder.index("if(!QueuePath(side,path))return false;"),
+                        open_folder.index("mWorkspaceRestore.reset(side);"))
         self.assertIn("mWorkspaceRestore.reset(side)",core)
 
     def test_project_and_native_fixture_link_coordinator(self):

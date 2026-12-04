@@ -4509,10 +4509,14 @@ namespace winrt::FlyExplorer::implementation
     }
     bool MainWindow::OpenFolder(std::wstring const& path)
     {
-        if(path.empty())return false;
+        if(mClosing||path.empty())return false;
+        const int side=ActiveWindowTab().model.activePane;
+        if(!QueuePath(side,path))return false;
+        // An explicitly accepted navigation replaces the Home surface and
+        // the saved-session requests for this pane, not an immediate refusal.
         HomeOverviewPanel().Visibility(Visibility::Collapsed);
-        mWorkspaceRestore.reset(ActiveWindowTab().model.activePane);
-        return QueuePath(ActiveWindowTab().model.activePane,path)!=0;
+        mWorkspaceRestore.reset(side);
+        return true;
     }
     void MainWindow::ActivatePane(int side)
     {
