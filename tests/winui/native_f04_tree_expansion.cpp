@@ -94,5 +94,19 @@ int main(){
   if(mode==4)check(attempts==std::vector{ap}&&!a.HasUnrealizedChildren(),"normal expansion");
   if(mode==5)check(attempts==std::vector{ap,bp},"duplicate waiter");
  }
+ {
+  attempts.clear();failing.clear();NavigationSidebar bar;
+  TreeViewNode node;
+  const std::wstring path=L"C:\\Root\\A";
+  bar.mTreeNodes={{node,path}};
+  bar.OnTreeExpanding({}, {node});
+  const auto activeGeneration=bar.mTreeGeneration;
+  bar.OnTreeCollapsed({}, {node}); // A queued collapse after the node reopened.
+  const bool pending=bar.mTreePending&&bar.mTreeGeneration==activeGeneration&&
+      !bar.mTreeCancel->load();
+  drain();
+  check(pending&&attempts==std::vector{path}&&!node.HasUnrealizedChildren(),
+        "obsolete collapse does not cancel expanded node");
+ }
  return fails?1:0;
 }

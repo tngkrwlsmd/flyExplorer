@@ -295,6 +295,8 @@ void NavigationSidebar::OnTreeCollapsed(
  TreeView const&,TreeViewCollapsedEventArgs const& args){
  if(mClosing)return;
  auto node=args.Node();
+ // An older event can arrive after this node was expanded again.
+ if(!node||node.IsExpanded())return;
  auto path=TreePath(node);
  if(path.empty())return;
  const auto prefix=path.back()==L'\\'?path:path+L'\\';
