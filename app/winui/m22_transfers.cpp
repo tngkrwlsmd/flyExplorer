@@ -1870,11 +1870,40 @@ void MainWindow::ChangeFileSelection(bool invert){
 }
 void MainWindow::HandleFileShortcut(
  int side,Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args){
- if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  const auto vk=args.Key();
  const auto ctrl=(::GetKeyState(VK_CONTROL)&0x8000)!=0;
  const auto shift=(::GetKeyState(VK_SHIFT)&0x8000)!=0;
  const auto alt=(::GetKeyState(VK_MENU)&0x8000)!=0;
+ // Consume Ctrl+A here so native handling cannot select a stale projection.
+ if(ctrl&&vk==Windows::System::VirtualKey::A){
+  args.Handled(true);
+  auto ownsProjection=[&]{
+   if(mClosing||mPopulatingFileLists||mFileOperations.pendingConfirmationToken())
+    return false;
+   auto const& window=ActiveWindowTab();
+   if(side<0||side>1||(side==1&&!window.model.split))return false;
+   auto const& pane=window.model.panes[side];
+   auto const& shown=window.fileLists[side];
+   const auto tab=pane.active;
+   if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+      tab>=pane.routeIds.size()||pane.pending[tab]||
+      shown.visibleTab!=tab||shown.visibleRoute!=pane.routeIds[tab]||
+      shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return false;
+   auto view=side==0?LeftFiles():RightFiles();
+   try{
+    return view.Tag()&&unbox_value<std::uint64_t>(view.Tag())==window.identity;
+   }catch(...){return false;}
+  };
+  if(!ownsProjection())return;
+  if(side!=ActiveWindowTab().model.activePane){
+   ActivatePane(side);
+   if(side!=ActiveWindowTab().model.activePane||!ownsProjection())return;
+  }
+  auto view=side==0?LeftFiles():RightFiles();
+  view.SelectAll();
+  return;
+ }
+ if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  // Explorer Backspace is history navigation only while the file list owns
  // input. Text editors keep their own deletion behavior outside this route.
  if(!ctrl&&!shift&&!alt&&vk==Windows::System::VirtualKey::Back){
@@ -1918,9 +1947,6 @@ void MainWindow::HandleFileShortcut(
   args.Handled(true);return;
  }
  auto view=side==0?LeftFiles():RightFiles();
- if(ctrl&&vk==Windows::System::VirtualKey::A){
-  view.SelectAll();args.Handled(true);return;
- }
  if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C){
   CopySelectedToWindowsClipboard(side,false,true);args.Handled(true);return;
  }
