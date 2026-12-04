@@ -451,7 +451,10 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
     kind!=fxfile::filecommand::Kind::RenameSelected)return;
  // The toolbar is shared by all workspaces. Every new edit supersedes
  // the previous edit anchor, even when validation rejects this request.
- mPendingNameEdit.reset();
+ if(mPendingNameEdit){
+  mPendingNameEdit.reset();
+  fileBar()->EndNameEdit();
+ }
  const int editSide=ActiveWindowTab().model.activePane;
  if(editSide<0||editSide>1)return;
  auto const& editPane=ActiveWindowTab().model.panes[editSide];

@@ -69,6 +69,26 @@ class RenameSelectionContract(unittest.TestCase):
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertEqual(run.stdout.count("PASS "),8)
 
+    def test_rejected_replacement_clears_only_the_superseded_name_editor(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(APP/"m21_commands.cpp").read_text(encoding="utf-8-sig")
+        start=source.index("void MainWindow::BeginFileNameCommand(")
+        end=source.index("void MainWindow::ExecuteFileCommand(",start)
+        with tempfile.TemporaryDirectory(prefix="fly-name-edit-replace-") as tmp:
+            folder=Path(tmp)
+            (folder/"name-edit-replace.inc").write_text(source[start:end],encoding="utf-8")
+            fixture=Path(__file__).with_name("native_name_edit_replace.cpp")
+            exe=folder/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",tmp,
+                                  str(fixture),"-o",str(exe)],text=True,
+                                 capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),6)
+
     def test_name_command_resolves_selected_index_only_in_the_live_list(self):
         commands=(APP / "m21_commands.cpp").read_text(encoding="utf-8-sig")
         guard, remainder=commands.split("bool MainWindow::IsCurrentFileListSelection(",1)[1].split(
