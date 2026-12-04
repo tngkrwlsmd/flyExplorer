@@ -70,6 +70,7 @@ struct PaneState final {
     // currently streamed native pages; route/tab identity resets both view
     // paging and continuation intent on navigation without stale UI rows.
     std::wstring filenameFilter;
+    bool nameFilterEditorOpen=false; // Transient, per WindowTab and pane.
     // Collapsing a group changes paging, not which files match the filter.
     std::size_t matchedFilterCount=0;
     std::size_t displayableCount=0;

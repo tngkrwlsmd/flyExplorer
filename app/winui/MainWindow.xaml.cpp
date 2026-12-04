@@ -209,6 +209,13 @@ namespace {
     constexpr UINT_PTR kDetailColumnCursorSubclassId=0xF1E08;
     constexpr UINT_PTR kDetailColumnInputSubclassId=0xF1E09;
 
+    void SetNameFilterEditorVisible(TextBox const& box,bool show)
+    {
+        box.Width(show?125:1);box.Height(show?32:1);
+        box.Opacity(show?1.0:0.0);
+        box.IsHitTestVisible(show);box.IsTabStop(show);
+    }
+
     std::wstring FriendlyAddress(std::wstring value)
     {
         auto lower=value;
@@ -4283,6 +4290,7 @@ namespace winrt::FlyExplorer::implementation
             auto box=side==0?LeftNameFilterBox():RightNameFilterBox();
             const auto filter=hstring(state.fileLists[side].filenameFilter);
             if(box.Text()!=filter)box.Text(filter);
+            SetNameFilterEditorVisible(box,state.fileLists[side].nameFilterEditorOpen);
         }
         Refresh(status);
         if(!state.fileOperationNotice.empty())
@@ -4870,15 +4878,14 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::ToggleNameFilter(int side)
     {
         auto box=side==0?LeftNameFilterBox():RightNameFilterBox();
-        const bool show=box.Opacity()<0.5;
+        auto& show=ActiveWindowTab().fileLists[side].nameFilterEditorOpen;
+        show=!show;
+        SetNameFilterEditorVisible(box,show);
         if(show){
-            box.Width(125);box.Height(32);box.Opacity(1.0);
-            box.IsHitTestVisible(true);box.IsTabStop(true);
             box.Focus(FocusState::Programmatic);box.SelectAll();
             StatusText().Text(side==0?L"왼쪽 이름 필터를 표시했습니다.":L"오른쪽 이름 필터를 표시했습니다.");
         }else{
-            box.Text(L"");box.Width(1);box.Height(1);box.Opacity(0.0);
-            box.IsHitTestVisible(false);box.IsTabStop(false);
+            box.Text(L"");
             StatusText().Text(L"이름 필터를 닫았습니다.");
         }
     }
