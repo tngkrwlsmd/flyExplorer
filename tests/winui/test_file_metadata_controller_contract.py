@@ -167,6 +167,67 @@ int main(){
         self.assertIn("if(completed.active&&!continuation){",failure)
         self.assertIn("ScheduleFileMetadata(completed.side);",failure)
 
+    def test_rejected_navigation_restarts_metadata_for_the_retained_folder(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("app/winui/MainWindow.xaml.cpp")
+        navigation=main.split("void MainWindow::OnNativeResult(",1)[1].split(
+            "void MainWindow::OnNativeChange(",1)[0]
+        start=navigation.index("if(completed.kind==Kind::Rejected){")
+        end=navigation.index("if(completed.kind==Kind::Extended){",start)
+        probe=r"""
+#include <cassert>
+#include <string>
+enum class Kind { Rejected };
+constexpr int E_INVALIDARG=-1;
+struct List{bool streamToComplete=true,indexToComplete=true;};
+struct Tab{List fileLists[2];};
+struct Window{
+    Tab tab;
+    int meta=-1,chrome=0,restores=0,preview=0,rows=0;
+    std::wstring status=L"new status";
+    Tab& ActiveWindowTab(){return tab;}
+    Window& StatusText(){return *this;}
+    void Text(wchar_t const* text){status=text;}
+    void abandonIndexedMetadataPaging(int){}
+    void FillFiles(int){++rows;}
+    void UpdateFooterSummary(){}
+    void UpdateNavigationChrome(){++chrome;}
+    void ScheduleFileMetadata(int side){meta=side;}
+    void ResumeTextPreviewAfterNavigation(int){++preview;}
+    struct Completion{Kind kind=Kind::Rejected;bool active;int side=1,request=11,hr=E_INVALIDARG;};
+    void reject(bool active,bool continuation,bool pageStatusOwner,bool staleSearchPresentation){
+        Completion completed{Kind::Rejected,active};
+        const auto continueRestore=[&]{++restores;};
+""" + navigation[start:end] + r"""
+    }
+};
+int main(){
+    Window front;front.reject(true,false,true,false);
+    assert(front.meta==1 && front.chrome==1 && front.restores==1 && front.preview==1);
+    assert(front.status.find(L"기존 폴더")!=std::wstring::npos);
+    Window back;back.reject(true,false,false,false);
+    assert(back.meta==1 && back.status==L"new status" && back.preview==0);
+    assert(back.chrome==1 && back.restores==1);
+    Window stale;stale.reject(true,false,true,true);
+    assert(stale.meta==1 && stale.status==L"new status");
+    Window inactive;inactive.reject(false,false,false,false);
+    assert(inactive.meta==-1 && inactive.chrome==0 && inactive.restores==1);
+    Window pages;pages.reject(true,true,true,false);
+    assert(pages.meta==-1 && pages.chrome==0 && pages.rows==1 && pages.restores==0);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-rejected-folder-metadata-") as directory:
+            temp=Path(directory)
+            fixture,exe=temp/"probe.cpp",temp/"probe.exe"
+            fixture.write_text(probe,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  str(fixture),"-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=temp,text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_metadata_settlement_repaints_only_the_selected_pane(self):
         ui=read("app/winui/MainWindow.xaml.cpp")
         part=ui.split("void MainWindow::ScheduleFileMetadata(",1)[1].split(

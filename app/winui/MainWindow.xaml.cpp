@@ -2185,8 +2185,15 @@ namespace winrt::FlyExplorer::implementation
             }
             if(continuation)return; // An inactive folder tab has no page status.
             if(pageStatusOwner&&!staleSearchPresentation)
-                StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
-            if(completed.active)UpdateNavigationChrome();
+                StatusText().Text(completed.hr==E_INVALIDARG?
+                    L"폴더 목록을 확인할 수 없어 기존 폴더를 유지합니다. 다시 시도하세요.":
+                    L"이전 탐색 결과를 무시했습니다.");
+            if(completed.active){
+                UpdateNavigationChrome();
+                // Metadata may have settled while this navigation was
+                // pending. Restart it only for the retained active tab.
+                ScheduleFileMetadata(completed.side);
+            }
             if(pageStatusOwner)ResumeTextPreviewAfterNavigation(completed.request);
             continueRestore();
             return;

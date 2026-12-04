@@ -17,6 +17,7 @@ namespace fxfile {
  };}
 }
 enum class Kind {Failed,Rejected,Extended};
+constexpr int E_INVALIDARG=-1;
 enum class Action {Back,Forward,Up,Continue,Open};
 using Direction=fxfile::previewnav::ShellNavigationController::PageDirection;
 struct Completed {
@@ -24,6 +25,7 @@ struct Completed {
  bool active=true,timedOut=false,networkRequest=false;
  Direction pageDirection=Direction::Forward;
  std::uint64_t request=77;
+ int hr=0;
 };
 struct Snapshot {
  std::size_t baseOffset{},nextOffset=3;
