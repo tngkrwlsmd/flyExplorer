@@ -84,6 +84,71 @@ class DetailColumnDragOwnershipContracts(unittest.TestCase):
         ):
             self.assertIn(prior_limit, body)
 
+    def test_only_the_primary_mouse_press_reaches_column_hit_testing(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=read("MainWindow.xaml.cpp")
+        start=code.index("    void MainWindow::OnDetailColumnResizePointerPressed(")
+        stop=code.index("        const bool diagnostic=",start)
+        harness=r'''#include <iostream>
+namespace winrt::Microsoft::UI::Input {
+ enum class PointerDeviceType {Mouse,Touch,Pen};
+ enum class PointerUpdateKind {LeftButtonPressed,RightButtonPressed,
+                               MiddleButtonPressed,Other};
+}
+using namespace winrt::Microsoft::UI::Input;
+struct IInspectable {};
+struct Point {
+ winrt::Microsoft::UI::Input::PointerDeviceType device;
+ winrt::Microsoft::UI::Input::PointerUpdateKind change;
+ auto PointerDeviceType()const -> winrt::Microsoft::UI::Input::PointerDeviceType{return device;}
+ Point Properties()const{return *this;}
+ auto PointerUpdateKind()const -> winrt::Microsoft::UI::Input::PointerUpdateKind{return change;}
+ int Position()const{return 0;}
+};
+namespace Microsoft::UI::Xaml::Input {
+struct PointerRoutedEventArgs {Point point;Point GetCurrentPoint(int)const{return point;}};
+}
+struct MainWindow {
+ int reachesHitTest=0;
+ int RootShell()const{return 0;}
+ void OnDetailColumnResizePointerPressed(
+    IInspectable const&,Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
+};
+''' + code[start:stop] + r'''
+        (void)position;
+        ++reachesHitTest;
+    }
+int main(){
+ int fails=0;
+ using D=PointerDeviceType;using K=PointerUpdateKind;
+ auto check=[&](D device,K kind,bool reaches,char const* name){
+  MainWindow w;w.OnDetailColumnResizePointerPressed({},{{device,kind}});
+  bool pass=w.reachesHitTest==static_cast<int>(reaches);
+  std::cout<<(pass?"PASS ":"FAIL ")<<name<<'\n';fails+=!pass;
+ };
+ check(D::Mouse,K::LeftButtonPressed,true,"left mouse reaches the existing drag path");
+ check(D::Mouse,K::RightButtonPressed,false,"right mouse does not claim the handle");
+ check(D::Mouse,K::MiddleButtonPressed,false,"middle mouse does not claim the handle");
+ check(D::Mouse,K::Other,false,"unknown mouse change does not claim the handle");
+ check(D::Touch,K::Other,true,"touch behavior remains unchanged");
+ check(D::Pen,K::Other,true,"pen behavior remains unchanged");
+ return fails?1:0;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="fly-column-drag-press-") as tmp:
+            folder=Path(tmp)
+            src=folder/"press.cpp"
+            src.write_text(harness,encoding="utf-8")
+            exe=folder/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20",str(src),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),6)
+
     def test_reused_tab_slot_cannot_move_the_new_tab_columns(self):
         compiler = shutil.which("g++")
         if not compiler:

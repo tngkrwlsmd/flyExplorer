@@ -2677,6 +2677,10 @@ namespace winrt::FlyExplorer::implementation
         IInspectable const&,
         Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args){
         const auto point=args.GetCurrentPoint(RootShell());
+        // A secondary mouse press must not take over the resize handle.
+        if(point.PointerDeviceType()==winrt::Microsoft::UI::Input::PointerDeviceType::Mouse&&
+           point.Properties().PointerUpdateKind()!=
+               winrt::Microsoft::UI::Input::PointerUpdateKind::LeftButtonPressed)return;
         const auto position=point.Position();
         const bool diagnostic=
             ::GetEnvironmentVariableW(
