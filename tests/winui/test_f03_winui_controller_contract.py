@@ -32,6 +32,24 @@ def consent_excerpts(router, main, state):
 
 
 class F03WinUIControllerContract(unittest.TestCase):
+    def test_initial_utf8_bom_is_not_displayed_or_counted(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start=ROUTER.index("            try{\n                std::string utf8")
+        end=ROUTER.index("        })){",start)
+        with tempfile.TemporaryDirectory(prefix="fly-preview-bom-") as tmp:
+            folder=Path(tmp)
+            (folder/"preview-bom-render.inc").write_text(ROUTER[start:end],encoding="utf-8")
+            exe=folder/"probe.exe"
+            fixture=Path(__file__).with_name("native_preview_bom.cpp")
+            build=subprocess.run([compiler,"-std=c++20","-I",tmp,str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),6)
+
     def test_preview_never_inherits_consent_from_another_window_tab(self):
         compiler=shutil.which("g++")
         if not compiler:

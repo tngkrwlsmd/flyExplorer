@@ -207,6 +207,8 @@ void MainWindow::QueueTextPreview() {
                 std::string utf8(bytes.begin(),bytes.end());
                 auto decoded=winrt::to_hstring(utf8);
                 std::wstring display(decoded.c_str(),decoded.size());
+                // A UTF-8 signature is not preview text or part of the display budget.
+                if(!display.empty()&&display.front()==L'\uFEFF')display.erase(0,1);
                 bool clipped=display.size()>8192;
                 if(clipped){
                     // Valid UTF-8 may decode to a UTF-16 surrogate pair.
