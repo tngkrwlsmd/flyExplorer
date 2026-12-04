@@ -3250,7 +3250,9 @@ namespace winrt::FlyExplorer::implementation
                         viewMode==FileViewMode::LargeIcons?3:
                         viewMode==FileViewMode::ExtraLargeIcons?4:
                         viewMode==FileViewMode::Tiles?5:0;
-        if(ActiveWindowTab().fileLists[side].appliedItemsPanel!=panel){
+        // The two XAML lists are reused when switching window tabs. Cache
+        // what each physical list actually owns, not what a tab last saw.
+        if(mAppliedItemsPanels[side]!=panel){
             const wchar_t* key=panel==1?L"ExplorerSmallIconsItemsPanel":
                                panel==2?L"ExplorerMediumIconsItemsPanel":
                                panel==3?L"ExplorerLargeIconsItemsPanel":
@@ -3260,7 +3262,7 @@ namespace winrt::FlyExplorer::implementation
             try{
                 view.ItemsPanel(RootShell().Resources().Lookup(
                     winrt::box_value(key)).as<ItemsPanelTemplate>());
-                ActiveWindowTab().fileLists[side].appliedItemsPanel=panel;
+                mAppliedItemsPanels[side]=panel;
             }catch(...){ }
         }
         if(details)ApplyDetailColumnLayout(side);

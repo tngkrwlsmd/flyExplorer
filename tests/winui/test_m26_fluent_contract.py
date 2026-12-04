@@ -237,8 +237,15 @@ class FluentShellContract(unittest.TestCase):
         self.assertIn("ExplorerLargeIconsItemsPanel",main)
         self.assertIn("UpdateViewPresentation(int side)",impl)
         self.assertIn("ActiveWindowTab().fileLists[side].viewMode",impl)
-        self.assertIn("appliedItemsPanel",state)
-        self.assertIn("ActiveWindowTab().fileLists[side].appliedItemsPanel!=panel",impl)
+        self.assertNotIn("appliedItemsPanel",state)
+        self.assertIn("std::array<int,2> mAppliedItemsPanels{{0,0}}",
+                      text("MainWindow.xaml.h"))
+        self.assertEqual(main.count('ItemsPanel="{StaticResource ExplorerVerticalItemsPanel}"'),2)
+        projection=impl.split("void MainWindow::UpdateViewPresentation(",1)[1].split(
+            "void MainWindow::UpdateSortPresentation(",1)[0]
+        self.assertIn("if(mAppliedItemsPanels[side]!=panel)",projection)
+        self.assertLess(projection.index("view.ItemsPanel("),
+                        projection.index("mAppliedItemsPanels[side]=panel"))
         self.assertIn("mFileDetails.cancel(side)",impl)
         self.assertIn("if(state.viewMode==FileViewMode::List){row.MinHeight(32)",impl)
         self.assertIn("row.KeyDown([weak,side]",impl)

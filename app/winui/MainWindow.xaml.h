@@ -404,6 +404,8 @@ namespace winrt::FlyExplorer::implementation
         bool mClosing = false;
         std::uint64_t mNavigationLoadingRequest=0;
         bool mPopulatingFileLists = false;
+        // Both fixed XAML ListViews initially use ExplorerVerticalItemsPanel.
+        std::array<int,2> mAppliedItemsPanels{{0,0}};
         void UpdateFooterSummary();
         void UpdateFileInfoPane();
         void ApplyFileInfoPaneLayout();

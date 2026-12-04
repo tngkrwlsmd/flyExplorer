@@ -59,7 +59,6 @@ struct PaneState final {
     fxfile::filegroup::Mode groupMode=fxfile::filegroup::Mode::Type;
     fxfile::filegroup::TabGrouping groupTabCache{};
     std::uint64_t groupRenderGeneration=0;
-    int appliedItemsPanel=0; // 0=vertical XAML default, 1=small wrap, 2=medium wrap, 3=large wrap, 4=extra-large wrap, 5=tiles wrap
     // Rendering inputs of the cached details, independent of the active view.
     std::uint32_t visualPixels=0;
     std::uint32_t detailThumbnailPixels=0;
