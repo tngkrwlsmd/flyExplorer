@@ -147,11 +147,11 @@ int main(){
                       'shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName',
                       'unbox_value<std::uint64_t>(view.Tag())!=window.identity',
                       'ownerPid!=::GetCurrentProcessId()',
-                      'pathsOnly?fxfile::shellclipboard::writePathsText(hwnd,item):',
+                      'pathsOnly?fxfile::shellclipboard::writePathsText(hwnd,item,clearedBeforeFailure):',
                       'fxfile::shellclipboard::write(hwnd,item)'):
             self.assertIn(token,body)
         self.assertLess(body.index('ownerPid!=::GetCurrentProcessId()'),
-                        body.index('writePathsText(hwnd,item)'))
+                        body.index('writePathsText(hwnd,item,clearedBeforeFailure)'))
         self.assertNotIn('EmptyClipboard(',body)
 
     def test_path_copy_rejects_stale_or_reused_rows_before_clipboard_access(self):
@@ -163,7 +163,7 @@ int main(){
         self.assertIn('view.Items().IndexOf(selected,rowIndex)',checks)
         self.assertIn('shown.renderedPaths[position]!=indexed->parsingName',checks)
         self.assertIn('return rejectRow();',checks)
-        self.assertLess(body.index('shown.renderedPaths[position]!='),body.index('writePathsText(hwnd,item)'))
+        self.assertLess(body.index('shown.renderedPaths[position]!='),body.index('writePathsText(hwnd,item,clearedBeforeFailure)'))
 
     def test_clipboard_budget_failure_displays_reason_before_access(self):
         body=(APP/'m22_transfers.cpp').read_text(encoding='utf-8').split(
@@ -175,7 +175,96 @@ int main(){
         count_check=body.split('if(item.paths.size()>=',1)[1].split('clipboardPathUnits+=',1)[0]
         self.assertIn('return rejectLimit();',count_check)
         self.assertIn('if(!fxfile::shellclipboard::valid(item))return rejectLimit();',body)
-        self.assertLess(body.index('return rejectLimit();'),body.index('writePathsText(hwnd,item)'))
+        self.assertLess(body.index('return rejectLimit();'),body.index('writePathsText(hwnd,item,clearedBeforeFailure)'))
+
+    def test_failed_publish_distinguishes_clipboard_already_cleared(self):
+        writer=(ROOT/'src/base/shell_clipboard_core.cpp').read_text(encoding='utf-8')
+        body=writer.split('DWORD writePathsText(',1)[1].split('DWORD read(',1)[0]
+        self.assertIn('clearedBeforeFailure=false;',body)
+        failed=body.split('else if(!::SetClipboardData(CF_UNICODETEXT,memory)){',1)[1].split('}',1)[0]
+        self.assertIn('clearedBeforeFailure=true;',failed)
+        main=(APP/'m22_transfers.cpp').read_text(encoding='utf-8')
+        notice=main.split('const auto err=pathsOnly?',1)[1].split('return true;',1)[0]
+        self.assertIn('clearedBeforeFailure?',notice)
+        self.assertIn('이전 클립보드 내용은 이미 지워졌습니다.',notice)
+
+    def test_path_writer_respects_clipboard_failure_stages_without_os_access(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        writer=(ROOT/'src/base/shell_clipboard_core.cpp').read_text(encoding='utf-8')
+        begin=writer.index("DWORD writePathsText(")
+        end=writer.index("DWORD read(",begin)
+        fixture=r"""
+#include <cassert>
+#include <cstddef>
+#include <cstring>
+#include <string>
+#include <vector>
+using DWORD=unsigned;
+using HWND=int;
+using HGLOBAL=void*;
+constexpr DWORD ERROR_SUCCESS=0,ERROR_INVALID_PARAMETER=87,
+    ERROR_NOT_ENOUGH_MEMORY=8,ERROR_BUSY=170,ERROR_ACCESS_DENIED=5,ERROR_WRITE_FAULT=29;
+constexpr int GMEM_MOVEABLE=2, CF_UNICODETEXT=13, MaxItems=3;
+namespace shelltransfer { constexpr int kMaxSourcePathUnits=80; }
+struct Payload { std::vector<std::wstring> paths{L"default"}; bool move=false; };
+bool valid(Payload const&) {return true;}
+bool formatQuotedPaths(std::vector<std::wstring> const&,int,std::wstring& out) {
+    out=L"\"test\"";return true;
+}
+enum class Phase { Alloc, Lock, Open, Empty, Set, Success };
+Phase phase;
+bool oldContents=false;
+int opened=0,closed=0,freed=0,stored=0;
+wchar_t allocation[128];
+bool IsWindow(HWND owner){return owner==1;}
+HGLOBAL GlobalAlloc(int,std::size_t){return phase==Phase::Alloc?nullptr:allocation;}
+void* GlobalLock(HGLOBAL ptr){return phase==Phase::Lock?nullptr:ptr;}
+void GlobalUnlock(HGLOBAL){}
+void GlobalFree(HGLOBAL){++freed;}
+bool OpenClipboard(HWND){++opened;return phase!=Phase::Open;}
+bool EmptyClipboard(){
+    if(phase==Phase::Empty)return false;
+    oldContents=false;return true;
+}
+HGLOBAL SetClipboardData(int type,HGLOBAL ptr){
+    assert(type==CF_UNICODETEXT && !oldContents);
+    assert(std::wstring(static_cast<wchar_t*>(ptr))==L"\"test\"");
+    if(phase==Phase::Set)return nullptr;
+    ++stored;return ptr;
+}
+DWORD GetLastError(){return ERROR_SUCCESS;} // Verify the error fallback too.
+void CloseClipboard(){++closed;}
+
+""" + writer[begin:end] + r"""
+int main(){
+    auto check=[](Phase value,int owner,DWORD error,bool cleared,int nOpen,int nClose,
+                  int nFree,int nStored,bool stillPresent){
+        phase=value;oldContents=true;opened=closed=freed=stored=0;
+        bool clearedBeforeFailure=true;
+        assert(writePathsText(owner,Payload{},clearedBeforeFailure)==error);
+        assert(clearedBeforeFailure==cleared && oldContents==stillPresent);
+        assert(opened==nOpen && closed==nClose && freed==nFree && stored==nStored);
+    };
+    check(Phase::Success,0,ERROR_INVALID_PARAMETER,false,0,0,0,0,true);
+    check(Phase::Alloc,1,ERROR_NOT_ENOUGH_MEMORY,false,0,0,0,0,true);
+    check(Phase::Lock,1,ERROR_NOT_ENOUGH_MEMORY,false,0,0,1,0,true);
+    check(Phase::Open,1,ERROR_BUSY,false,1,0,1,0,true);
+    check(Phase::Empty,1,ERROR_ACCESS_DENIED,false,1,1,1,0,true);
+    check(Phase::Set,1,ERROR_WRITE_FAULT,true,1,1,1,0,false);
+    check(Phase::Success,1,ERROR_SUCCESS,false,1,1,0,1,false);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-clipboard-publish-") as folder:
+            temp=Path(folder)
+            unit,exe=temp/"probe.cpp",temp/"probe.exe"
+            unit.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=temp,text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 
     def test_text_writer_prepares_payload_before_mutation_and_transfers_ownership(self):
         code=(ROOT/'src/base/shell_clipboard_core.cpp').read_text(encoding='utf-8')

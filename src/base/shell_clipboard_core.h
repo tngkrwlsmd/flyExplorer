@@ -15,6 +15,7 @@ bool valid(Payload const&) noexcept;
 bool encode(Payload const&,std::vector<unsigned char>&) noexcept;
 bool decode(void const*,size_t,Payload&) noexcept;
 DWORD write(HWND owner,Payload const&) noexcept;  // affects real OS clipboard
-DWORD writePathsText(HWND owner,Payload const&) noexcept; // explicit quoted text copy
+// True only when the old contents were cleared but text publication failed.
+DWORD writePathsText(HWND owner,Payload const&,bool& clearedBeforeFailure) noexcept;
 DWORD read(Payload&) noexcept;                      // reads real OS clipboard
 }

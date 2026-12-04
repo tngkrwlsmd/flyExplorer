@@ -1314,10 +1314,13 @@ bool MainWindow::CopySelectedToWindowsClipboard(int side,bool cut,bool pathsOnly
   StatusText().Text(L"현재 WinUI 창을 활성화한 후 다시 시도하세요.");
   return false;
  }
- const auto err=pathsOnly?fxfile::shellclipboard::writePathsText(hwnd,item):
+ bool clearedBeforeFailure=false;
+ const auto err=pathsOnly?fxfile::shellclipboard::writePathsText(hwnd,item,clearedBeforeFailure):
                           fxfile::shellclipboard::write(hwnd,item);
  if(err!=ERROR_SUCCESS){
-  StatusText().Text(L"Windows 클립보드에 선택 항목을 쓰지 못했습니다.");
+  StatusText().Text(clearedBeforeFailure?
+   L"경로를 복사하지 못했습니다. 이전 클립보드 내용은 이미 지워졌습니다.":
+   L"Windows 클립보드에 선택 항목을 쓰지 못했습니다.");
   return false;
  }
  StatusText().Text(pathsOnly?L"선택한 파일 경로를 텍스트로 복사했습니다.":cut?

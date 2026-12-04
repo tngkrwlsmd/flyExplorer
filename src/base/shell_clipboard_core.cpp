@@ -143,7 +143,8 @@ DWORD write(HWND owner,Payload const& payload) noexcept{
  ::CloseClipboard();
  return answer;
 }
-DWORD writePathsText(HWND owner,Payload const& payload) noexcept{
+DWORD writePathsText(HWND owner,Payload const& payload,bool& clearedBeforeFailure) noexcept{
+ clearedBeforeFailure=false;
  std::wstring text;
  if(!owner||!::IsWindow(owner)||payload.move||!valid(payload)||
     !formatQuotedPaths(payload.paths,
@@ -164,6 +165,7 @@ DWORD writePathsText(HWND owner,Payload const& payload) noexcept{
   if(answer==ERROR_SUCCESS)answer=ERROR_ACCESS_DENIED;
  }else if(!::SetClipboardData(CF_UNICODETEXT,memory)){
   answer=::GetLastError();
+  clearedBeforeFailure=true;
   if(answer==ERROR_SUCCESS)answer=ERROR_WRITE_FAULT;
  }else memory=nullptr; // Windows owns the successfully published handle.
  ::CloseClipboard();
