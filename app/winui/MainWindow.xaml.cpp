@@ -5310,8 +5310,11 @@ namespace winrt::FlyExplorer::implementation
                           .accepted)return;
             ui->mFileOperations.invalidateRenameOwnerOnNavigation();
             ui->mWorkspaceRestore.reset(side);
-            ui->QueuePath(side,std::move(path));
-            ui->Refresh(L"새 탭의 폴더를 불러오는 중입니다.");
+            const auto request=ui->QueuePath(side,std::move(path));
+            // Rebuild the new tab without replacing a synchronous rejection.
+            const auto status=request?
+                hstring(L"새 탭의 폴더를 불러오는 중입니다."):ui->StatusText().Text();
+            ui->Refresh(status);
         });
     }
     void MainWindow::OnNewTabClicked(IInspectable const&,RoutedEventArgs const&)

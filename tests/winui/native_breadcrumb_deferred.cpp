@@ -19,7 +19,10 @@ struct Window {struct Model {int activePane{};bool split=true;std::array<Pane,2>
 struct MainWindow {
  Window win;
  bool mClosing{},shown=true;
- int button=1,opened{};
+ int button=1,opened{},refreshed{};
+ bool queueAccepts=true;
+ using hstring=std::wstring;
+ hstring status=L"현재 안내";
  std::wstring requested;
  std::function<void()> work;
  struct Workspace {
@@ -43,10 +46,18 @@ struct MainWindow {
  Dispatch DispatcherQueue(){return {work};}
  Window& ActiveWindowTab(){return win;}
  bool IsLiveBreadcrumbButton(Button const& b){return !mClosing&&shown&&button==b.id;}
- struct Status {void Text(wchar_t const*){}};
- Status StatusText(){return {};}
- void QueuePath(int,std::wstring path){++opened;requested=std::move(path);}
- void Refresh(wchar_t const*){}
+ struct Status {
+  hstring const& value;
+  hstring Text() const{return value;}
+  void Text(wchar_t const*){}
+ };
+ Status StatusText(){return {status};}
+ unsigned QueuePath(int,std::wstring path){
+  ++opened;requested=std::move(path);
+  status=queueAccepts?L"폴더를 불러오는 중입니다.":L"이 위치로 이동할 수 없습니다.";
+  return queueAccepts?10:0;
+ }
+ void Refresh(hstring const& newStatus){++refreshed;status=newStatus;}
 #ifdef BREADCRUMB_OWNER_PARAMETER
  void OpenFolderInNewPaneTab(int,std::wstring,Button const& ={});
 #else
@@ -56,10 +67,11 @@ struct MainWindow {
 #include "breadcrumb-deferred.inc"
 
 int main(){
- for(int k=0;k<9;++k){
+ int failed=0;
+ for(int k=0;k<11;++k){
   MainWindow ui;
 #ifdef BREADCRUMB_OWNER_PARAMETER
-  if(k!=8)ui.OpenFolderInNewPaneTab(0,L"C:/fixture",Button{1});
+  if(k!=8&&k!=10)ui.OpenFolderInNewPaneTab(0,L"C:/fixture",Button{1});
   else
 #endif
    ui.OpenFolderInNewPaneTab(0,L"C:/fixture");
@@ -70,9 +82,16 @@ int main(){
   if(k==5)ui.mWorkspace.index=1;
   if(k==6)ui.mClosing=true;
   if(k==8){ui.button=2;ui.shown=false;} // Non-breadcrumb callers are unchanged.
+  if(k>=9)ui.queueAccepts=false;
   if(ui.work)ui.work();
-  const bool live=k==0||k==7||k==8;
-  const bool pass=live ? ui.opened==1&&ui.requested==L"C:/fixture" : ui.opened==0;
+  const bool live=k==0||k>=7;
+  const auto expected=live?
+   (k>=9?L"이 위치로 이동할 수 없습니다.":L"새 탭의 폴더를 불러오는 중입니다."):
+   L"현재 안내";
+  const bool pass=ui.status==expected&&ui.refreshed==(live?1:0)&&
+   (live?ui.opened==1&&ui.requested==L"C:/fixture":ui.opened==0);
+  failed+=!pass;
   std::cout<<(pass?"PASS ":"FAIL ")<<k<<'\n';
  }
+ return failed?1:0;
 }
