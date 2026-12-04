@@ -51,7 +51,7 @@ class LargeFolderStreamingContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),25)
+            self.assertEqual(result.stdout.count("PASS "),29)
 
     def test_global_stream_queues_before_rebuilding_rows_but_settles_failures(self):
         main=read("app/winui/MainWindow.xaml.cpp")

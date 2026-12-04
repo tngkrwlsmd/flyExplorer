@@ -1917,8 +1917,27 @@ namespace winrt::FlyExplorer::implementation
             }
             return true;
         }
+        const bool abandonedMetadata=completeFolder&&
+            state.indexToComplete&&state.indexedMetadataSort;
         state.streamToComplete=false;
         state.indexToComplete=false;
+        if(abandonedMetadata){
+            state.indexedMetadataSort=false;
+            state.indexedNameProjection=false;
+            state.indexedNameSort=false;
+            state.invalidateMetadata();
+            state.sortMode=0;
+            UpdateSortPresentation(side);
+            FillFiles(side);
+            if(side==ActiveWindowTab().model.activePane){
+                fileBar()->SetSortIndex(0);
+                UpdateSelectionChrome();
+                UpdateFooterSummary();
+                StatusText().Text(
+                    L"추가 항목을 불러올 수 없어 전체 정렬을 취소했습니다. 이미 불러온 항목은 유지됩니다.");
+            }
+            return false;
+        }
         if(side==ActiveWindowTab().model.activePane)
             StatusText().Text(
                 L"이 폴더의 추가 항목을 더 불러올 수 없습니다. 현재 항목은 유지됩니다.");
