@@ -847,6 +847,16 @@ void MainWindow::OnSearchContentCriteriaChanged(
     IInspectable const&,TextChangedEventArgs const&){
     UpdateSearchModeGuidance();
 }
+void MainWindow::ResetInterruptedSearchPresentation(const wchar_t* reason){
+    // Invalidation suppresses the completion callback; keep the draft and
+    // restore the controls only if they still show a running search.
+    if(mClosing||SearchPanel().Visibility()!=Visibility::Visible||
+       !SearchCancelButton().IsEnabled())return;
+    SearchRunButton().IsEnabled(true);
+    SearchCancelButton().IsEnabled(false);
+    SearchCountText().Text(L"검색 결과 없음");
+    SearchActiveScopeText().Text(reason);
+}
 void MainWindow::CloseSearchPanel(){
     if(SearchPanel().Visibility()!=Visibility::Visible)return;
     mSearchController.invalidate();

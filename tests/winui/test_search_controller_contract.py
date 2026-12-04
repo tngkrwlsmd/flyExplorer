@@ -532,6 +532,90 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);",
                       main)
 
+    def test_accepted_active_folder_navigation_releases_search_controls(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main = src("app/winui/MainWindow.xaml.cpp")
+        queue = main.split("void MainWindow::QueuePidl(", 1)[1].split(
+            "bool MainWindow::QueueNextFolderPage(", 1)[0]
+        features = src("app/winui/m19_features.cpp")
+        reset = ""
+        if "void MainWindow::ResetInterruptedSearchPresentation(" in features:
+            reset = "void MainWindow::ResetInterruptedSearchPresentation(" + features.split(
+                "void MainWindow::ResetInterruptedSearchPresentation(", 1)[1].split(
+                "void MainWindow::CloseSearchPanel()", 1)[0]
+        code = r"""
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <utility>
+namespace fxfile::shellnav {
+ enum class NavigationAction { Open, Refresh };
+ struct Location { bool exists; bool valid()const{return exists;} };
+}
+using fxfile::shellnav::NavigationAction;
+enum class Visibility { Visible, Collapsed };
+struct Panel{::Visibility value=::Visibility::Visible;auto Visibility()const{return value;}};
+struct Button { bool value;bool IsEnabled()const{return value;}void IsEnabled(bool v){value=v;} };
+struct Label {std::wstring value=L"original";void Text(const wchar_t* v){value=v;}};
+struct MainWindow {
+ bool mClosing=false;
+ struct Model {int activePane=0;};
+ struct Tab {Model model;std::wstring fileOperationNotice; } tab;
+ auto& ActiveWindowTab(){return tab;}
+ struct Nav {std::uint64_t id=88;std::uint64_t submitActive(Model&,int,fxfile::shellnav::Location,NavigationAction){return id;} } nav;
+ Nav* mShellNavigation=&nav;
+ struct Search{int invalidations=0;void invalidate(){++invalidations;}} mSearchController;
+ struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ struct Restore{void reset(int){}} mWorkspaceRestore;
+ std::uint64_t mNavigationLoadingRequest=0;
+ void CancelTextPreview(){}
+ void UpdateNavigationChrome(){}
+ Panel panel;Button run{false},cancel{true};Label status,count,scope;
+ auto& SearchPanel(){return panel;}
+ auto& SearchRunButton(){return run;}
+ auto& SearchCancelButton(){return cancel;}
+ auto& SearchCountText(){return count;}
+ auto& SearchActiveScopeText(){return scope;}
+ auto& StatusText(){return status;}
+ void ResetInterruptedSearchPresentation(const wchar_t*);
+ void QueuePidl(int,fxfile::shellnav::Location,NavigationAction);
+};
+""" + reset + "void MainWindow::QueuePidl(" + queue + r"""
+int main(){
+ int failures=0;
+ auto check=[&](bool ok,const char* name){
+  if(!ok){std::cerr<<name<<'\n';++failures;}
+ };
+ auto still=[](const MainWindow& w){return !w.run.value&&w.cancel.value&&w.scope.value==L"original";};
+ MainWindow active;active.QueuePidl(0,{true},NavigationAction::Open);
+ check(active.mSearchController.invalidations==1&&active.run.value&&!active.cancel.value&&
+       active.count.value!=L"original"&&active.scope.value!=L"original","accepted active navigation");
+ MainWindow rejected;rejected.nav.id=0;rejected.QueuePidl(0,{true},NavigationAction::Open);
+ check(rejected.mSearchController.invalidations==0&&still(rejected),"unaccepted active navigation");
+ MainWindow invalid;invalid.QueuePidl(0,{false},NavigationAction::Open);
+ check(invalid.mSearchController.invalidations==0&&still(invalid),"invalid location");
+ MainWindow other;other.QueuePidl(1,{true},NavigationAction::Open);
+ check(other.mSearchController.invalidations==0&&still(other),"opposite pane");
+ MainWindow refresh;refresh.QueuePidl(0,{true},NavigationAction::Refresh);
+ check(refresh.mSearchController.invalidations==0&&still(refresh),"refresh");
+ MainWindow hidden;hidden.panel.value=Visibility::Collapsed;
+ hidden.QueuePidl(0,{true},NavigationAction::Open);
+ check(hidden.mSearchController.invalidations==1&&still(hidden),"hidden panel is untouched");
+ return failures!=0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-nav-controls-") as folder:
+            path = Path(folder)
+            unit, binary = path / "queue.cpp", path / "queue.exe"
+            unit.write_text(code, encoding="utf-8")
+            built = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                                    str(unit), "-o", str(binary)], capture_output=True, text=True, timeout=40)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_changing_panes_releases_running_search_controls(self):
         compiler = shutil.which("g++")
         if not compiler:
@@ -539,6 +623,10 @@ class SearchControllerContracts(unittest.TestCase):
         activate = src("app/winui/MainWindow.xaml.cpp").split(
             "void MainWindow::ActivatePane(int side)", 1)[1].split(
             "        const auto& nav=Current();", 1)[0]
+        reset = "void MainWindow::ResetInterruptedSearchPresentation(" + src(
+            "app/winui/m19_features.cpp").split(
+            "void MainWindow::ResetInterruptedSearchPresentation(", 1)[1].split(
+            "void MainWindow::CloseSearchPanel()", 1)[0]
         code = r"""
 #include <iostream>
 #include <string>
@@ -551,6 +639,7 @@ struct Panel {
 struct Button { bool value; bool IsEnabled()const{return value;} void IsEnabled(bool v){value=v;} };
 struct Label { std::wstring value=L"original"; void Text(const wchar_t* text){value=text;} };
 struct MainWindow {
+ bool mClosing=false;
  struct Tab { struct Model { int activePane=0; } model; } tab;
  auto& ActiveWindowTab(){return tab;}
  struct Ops { int invalidations=0; void invalidateRenameOwnerOnNavigation(){++invalidations;} } mFileOperations;
@@ -564,10 +653,10 @@ struct MainWindow {
  auto& SearchCancelButton(){return cancel;}
  auto& SearchCountText(){return count;}
  auto& SearchActiveScopeText(){return scope;}
+ void ResetInterruptedSearchPresentation(const wchar_t*);
  void ActivatePane(int side);
 };
-void MainWindow::ActivatePane(int side)
-""" + activate + r"""
+""" + reset + "\nvoid MainWindow::ActivatePane(int side)\n" + activate + r"""
 }
 int main(){
  int failures=0;

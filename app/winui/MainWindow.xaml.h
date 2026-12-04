@@ -568,6 +568,7 @@ namespace winrt::FlyExplorer::implementation
         SearchController::Context SearchContext();
         std::wstring SelectedSearchMatchPath();
         void RefreshRecentSearchOptions();
+        void ResetInterruptedSearchPresentation(const wchar_t* reason);
         void CloseSearchPanel();
         void ShowSearchPanel();
         void OnSearchCompleted(SearchController::Completion completion);

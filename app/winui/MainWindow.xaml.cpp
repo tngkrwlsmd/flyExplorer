@@ -1731,7 +1731,6 @@ namespace winrt::FlyExplorer::implementation
         CancelTextPreview();
         if(action!=fxfile::shellnav::NavigationAction::Refresh){
             ActiveWindowTab().fileOperationNotice.clear();
-            mSearchController.invalidate();
             mWorkspaceRestore.reset(side);
         }
         if(!target.valid()) {
@@ -1742,6 +1741,12 @@ namespace winrt::FlyExplorer::implementation
             ActiveWindowTab().model,side,std::move(target),action);
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh)
             mFileOperations.invalidateRenameOwnerOnNavigation();
+        if(id&&action!=fxfile::shellnav::NavigationAction::Refresh&&
+           side==ActiveWindowTab().model.activePane){
+            mSearchController.invalidate();
+            ResetInterruptedSearchPresentation(
+                L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
+        }
         if(id&&side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
         mNavigationLoadingRequest=id;
         if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
@@ -4333,15 +4338,8 @@ namespace winrt::FlyExplorer::implementation
         if(changed)mFileOperations.invalidateRenameOwnerOnNavigation();
         if(changed){
             mSearchController.invalidate();
-            // Invalidation suppresses the worker's completion callback.
-            // Release the visible controls here, without changing the draft.
-            if(SearchPanel().Visibility()==Visibility::Visible&&SearchCancelButton().IsEnabled()){
-                SearchRunButton().IsEnabled(true);
-                SearchCancelButton().IsEnabled(false);
-                SearchCountText().Text(L"검색 결과 없음");
-                SearchActiveScopeText().Text(
-                    L"활성 창이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
-            }
+            ResetInterruptedSearchPresentation(
+                L"활성 창이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         }
         const auto& nav=Current();
         const auto address=nav.snapshot().parsingName;
