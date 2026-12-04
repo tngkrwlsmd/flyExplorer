@@ -326,6 +326,7 @@ namespace winrt::FlyExplorer::implementation
         Microsoft::UI::Xaml::UIElement mFileRowPointerElement{nullptr};
         Microsoft::UI::Dispatching::DispatcherQueueTimer mFileRowDragTimer{nullptr};
         bool mDropReading=false;
+        bool CanAcceptFileDrop(int side) const;
         void ResetFileRowPointerDrag() noexcept;
         void PollFileRowPointerDrag();
         winrt::fire_and_forget StartFileRowDragAsync(

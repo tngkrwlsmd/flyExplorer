@@ -263,20 +263,28 @@ void MainWindow::OnFileRowDragStarting(
  StatusText().Text(traceOwnedDrag()?L"끌기 진단: 항목 시작 이벤트 도착":
                         L"선택한 파일 끌기 데이터를 준비했습니다.");
 }
+bool MainWindow::CanAcceptFileDrop(int side) const{
+ if(side<0||side>1||mClosing||mFileOperations.busy()||
+    mFileOperations.pendingConfirmationToken()||mDropReading)return false;
+ auto const& model=ActiveWindowTab().model;
+ if(side==1&&!model.split)return false;
+ auto const& pane=model.panes[side];
+ return pane.active<pane.pending.size()&&pane.active<pane.filesystemPaths.size()&&
+        pane.active<pane.routeIds.size()&&pane.routeIds[pane.active]!=0&&
+        !pane.pending[pane.active]&&!pane.filesystemPaths[pane.active].empty();
+}
 void MainWindow::OnFileDragOver(
  IInspectable const& sender,DragEventArgs const& args){
  auto list=sender.try_as<ListView>();
  const int side=list==LeftFiles()?0:list==RightFiles()?1:-1;
- if(side<0||mFileOperations.busy()||mDropReading){
-  args.AcceptedOperation(DataPackageOperation::None);return;
- }
- auto const& pane=ActiveWindowTab().model.panes[side];
- if(pane.pending[pane.active]||pane.filesystemPaths[pane.active].empty()){
+ if(!CanAcceptFileDrop(side)){
   args.AcceptedOperation(DataPackageOperation::None);return;
  }
  auto data=args.DataView();
- if(data.Contains(hstring(PrivateFormat))||
-    data.Contains(StandardDataFormats::StorageItems()))
+ const bool internal=data.Contains(hstring(PrivateFormat));
+ // Internal data takes precedence even when standard StorageItems is present.
+ if(internal?(mPrivateDragSide>=0&&mPrivateDragSide<=1&&mPrivateDragSide!=side):
+             data.Contains(StandardDataFormats::StorageItems()))
   {
     args.AcceptedOperation(DataPackageOperation::Copy);
     if(traceOwnedDrag())
@@ -289,10 +297,8 @@ fire_and_forget MainWindow::OnFileDrop(
  auto keep=get_strong(); // only while the user's drop is being interpreted
  auto list=sender.try_as<ListView>();
  const int side=list==LeftFiles()?0:list==RightFiles()?1:-1;
- if(side<0||mFileOperations.busy()||mDropReading)co_return;
+ if(!CanAcceptFileDrop(side))co_return;
  auto const& target=ActiveWindowTab().model.panes[side];
- if(target.pending[target.active]||target.filesystemPaths[target.active].empty())
-  co_return;
  const auto tab=target.active,route=target.routeIds[tab];
  const auto destination=target.filesystemPaths[tab];
  mDropReading=true;

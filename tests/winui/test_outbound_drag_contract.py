@@ -36,6 +36,30 @@ class OutboundDragContract(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS "), 7)
 
+    def test_drag_over_declines_unavailable_and_same_source_targets(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        src = SOURCE.read_text(encoding="utf-8")
+        start = src.index("void MainWindow::OnFileDragOver(")
+        if "bool MainWindow::CanAcceptFileDrop(" in src:
+            start = src.index("bool MainWindow::CanAcceptFileDrop(")
+            drop = src.split("fire_and_forget MainWindow::OnFileDrop(", 1)[1]
+            self.assertIn("if(!CanAcceptFileDrop(side))co_return;", drop)
+        end = src.index("fire_and_forget MainWindow::OnFileDrop(", start)
+        fixture = Path(__file__).with_name("native_drag_target_preflight.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-drag-target-preflight-") as folder:
+            tmp = Path(folder)
+            (tmp / "drag-target-preflight.inc").write_text(src[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 16)
+
     def test_row_drag_keeps_private_payload_and_adds_standard_storage_items(self):
         source = compact(SOURCE.read_text(encoding="utf-8"))
         row = source[source.index("void MainWindow::OnFileRowDragStarting"):]
