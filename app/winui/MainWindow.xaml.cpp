@@ -4334,6 +4334,9 @@ namespace winrt::FlyExplorer::implementation
         ForwardButton().IsEnabled(nav.canForward()&&!pending);
         UpButton().IsEnabled(!pending&&nav.snapshot().folder.valid()&&
                              !ILIsEmpty(nav.snapshot().folder.get()));
+        // The card uses the same pending navigation state as the buttons.
+        // Clear the old display on submit and re-evaluate on completion.
+        UpdateFileInfoPane();
     }
 
     void MainWindow::Refresh(hstring const& status,bool preserveAddressDraft)

@@ -91,5 +91,15 @@ class F02ReadOnlyDetailsContract(unittest.TestCase):
         self.assertIn("UpdateFileInfoPane();",main)
         self.assertIn("ApplyFileInfoPaneLayout();",main)
 
+    def test_navigation_chrome_updates_details_when_pending_changes(self):
+        main = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        chrome = main.split("void MainWindow::UpdateNavigationChrome()",1)[1].split(
+            "void MainWindow::Refresh(",1)[0]
+        card = main.split("void MainWindow::UpdateFileInfoPane()",1)[1].split(
+            "void MainWindow::UpdateFooterSummary()",1)[0]
+        self.assertIn("UpdateFileInfoPane();", chrome)
+        self.assertLess(card.index('FileInfoName().Text(L"");'),
+                        card.index("pane.pending[pane.active])return;"))
+
 if __name__=="__main__":
     unittest.main()
