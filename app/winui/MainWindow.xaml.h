@@ -548,6 +548,8 @@ namespace winrt::FlyExplorer::implementation
         void ActivatePane(int side);
         void UpdateActivePaneChrome();
         void OpenSelectedFolder(int side);
+        void OpenDoubleTappedFile(int side,IInspectable const& sender,
+            Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& args);
         void OpenSelectedWith(int side);
         fxfile::previewops::FileOpenController mFileOpen;
         void OpenFolderInNewPaneTab(

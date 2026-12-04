@@ -2,6 +2,9 @@
 
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -9,7 +12,32 @@ ROOT=Path(__file__).resolve().parents[2]
 def compact(s):
     return re.sub(r"\s+", " ", s)
 
+def double_tap_handlers(source):
+    start=source.find("    void MainWindow::OpenDoubleTappedFile(")
+    if start<0:
+        start=source.index("    void MainWindow::OnLeftFileDoubleTapped(")
+    return source[start:source.index("    void MainWindow::OnLeftPaneTapped(",start)]
+
+
 class WindowTabChromeContract(unittest.TestCase):
+    def test_double_tap_requires_the_clicked_live_selected_row(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        app=Path(__file__).resolve().parents[2]/"app/winui/MainWindow.xaml.cpp"
+        fixture=Path(__file__).with_name("native_file_double_tap.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-file-double-tap-") as tmp:
+            root=Path(tmp)
+            (root/"file-double-tap.inc").write_text(
+                double_tap_handlers(app.read_text(encoding="utf-8-sig")),encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),13,result.stdout)
+
     def test_g06_window_tabs_and_folder_tabs_have_distinct_accessible_names(self):
         xaml=(ROOT/"app"/"winui"/"MainWindow.xaml").read_text(encoding="utf-8-sig")
         header_xaml=(ROOT/"app"/"winui"/"ShellHeader.xaml").read_text(encoding="utf-8-sig")
@@ -92,7 +120,11 @@ class WindowTabChromeContract(unittest.TestCase):
             "void MainWindow::OnRightFileDoubleTapped(",1)[0]
         keyboard=cpp.split("void MainWindow::OnLeftFileKeyDown(",1)[1].split(
             "void MainWindow::OnRightFileKeyDown(",1)[0]
-        self.assertIn("OpenSelectedFolder(0);",mouse)
+        self.assertIn("OpenDoubleTappedFile(0,sender,args);",mouse)
+        gate=cpp.split("void MainWindow::OpenDoubleTappedFile(",1)[1].split(
+            "void MainWindow::OnLeftFileDoubleTapped(",1)[0]
+        self.assertLess(gate.index("view.Items().IndexOf(row,index)"),
+                        gate.index("OpenSelectedFolder(side);"))
         self.assertIn("OpenSelectedFolder(0);",keyboard)
 
     def test_v7_address_draft_keeps_focus_through_enter(self):

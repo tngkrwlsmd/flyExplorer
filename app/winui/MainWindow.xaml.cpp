@@ -5565,12 +5565,47 @@ namespace winrt::FlyExplorer::implementation
             QueuePath(side,indexed->parsingName);
         }
     }
+    void MainWindow::OpenDoubleTappedFile(
+        int side,IInspectable const& sender,Input::DoubleTappedRoutedEventArgs const& args)
+    {
+        if(side<0||side>1||mClosing||mPopulatingFileLists||args.Handled())return;
+        const auto view=side==0?LeftFiles():RightFiles();
+        if(sender.try_as<ListView>()!=view)return;
+        const auto& workspace=ActiveWindowTab();
+        if(side==1&&!workspace.model.split)return;
+        const auto& pane=workspace.model.panes[side];
+        const auto tab=pane.active;
+        const auto& shown=workspace.fileLists[side];
+        if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
+           tab>=pane.pending.size()||pane.pending[tab]||!pane.routeIds[tab]||
+           shown.visibleTab!=tab||shown.visibleRoute!=pane.routeIds[tab]||
+           shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return;
+        try{
+            const auto owner=view.Tag();
+            if(!owner||winrt::unbox_value<std::uint64_t>(owner)!=workspace.identity)return;
+        }catch(...){return;}
+
+        // A double tap in the empty list, on a group heading, or on a
+        // discarded row must not open whichever file was already selected.
+        auto node=args.OriginalSource().try_as<DependencyObject>();
+        ListViewItem row{nullptr};
+        for(int depth=0;node&&node!=view&&depth<64;++depth){
+            if(auto candidate=node.try_as<ListViewItem>();candidate&&!row)row=candidate;
+            if(node.try_as<ListView>())return;
+            node=Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(node);
+        }
+        if(node!=view||!row||!row.Tag()||view.SelectedItem()!=row)return;
+        std::uint32_t index{};
+        if(!view.Items().IndexOf(row,index))return;
+        args.Handled(true);
+        OpenSelectedFolder(side);
+    }
     void MainWindow::OnLeftFileDoubleTapped(
-        IInspectable const&,Input::DoubleTappedRoutedEventArgs const&)
-    {OpenSelectedFolder(0);}
+        IInspectable const& sender,Input::DoubleTappedRoutedEventArgs const& args)
+    {OpenDoubleTappedFile(0,sender,args);}
     void MainWindow::OnRightFileDoubleTapped(
-        IInspectable const&,Input::DoubleTappedRoutedEventArgs const&)
-    {OpenSelectedFolder(1);}
+        IInspectable const& sender,Input::DoubleTappedRoutedEventArgs const& args)
+    {OpenDoubleTappedFile(1,sender,args);}
     void MainWindow::OnLeftPaneTapped(
         IInspectable const&,Input::TappedRoutedEventArgs const&)
     {
