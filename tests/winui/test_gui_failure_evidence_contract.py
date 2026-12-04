@@ -354,6 +354,28 @@ class GuiFailureEvidenceContract(unittest.TestCase):
             self.assertEqual("[non-fixture label]", ui["nodes"][1]["name"])
             self.assertNotIn("Private contents should be hidden", json.dumps(ui))
 
+    def test_owned_directory_truncation_boundary_and_sample_sort(self):
+        with TemporaryDirectory() as root:
+            owned = Path(root) / "shell-owned-boundary"
+            left = owned / "Left"
+            left.mkdir(parents=True)
+            names = [f"owned-{index:03d}.txt" for index in range(MAX_ENTRIES)]
+            for name in reversed(names):
+                (left / name).write_bytes(b"x")
+            rows = _disk_rows(left, owned)
+            self.assertFalse(rows["truncated"])
+            self.assertEqual(names, [row["name"] for row in rows["items"]])
+
+            extra = "owned-extra.txt"
+            (left / extra).write_bytes(b"x")
+            rows = _disk_rows(left, owned)
+            self.assertTrue(rows["truncated"])
+            sample = [row["name"] for row in rows["items"]]
+            self.assertEqual(MAX_ENTRIES, len(sample))
+            self.assertEqual(MAX_ENTRIES, len(set(sample)))
+            self.assertTrue(set(sample).issubset(set(names) | {extra}))
+            self.assertEqual(sorted(sample, key=str.casefold), sample)
+
     def test_refuses_unowned_directory_and_skips_symlinks(self):
         with TemporaryDirectory() as root:
             base = Path(root) / "phase6-winui"
