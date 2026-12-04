@@ -4,6 +4,9 @@ No Windows shell operations, clipboard/Recycle Bin mutation, or GUI execution.
 The contract checks actual product/WinUI source paths and ordering, not a mock.
 """
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +22,43 @@ def section(text, first, last):
 
 
 class PendingTransferIdentityContract(unittest.TestCase):
+    def test_collision_requires_the_original_counterpart_pane(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        header=source("file_operation_controller.h")
+        body=source("file_operation_controller.cpp")
+        start=header.index("    struct Context final")
+        context=header[start:header.index("    enum class StartStatus",start)]
+        start=body.index("bool FileOperationController::sameContext(")
+        code=body[start:body.index("bool FileOperationController::visibleForTransfer(",start)]
+        start=body.index("FileOperationController::StartStatus FileOperationController::confirmCollision(")
+        code+=body[start:body.index("FileOperationController::StartStatus\nFileOperationController::skipCollisions(",start)]
+        fixture=Path(__file__).with_name("native_transfer_peer_confirmation.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-transfer-peer-") as tmp:
+            root=Path(tmp)
+            (root/"transfer-context.inc").write_text(context,encoding="utf-8")
+            (root/"transfer-confirmation.inc").write_text(code,encoding="utf-8")
+            exe=root/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                  "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),8)
+
+    def test_counterpart_is_bound_only_for_split_pane_commands(self):
+        ui=source("m22_transfers.cpp")
+        controller=source("file_operation_controller.cpp")
+        self.assertIn("StartTransfer(std::move(req),kind!=fxfile::shelltransfer::Kind::Recycle)",ui)
+        self.assertIn("context.requirePeerForConfirmation=counterpartPane;",ui)
+        self.assertIn("if(includePeer&&ActiveWindowTab().model.split)",ui)
+        self.assertIn("!peer.pending[tab]",ui)
+        self.assertIn("FileOperationContext(ActiveWindowTab().model.activePane,true)",ui)
+        self.assertIn("FileOperationContext(completion.context.side,completion.context.requirePeerForConfirmation)",ui)
+        self.assertIn("if(!sameTransferConfirmationContext(completion.context,liveContext))",controller)
+        self.assertIn("!expected.requirePeerForConfirmation",controller)
+
     def test_pending_tokens_are_bounded_and_unique_per_confirmation(self):
         body = source("file_operation_controller.cpp")
         header = source("file_operation_controller.h")
@@ -58,7 +98,9 @@ class PendingTransferIdentityContract(unittest.TestCase):
             self.assertIn("state_->pending->token!=expectedToken", operation, name)
             self.assertLess(operation.index("state_->pending->token!=expectedToken"),
                             operation.index("pending=std::move(*state_->pending)"), name)
-            self.assertIn("sameContext(pending.context,liveContext)", operation, name)
+            check=("sameContext" if name=="confirmRecycle" else
+                   "sameTransferConfirmationContext")
+            self.assertIn(check+"(pending.context,liveContext)", operation, name)
             self.assertIn("std::uint64_t expectedToken", h, name)
 
     def test_old_recycle_dialog_is_dropped_without_mutating_new_pending(self):

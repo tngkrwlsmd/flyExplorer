@@ -22,6 +22,19 @@ public:
         std::uint64_t route=0;
         std::wstring visibleFolder;
         std::wstring visibleShellFolder;
+        struct Peer final {
+            std::size_t tab=0;
+            std::uint64_t route=0;
+            std::wstring folder;
+            std::wstring shellFolder;
+            bool operator==(Peer const& other) const noexcept {
+                return tab==other.tab&&route==other.route&&
+                       folder==other.folder&&shellFolder==other.shellFolder;
+            }
+        };
+        std::optional<Peer> peer;
+        // Only explorer commands targeting the opposite pane bind this owner.
+        bool requirePeerForConfirmation=false;
     };
 
     enum class StartStatus {
@@ -192,6 +205,7 @@ private:
         Context const& liveContext,bool asyncReserved=false) noexcept;
 
     static bool sameContext(Context const&,Context const&) noexcept;
+    static bool sameTransferConfirmationContext(Context const&,Context const&) noexcept;
     static bool visibleForTransfer(
         fxfile::shelltransfer::Request const&,Context const&) noexcept;
     StartStatus launchTransfer(

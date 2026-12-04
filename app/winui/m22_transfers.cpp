@@ -891,9 +891,9 @@ void MainWindow::RunTransfer(fxfile::shelltransfer::Kind kind){
   sourceUnits+=identityUnits;
   req.sources.push_back(indexed->parsingName);
  }
- StartTransfer(std::move(req));
+ StartTransfer(std::move(req),kind!=fxfile::shelltransfer::Kind::Recycle);
 }
-FileOperationController::Context MainWindow::FileOperationContext(int side) const{
+FileOperationController::Context MainWindow::FileOperationContext(int side,bool includePeer) const{
  FileOperationController::Context context{};
  if(side<0||side>1)return context;
  context.windowTabIdentity=ActiveWindowTab().identity;
@@ -906,6 +906,16 @@ FileOperationController::Context MainWindow::FileOperationContext(int side) cons
  context.visibleFolder=pane.filesystemPaths[pane.active];
  context.visibleShellFolder=
      pane.tabs[pane.active].snapshot().parsingName;
+ if(includePeer&&ActiveWindowTab().model.split){
+  auto const& peer=ActiveWindowTab().model.panes[static_cast<std::size_t>(1-side)];
+  const auto tab=peer.active;
+  if(tab<peer.routeIds.size()&&tab<peer.filesystemPaths.size()&&
+     tab<peer.tabs.size()&&tab<peer.pending.size()&&peer.routeIds[tab]&&!peer.pending[tab]){
+   context.peer=FileOperationController::Context::Peer{
+       tab,peer.routeIds[tab],peer.filesystemPaths[tab],
+       peer.tabs[tab].snapshot().parsingName};
+  }
+ }
  return context;
 }
 namespace {
@@ -963,7 +973,7 @@ void MainWindow::ApplyTransferStartStatus(
  // completion callback. Recompute readiness after its token was cleared.
  UpdateCommandAvailability();
 }
-void MainWindow::StartTransfer(fxfile::shelltransfer::Request request){
+void MainWindow::StartTransfer(fxfile::shelltransfer::Request request,bool counterpartPane){
  // A pending confirmation must not be displaced by another transfer on the
  // same visible route while its ContentDialog is awaiting a user decision.
  if(mClosing)return;
@@ -972,10 +982,16 @@ void MainWindow::StartTransfer(fxfile::shelltransfer::Request request){
   return;
  }
  const auto side=ActiveWindowTab().model.activePane;
+ auto context=FileOperationContext(side,counterpartPane);
+ if(counterpartPane&&!context.peer){
+  StatusText().Text(L"반대쪽 창의 폴더를 완전히 불러온 후 다시 시도하세요.");
+  return;
+ }
+ context.requirePeerForConfirmation=counterpartPane;
  const auto count=request.sources.size();
  auto weak=get_weak();
  const auto status=mFileOperations.requestTransfer(
-  std::move(request),FileOperationContext(side),
+  std::move(request),std::move(context),
   operationPost(DispatcherQueue()),
   [weak](FileOperationController::TransferCompletion completion){
    if(auto ui=weak.get())ui->OnTransferCompleted(std::move(completion));
@@ -1048,7 +1064,7 @@ winrt::fire_and_forget MainWindow::ConfirmCollision(
  }
  if(mClosing||mFileOperations.pendingConfirmationToken()!=token)co_return;
  auto weak=get_weak();
- const auto context=FileOperationContext(ActiveWindowTab().model.activePane);
+ const auto context=FileOperationContext(ActiveWindowTab().model.activePane,true);
  const auto post=operationPost(DispatcherQueue());
  auto completed=[weak](FileOperationController::TransferCompletion completion){
   if(auto ui=weak.get())ui->OnTransferCompleted(std::move(completion));
@@ -1075,7 +1091,7 @@ void MainWindow::OnTransferCompleted(
  FileOperationController::TransferCompletion completion){
  using Disposition=FileOperationController::TransferDisposition;
  const auto disposition=mFileOperations.acceptTransfer(
-  completion,FileOperationContext(completion.context.side));
+  completion,FileOperationContext(completion.context.side,completion.context.requirePeerForConfirmation));
  if(disposition==Disposition::Ignored)return;
  const bool originActive=completion.context.windowTabIdentity==
                          ActiveWindowTab().identity;

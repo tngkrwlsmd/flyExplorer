@@ -264,7 +264,7 @@ class OutboundDragContract(unittest.TestCase):
         confirm=controller.split('FileOperationController::confirmCollision(', 1)[1].split(
             'FileOperationController::skipCollisions(', 1)[0]
         self.assertLess(
-            confirm.index('if(!sameContext(pending.context,liveContext))'),
+            confirm.index('if(!sameTransferConfirmationContext(pending.context,liveContext))'),
             confirm.index('pending.request.collision=fxfile::shelltransfer::Collision::KeepBoth;'))
         self.assertLess(
             confirm.index('return StartStatus::StaleConfirmation;'),
@@ -276,7 +276,7 @@ class OutboundDragContract(unittest.TestCase):
             ui.index('if(mClosing||mFileOperations.pendingConfirmationToken()!=token)co_return;'))
         self.assertLess(
             ui.index('if(mClosing||mFileOperations.pendingConfirmationToken()!=token)co_return;'),
-            ui.index('FileOperationContext(ActiveWindowTab().model.activePane)'))
+            ui.index('FileOperationContext(ActiveWindowTab().model.activePane,true)'))
         close=controller.split('FileOperationController::prepareForClose() noexcept', 1)[1].split(
             'FileOperationController::StartStatus FileOperationController::requestTransfer(', 1)[0]
         self.assertIn('state_->closing=true;', close)

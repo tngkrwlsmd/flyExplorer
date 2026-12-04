@@ -349,7 +349,7 @@ class SkipExistingTransferContract(unittest.TestCase):
         for token in (
             "SourceMode::Filesystem",
             "DestinationMode::Filesystem",
-            "sameContext(pending.context,liveContext)",
+            "sameTransferConfirmationContext(pending.context,liveContext)",
             "CompareStringOrdinal(",
             "if(skipped!=pending.collisions.size())",
             "if(remaining.empty()){",

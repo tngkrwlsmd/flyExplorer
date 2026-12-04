@@ -70,6 +70,14 @@ bool FileOperationController::sameContext(
            a.visibleShellFolder==b.visibleShellFolder;
 }
 
+bool FileOperationController::sameTransferConfirmationContext(
+    Context const& expected,Context const& live) noexcept
+{
+    return sameContext(expected,live)&&
+           (!expected.requirePeerForConfirmation||
+            (expected.peer&&live.peer&&*expected.peer==*live.peer));
+}
+
 bool FileOperationController::visibleForTransfer(
     fxfile::shelltransfer::Request const& request,
     Context const& context) noexcept
@@ -227,7 +235,7 @@ FileOperationController::StartStatus FileOperationController::confirmCollision(
         state_->pending.reset();
     }
     if(!approved)return StartStatus::Cancelled;
-    if(!sameContext(pending.context,liveContext))
+    if(!sameTransferConfirmationContext(pending.context,liveContext))
         return StartStatus::StaleConfirmation;
     pending.request.collision=fxfile::shelltransfer::Collision::KeepBoth;
     return launchTransfer(
@@ -257,7 +265,7 @@ FileOperationController::skipCollisions(
         pending=std::move(*state_->pending);
         state_->pending.reset();
     }
-    if(!sameContext(pending.context,liveContext))
+    if(!sameTransferConfirmationContext(pending.context,liveContext))
         return StartStatus::StaleConfirmation;
 
     // Only perform lexical matching against exactly the paths returned by
@@ -407,6 +415,8 @@ FileOperationController::acceptTransfer(
        completion.request.collision==fxfile::shelltransfer::Collision::Reject&&
        !completion.report.collisions.empty()&&
        completion.request.kind!=fxfile::shelltransfer::Kind::Recycle){
+        if(!sameTransferConfirmationContext(completion.context,liveContext))
+            return TransferDisposition::StaleContext;
         if(state_->confirmationSerial==
            (std::numeric_limits<std::uint64_t>::max)())
             return TransferDisposition::Failed;

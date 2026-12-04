@@ -376,7 +376,7 @@ namespace winrt::FlyExplorer::implementation
             FileOperationController::Context const& origin) const;
         void OnRenameRestoreCompleted(
             FileOperationController::RestoreCompletion completion);
-        FileOperationController::Context FileOperationContext(int side) const;
+        FileOperationController::Context FileOperationContext(int side,bool includePeer=false) const;
         bool ShareSelectionStillCurrent(int side,
             FileOperationController::Context const& origin,
             std::uint64_t logical,std::wstring const& path);
@@ -388,7 +388,7 @@ namespace winrt::FlyExplorer::implementation
         bool mShareHandlerRegistered=false;
         std::uint64_t mShareRevision=0;
         void SetFileButtonsBusy(bool busy,bool cancellable);
-        void StartTransfer(fxfile::shelltransfer::Request request);
+        void StartTransfer(fxfile::shelltransfer::Request request,bool counterpartPane=false);
         void ApplyTransferStartStatus(
             FileOperationController::StartStatus status,std::size_t recycleCount=0);
         void OnTransferCompleted(FileOperationController::TransferCompletion completion);
