@@ -14,7 +14,7 @@ class SelectionCommandsContract(unittest.TestCase):
     def body(self):
         return (APP/'m22_transfers.cpp').read_text(encoding='utf-8').split(
             'void MainWindow::ChangeFileSelection(bool invert){',1)[1].split(
-            'void MainWindow::HandleFileShortcut(',1)[0]
+            '\n}',1)[0]
 
     def test_select_all_owns_current_projection_before_activation(self):
         compiler = shutil.which("g++")

@@ -4143,11 +4143,34 @@ namespace winrt::FlyExplorer::implementation
                 row,hstring(label));
             row.Tag(winrt::box_value(logical));
             const auto weak=get_weak();
-            row.Tapped([weak,side](IInspectable const&,
+            row.Tapped([weak,side](IInspectable const& sender,
                 Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&){
                 if(auto ui=weak.get()){
-                    if(ui->ActiveWindowTab().model.activePane!=side)ui->ActivatePane(side);
-                    ui->QueueSelectionPresentationUpdate();
+                    if(ui->mClosing||ui->mPopulatingFileLists||side<0||side>1)return;
+                    const auto& window=ui->ActiveWindowTab();
+                    if(side==1&&!window.model.split)return;
+                    const auto& pane=window.model.panes[side];
+                    const auto& shown=window.fileLists[side];
+                    const auto tab=pane.active;
+                    if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+                       tab>=pane.routeIds.size()||pane.pending[tab]||
+                       !pane.routeIds[tab]||shown.visibleRoute!=pane.routeIds[tab]||
+                       shown.visibleTab!=tab||
+                       shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return;
+                    // A replaced row can keep a queued Tapped callback.
+                    // Match the actual list item, not its reused logical index.
+                    const auto view=side==0?ui->LeftFiles():ui->RightFiles();
+                    const auto item=sender.try_as<ListViewItem>();
+                    if(!item||!item.Tag())return;
+                    try{
+                        const auto owner=view.Tag();
+                        std::uint32_t index{};
+                        if(!owner||winrt::unbox_value<std::uint64_t>(owner)!=window.identity||
+                           !view.Items().IndexOf(sender,index))return;
+                    }catch(...){return;}
+                    if(window.model.activePane!=side)ui->ActivatePane(side);
+                    if(ui->ActiveWindowTab().model.activePane==side)
+                        ui->QueueSelectionPresentationUpdate();
                 }
             });
             row.KeyDown([weak,side](IInspectable const& sender,

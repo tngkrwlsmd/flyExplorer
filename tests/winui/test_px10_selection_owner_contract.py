@@ -61,6 +61,93 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
         self.assertLess(h.index("if(!ownedPresentation)return;"),
                         h.index("ActivatePane(side);"))
 
+    def test_tapped_row_activates_only_its_live_file_list(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        row=self.fill.split("row.Tapped(",1)[1].split("row.KeyDown(",1)[0]
+        body=row[row.index("if(auto ui=weak.get())"):row.rindex("});")]
+        fixture=r"""
+#include <cassert>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace winrt {
+template<class T> T unbox_value(std::uint64_t value){ return value; }
+}
+struct Row {
+    int id=1;
+    int Tag() const { return id; }
+    explicit operator bool() const { return true; }
+};
+struct Sender {
+    int id=1;
+    template<class T> T try_as() const { return T{id}; }
+};
+using ListViewItem=Row;
+struct View {
+    std::uint64_t identity=7;
+    int member=1;
+    std::uint64_t Tag() const { return identity; }
+    const View& Items() const { return *this; }
+    bool IndexOf(Sender const& item,std::uint32_t&) const { return item.id==member; }
+};
+struct Folder { std::wstring parsingName=L"owned"; const Folder& snapshot() const { return *this; } };
+struct Pane {
+    std::size_t active=0;
+    std::vector<Folder> tabs{{}};
+    std::vector<std::uint64_t> routeIds{5},pending{0};
+};
+struct ListState { std::uint64_t visibleRoute=5; std::size_t visibleTab=0; std::wstring renderedFolder=L"owned"; };
+struct Model { int activePane=0; bool split=true; Pane panes[2]; };
+struct Tab { std::uint64_t identity=7; Model model; ListState fileLists[2]; };
+struct Window {
+    bool mClosing=false,mPopulatingFileLists=false,accept=true;
+    int calls=0,updates=0;
+    Tab window;
+    View view;
+    const Tab& ActiveWindowTab() const { return window; }
+    View LeftFiles() const { return view; }
+    View RightFiles() const { return view; }
+    void ActivatePane(int side) { ++calls; if(accept)window.model.activePane=side; }
+    void QueueSelectionPresentationUpdate() { ++updates; }
+    void tap(int side, [[maybe_unused]] Sender sender) {
+        struct Weak { Window* p; Window* get() const { return p; } } weak{this};
+""" + body + r"""
+    }
+};
+int main() {
+    auto check=[](auto setup,int side,int source,int calls,int updates){
+        Window w;
+        setup(w);
+        w.tap(side,Sender{source});
+        assert(w.calls==calls && w.updates==updates);
+    };
+    check([](auto&){},0,1,0,1); // Live row in active pane.
+    check([](auto&){},1,1,1,1); // Live row activates other pane.
+    check([](auto& w){w.view.member=2;},1,1,0,0); // Replaced row.
+    check([](auto& w){w.window.model.split=false;},1,1,0,0);
+    check([](auto& w){w.mClosing=true;},1,1,0,0);
+    check([](auto& w){w.mPopulatingFileLists=true;},1,1,0,0);
+    check([](auto& w){w.window.fileLists[1].visibleRoute=6;},1,1,0,0);
+    check([](auto& w){w.window.fileLists[1].renderedFolder=L"old";},1,1,0,0);
+    check([](auto& w){w.view.identity=6;},1,1,0,0);
+    check([](auto& w){w.window.model.panes[1].pending[0]=2;},1,1,0,0);
+    check([](auto& w){w.view.member=0;},1,0,0,0); // Untagged heading.
+    check([](auto& w){w.accept=false;},1,1,1,0);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-row-tapped-") as tmp:
+            root=Path(tmp)
+            src,exe=root/"probe.cpp",root/"probe.exe"
+            src.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20",str(src),"-o",str(exe)],
+                                 text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=root,text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_only_a_current_rendered_file_can_activate_other_pane(self):
         h=self.handler
         self.assertIn("for(auto const& candidate:args.AddedItems())",h)
