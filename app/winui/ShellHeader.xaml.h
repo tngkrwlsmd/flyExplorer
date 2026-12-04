@@ -1,5 +1,6 @@
 #pragma once
 #include "ShellHeader.g.h"
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -10,9 +11,10 @@ namespace winrt::FlyExplorer::implementation {
   void RestoreTheme(int selection);
   // Drop window callbacks before XAML closes; no XAML calls here.
   void PrepareForClose() noexcept;
+  struct WindowTabEntry { std::wstring label; std::uint64_t identity; };
   void SetWindowTabCallbacks(std::function<void()> add,
-      std::function<void(int)> activate,std::function<void(int)> close);
-  void SetWindowTabs(std::vector<std::wstring> const& labels,int selected);
+      std::function<void(int)> activate,std::function<void(std::uint64_t)> close);
+  void SetWindowTabs(std::vector<WindowTabEntry> const& entries,int selected);
   Microsoft::UI::Xaml::Controls::TabView WindowTabs(){return WindowTabStrip();}
   Microsoft::UI::Xaml::UIElement DragRegion(){ return TitleBarDragRegion(); }
   void OnThemeSelectionChanged(IInspectable const&,
@@ -26,7 +28,8 @@ namespace winrt::FlyExplorer::implementation {
   bool mClosing=false,mRestoring=false,mRestoringTabs=false;
   std::function<void(int)> mHandler;
   std::function<void()> mAddWindowTab;
-  std::function<void(int)> mActivateWindowTab,mCloseWindowTab;
+  std::function<void(int)> mActivateWindowTab;
+  std::function<void(std::uint64_t)> mCloseWindowTab;
   void ShowChoice(int);
  };
 }

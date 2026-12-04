@@ -530,9 +530,14 @@ namespace winrt::FlyExplorer::implementation
                 Reset reset{ui->mSuppressWindowTabRefresh};
                 ui->ActivateWindowTab(static_cast<size_t>(index));
             }},
-            [nativeWeak](int index){if(auto ui=nativeWeak.get()){
+            [nativeWeak](std::uint64_t identity){if(auto ui=nativeWeak.get()){
+                if(ui->mClosing)return;
+                auto const& states=ui->mWorkspace.states();
+                auto found=std::find_if(states.begin(),states.end(),
+                    [identity](auto const& state){return state.identity==identity;});
+                if(found==states.end())return;
                 if(ui->mWorkspace.count()==1){ui->PrepareXamlForClose();ui->Close();return;}
-                ui->CloseWindowTab(static_cast<size_t>(index));
+                ui->CloseWindowTab(static_cast<size_t>(std::distance(states.begin(),found)));
             }});
         // TextBox may mark Down handled before the normal bubbling KeyDown
         // event reaches app code. Register once for handled routed input;
@@ -4169,10 +4174,12 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::RefreshWindowTabs()
     {
         if(mSuppressWindowTabRefresh)return;
-        std::vector<std::wstring> labels;labels.reserve(mWorkspace.count());
-        for(auto const& state:mWorkspace.states())labels.push_back(WindowTabLabel(state));
-        winrt::get_self<winrt::FlyExplorer::implementation::ShellHeader>(HeaderView())
-            ->SetWindowTabs(labels,static_cast<int>(mWorkspace.activeIndex()));
+        using Header=winrt::FlyExplorer::implementation::ShellHeader;
+        std::vector<Header::WindowTabEntry> entries;entries.reserve(mWorkspace.count());
+        for(auto const& state:mWorkspace.states())
+            entries.push_back({WindowTabLabel(state),state.identity});
+        winrt::get_self<Header>(HeaderView())
+            ->SetWindowTabs(entries,static_cast<int>(mWorkspace.activeIndex()));
     }
     void MainWindow::ReleaseWindowTabRoutes(
         fxfile::previewtabs::WindowTabState& state)

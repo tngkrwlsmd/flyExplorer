@@ -36,27 +36,28 @@ void ShellHeader::RestoreTheme(int selection){
 }
 
 void ShellHeader::SetWindowTabCallbacks(std::function<void()> add,
-    std::function<void(int)> activate,std::function<void(int)> close){
+    std::function<void(int)> activate,std::function<void(std::uint64_t)> close){
  if(mClosing)return;
  mAddWindowTab=std::move(add);mActivateWindowTab=std::move(activate);
  mCloseWindowTab=std::move(close);
 }
-void ShellHeader::SetWindowTabs(std::vector<std::wstring> const& labels,int selected){
+void ShellHeader::SetWindowTabs(std::vector<WindowTabEntry> const& entries,int selected){
  if(mClosing)return;
  mRestoringTabs=true;
  auto tabs=WindowTabStrip();auto items=tabs.TabItems();
- while(items.Size()>labels.size())items.RemoveAtEnd();
- while(items.Size()<labels.size()){
+ while(items.Size()>entries.size())items.RemoveAtEnd();
+ while(items.Size()<entries.size()){
   TabViewItem item;item.IsClosable(true);
   items.Append(item);
  }
  for(uint32_t i=0;i<items.Size();++i){
   auto item=items.GetAt(i).as<TabViewItem>();
-  item.Header(winrt::box_value(hstring(labels[i])));
+  item.Header(winrt::box_value(hstring(entries[i].label)));
+  item.Tag(winrt::box_value(entries[i].identity));
   Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
-      item,L"작업 공간 창 탭 "+hstring(labels[i]));
+      item,L"작업 공간 창 탭 "+hstring(entries[i].label));
  }
- const int target=labels.empty()?-1:(std::clamp)(selected,0,static_cast<int>(labels.size()-1));
+ const int target=entries.empty()?-1:(std::clamp)(selected,0,static_cast<int>(entries.size()-1));
  if(tabs.SelectedIndex()!=target)tabs.SelectedIndex(target);
  mRestoringTabs=false;
 }
@@ -75,12 +76,24 @@ void ShellHeader::OnWindowTabSelectionChanged(
 }
 void ShellHeader::OnWindowTabCloseRequested(
  TabView const& sender,TabViewTabCloseRequestedEventArgs const& args){
- if(mClosing||mRestoringTabs)return;int index=-1;
- for(uint32_t i=0;i<sender.TabItems().Size();++i)
-  if(sender.TabItems().GetAt(i)==args.Tab()){index=static_cast<int>(i);break;}
- if(index<0)return;auto weak=get_weak();DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low,[weak,index]{
+ if(mClosing||mRestoringTabs)return;
+ const auto requested=args.Tab();
+ if(!requested)return;
+ auto items=sender.TabItems();
+ std::uint64_t identity=0;
+ for(uint32_t i=0;i<items.Size();++i){
+  if(items.GetAt(i)!=requested)continue;
+  try {
+   identity=winrt::unbox_value<std::uint64_t>(requested.Tag());
+  }catch(...){return;}
+  break;
+ }
+ if(!identity)return;
+ // The strip can rebuild and reuse this slot before the callback runs.
+ auto weak=get_weak();
+ DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low,[weak,identity]{
   if(auto self=weak.get();self&&!self->mClosing)
-   if(self->mCloseWindowTab)self->mCloseWindowTab(index);
+   if(self->mCloseWindowTab)self->mCloseWindowTab(identity);
  });
 }
 void ShellHeader::OnThemeSelectionChanged(
