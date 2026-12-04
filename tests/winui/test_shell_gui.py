@@ -2,7 +2,7 @@
 from pathlib import Path
 from paths import ROOT, APP, app_exe
 from uia_polling import wait_until
-import ctypes as c, os, re, shutil, subprocess, tempfile, time, hashlib
+import ctypes as c, os, re, shutil, subprocess, tempfile, time, hashlib, uuid
 from ctypes import wintypes as W
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
@@ -67,6 +67,10 @@ owned=Path(tempfile.mkdtemp(prefix="shell-owned-",dir=base))
 left=owned/"Left";right=owned/"Right";inner=left/"Nested";rightinner=right/"Secondary"
 for folder in (inner,rightinner):folder.mkdir(parents=True,exist_ok=True)
 (left/"readme.txt").write_text("owned synthetic only",encoding="utf-8")
+file_open_no_association=os.environ.get("FLY_FILE_OPEN_NO_ASSOCIATION_ONLY")=="YES"
+if file_open_no_association:
+ no_handler_file=left/("owned-no-app.flytest"+uuid.uuid4().hex)
+ no_handler_file.write_bytes(b"owned file association test")
 if os.environ.get("FLY_PX12_VISUAL_COMPARE_ONLY")=="YES":
  assert os.environ.get("FLY_PX12_ADDRESS_CHROME_ONLY")!="YES"
  (inner/"PX12VisualOwned.txt").write_text("only PX12 matched visual",encoding="utf-8")
@@ -315,14 +319,16 @@ try:
  hwnd=main()[0][0]
  win=Desktop(backend="uia").window(handle=hwnd)
  def element(name):return win.child_window(auto_id=name)
+ def foreground_owned():
+  fg=u.GetForegroundWindow()
+  owner=W.DWORD()
+  if fg:u.GetWindowThreadProcessId(fg,c.byref(owner))
+  return owner.value==p.pid
  def ensure_owned_focus():
   for _ in range(4):
    win.set_focus()
    time.sleep(.12)
-   fg=u.GetForegroundWindow()
-   owner=W.DWORD()
-   if fg:u.GetWindowThreadProcessId(fg,c.byref(owner))
-   if owner.value==p.pid:return True
+   if foreground_owned():return True
   raise AssertionError(
    "Refusing physical input: foreground belongs to a user window")
  def safe_click(target, coords=None):
@@ -446,6 +452,11 @@ try:
      for e in element("LeftFiles").descendants()),
      "async native Shell directory items never displayed",12)
  print("REAL_FILE_LIST_IN_LEFT_PANE",True,flush=True)
+ if file_open_no_association:
+  from test_file_open_no_association_gui import run as no_handler
+  no_handler(no_handler_file,env,p.pid,element,eventually,safe_click,
+             foreground_owned,send_keys)
+  raise SystemExit(0)
  if missing_session_only or corrupt_session_only:
   before=session_file.read_bytes() if session_file.exists() else None
   assert before==session_fixture,"owned session fixture changed before restore"

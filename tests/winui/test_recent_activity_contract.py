@@ -121,8 +121,8 @@ class RecentActivityContracts(unittest.TestCase):
     def test_async_recent_open_completion_is_owned_by_original_workspace(self):
         code=source("app/winui/m19_features.cpp")
         completion=code.split("void MainWindow::OpenRecentActivityFilePath(",1)[1].split(
-            "void MainWindow::OnOpenRecentActivityFolder(",1)[0]
-        self.assertIn("[weak,path,context,fromHome,homeVisit,historyTicket](Open::Result result)",completion)
+            "void MainWindow::OnOpenRecentActivityFolder(",1)[0].split(
+            "](Open::Result result){",1)[1]
         self.assertIn("if(!ui||ui->mClosing)return;",completion)
         self.assertIn("ui->mRecentActivity.recordFile(path);",completion)
         for token in (
@@ -145,20 +145,26 @@ class RecentActivityContracts(unittest.TestCase):
         code=source("app/winui/m19_features.cpp")
         launch=code.split("void MainWindow::OpenRecentActivityFilePath(",1)[1].split(
             "void MainWindow::OnOpenRecentActivityFolder(",1)[0]
-        request,completion=launch.split("[weak,path,context,fromHome,homeVisit,historyTicket](Open::Result result)",1)
+        request,completion=launch.split("](Open::Result result){",1)
         self.assertIn("const bool fromHome=HomeOverviewPanel().Visibility()==Visibility::Visible;",request)
-        self.assertIn("const auto homeVisit=mHomeVisit;",request)
-        show=code.split("void MainWindow::ShowHomeOverview()",1)[1].split(
-            "void MainWindow::OnHomeFolderClicked",1)[0]
-        self.assertLess(show.index("++mHomeVisit;"),show.index("RefreshHomeOverview();"))
-        repaint=code.split("void MainWindow::RefreshHomeOverview()",1)[1].split(
-            "void MainWindow::",1)[0]
-        self.assertNotIn("++mHomeVisit",repaint)
+        self.assertIn("const auto viewRevision=mRecentActivityViewRevision;",request)
+        self.assertIn(",viewRevision,historyTicket",request)
+        for opener,refresh in (("ShowHomeOverview","RefreshHomeOverview"),
+                               ("OnToggleRecentActivity","RefreshRecentActivityPanel")):
+            with self.subTest(opener=opener):
+                show=code.split("void MainWindow::"+opener+"(",1)[1].split(
+                    "void MainWindow::",1)[0]
+                self.assertLess(show.index("++mRecentActivityViewRevision;"),
+                                show.index(refresh+"();"))
+                repaint=code.split("void MainWindow::"+refresh+"(",1)[1].split(
+                    "void MainWindow::",1)[0]
+                self.assertNotIn("++mRecentActivityViewRevision",repaint)
         self.assertIn(
-            "const bool sourceVisible=fromHome ? ui->mHomeVisit==homeVisit&& ui->HomeOverviewPanel().Visibility()==Visibility::Visible "
-            ": ui->RecentActivityPanel().Visibility()==Visibility::Visible;",
+            "const bool sourceVisible=ui->mRecentActivityViewRevision==viewRevision&& "
+            "(fromHome ? ui->HomeOverviewPanel().Visibility()==Visibility::Visible "
+            ": ui->RecentActivityPanel().Visibility()==Visibility::Visible);",
             " ".join(completion.split()))
-        guard=completion.index("if(!sourceVisible)return;")
+        guard=completion.index("if(!sourceVisible||!historyCurrent)return;")
         self.assertLess(completion.index("ui->mRecentActivity.recordFile(path);"),guard)
         self.assertLess(guard,completion.index("switch(result)"))
         self.assertLess(completion.index("if(result==Open::Result::Opened&&historyCurrent){"),guard)
@@ -185,6 +191,8 @@ class RecentActivityContracts(unittest.TestCase):
                         completion.index("ui->mRecentActivity.recordFile(path);"))
         self.assertLess(completion.index("const bool historyCurrent="),
                         completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"))
+        self.assertLess(completion.index("if(!sourceVisible||!historyCurrent)return;"),
+                        completion.index("switch(result)"))
         model=source("app/winui/recent_activity_controller.h")
         self.assertIn("if(!yes)clear();",model)
         self.assertIn("files_.clear();",model)

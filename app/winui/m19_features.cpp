@@ -196,7 +196,7 @@ void MainWindow::ShowHomeOverview(){
     WorkspacePanel().Visibility(Visibility::Collapsed);
     CloseSearchPanel();
     FilterRulePanel().Visibility(Visibility::Collapsed);
-    ++mHomeVisit;
+    ++mRecentActivityViewRevision;
     HomeOverviewPanel().Visibility(Visibility::Visible);
     RefreshHomeOverview();
     EnsureExpandedPanelFits();
@@ -423,6 +423,7 @@ void MainWindow::OnToggleRecentActivity(
     BookmarkPanel().Visibility(Visibility::Collapsed);
     FilterRulePanel().Visibility(Visibility::Collapsed);
     HomeOverviewPanel().Visibility(Visibility::Collapsed);
+    ++mRecentActivityViewRevision;
     RecentActivityPanel().Visibility(next);
     if(next==Visibility::Visible){
         RefreshRecentActivityPanel();
@@ -505,7 +506,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
         return;
     const bool fromHome=HomeOverviewPanel().Visibility()==Visibility::Visible;
     if(!fromHome&&RecentActivityPanel().Visibility()!=Visibility::Visible)return;
-    const auto homeVisit=mHomeVisit;
+    const auto viewRevision=mRecentActivityViewRevision;
     // Reject a stale home tile after opt-out, removal or a recent-list update.
     const auto& recent=mRecentActivity.files();
     if(std::find(recent.begin(),recent.end(),path)==recent.end()){
@@ -527,7 +528,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
             return live.tab==context.tab&&live.route==context.route&&
                    live.visibleFolder==context.visibleFolder;
         },
-        [weak,path,context,fromHome,homeVisit,historyTicket](Open::Result result){
+        [weak,path,context,fromHome,viewRevision,historyTicket](Open::Result result){
             auto ui=weak.get();
             if(!ui||ui->mClosing)return;
             // A user removal, clear or opt-out must win over a late open.
@@ -547,10 +548,10 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
                live.visibleFolder!=context.visibleFolder)return;
             // Opening search or another panel can leave the folder route
             // unchanged. Only the panel that initiated the open owns its UI.
-            const bool sourceVisible=fromHome
-                ? ui->mHomeVisit==homeVisit&&
-                  ui->HomeOverviewPanel().Visibility()==Visibility::Visible
-                : ui->RecentActivityPanel().Visibility()==Visibility::Visible;
+            const bool sourceVisible=ui->mRecentActivityViewRevision==viewRevision&&
+                (fromHome
+                    ? ui->HomeOverviewPanel().Visibility()==Visibility::Visible
+                    : ui->RecentActivityPanel().Visibility()==Visibility::Visible);
             // History data belongs to the current history surface. Outcome
             // text still belongs only to the surface that initiated the open.
             if(result==Open::Result::Opened&&historyCurrent){
@@ -559,7 +560,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
                 else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
                     ui->RefreshRecentActivityPanel(!sourceVisible);
             }
-            if(!sourceVisible)return;
+            if(!sourceVisible||!historyCurrent)return;
             switch(result){
             case Open::Result::Opened:
                 ui->StatusText().Text(L"기본 앱으로 최근 파일을 열었습니다.");

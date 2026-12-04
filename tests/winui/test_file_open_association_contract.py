@@ -98,7 +98,7 @@ class DefaultFileAssociationContract(unittest.TestCase):
             "void MainWindow::OnOpenRecentActivityFolder(", 1)[0].split(
             "(Open::Result result){", 1)[1]
         guard = "live.visibleFolder!=context.visibleFolder)return;"
-        panel_guard = "if(!sourceVisible)return;"
+        panel_guard = "if(!sourceVisible||!historyCurrent)return;"
         self.assertLess(callback.index(guard), callback.index(panel_guard))
         self.assertLess(callback.index(panel_guard), callback.index("switch(result)"))
         status = callback.split("switch(result)", 1)[1].split("});", 1)[0]

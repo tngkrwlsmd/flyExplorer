@@ -171,6 +171,7 @@ GUI_AREAS = (
     "search-content-regex",
     "unc-copy-move",
     "file-operations",
+    "file-open-no-association",
     "session",
     "session-restore-missing",
     "session-restore-corrupt",
@@ -443,6 +444,7 @@ def gui_command(area, configuration, env, *, focused_elapsed_seconds=None):
         "FLY_G01_INTEGRATED_STARTUP_ONLY",
         "FLY_M23_MISSING_SESSION_ONLY",
         "FLY_M23_CORRUPT_SESSION_ONLY",
+        "FLY_FILE_OPEN_NO_ASSOCIATION_ONLY",
     ):
         gui_env.pop(key, None)
 
@@ -476,6 +478,10 @@ def gui_command(area, configuration, env, *, focused_elapsed_seconds=None):
     if area in ("session-restore-missing", "session-restore-corrupt"):
         case = "MISSING" if area == "session-restore-missing" else "CORRUPT"
         gui_env[f"FLY_M23_{case}_SESSION_ONLY"] = "YES"
+        gui_env["FLY_F05_VISUAL_CAPTURE"] = "NO"
+        return [sys.executable, "-u", str(TESTS / "test_shell_gui.py")], gui_env, 120
+    if area == "file-open-no-association":
+        gui_env["FLY_FILE_OPEN_NO_ASSOCIATION_ONLY"] = "YES"
         gui_env["FLY_F05_VISUAL_CAPTURE"] = "NO"
         return [sys.executable, "-u", str(TESTS / "test_shell_gui.py")], gui_env, 120
     if area == "home-overview":
