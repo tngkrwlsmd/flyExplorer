@@ -1,5 +1,8 @@
 """Delayed Enter keeps file row identity, without changing list navigation."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +22,26 @@ class FileRowEnterContract(unittest.TestCase):
         self.assertLess(owns, handler.index("ui->ShowExternalWindowsContextMenu(side,true);"))
         self.assertIn("if(!ui||ui->mClosing)return;", handler)
 
+
+    def test_row_enter_never_dispatches_a_new_selection(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
+        start = main.index("row.KeyDown([weak,side](IInspectable const& sender,")
+        end = main.index("row.CanDrag(true);", start)
+        fixture = Path(__file__).with_name("native_file_row_enter.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-row-enter-") as folder:
+            tmp = Path(folder)
+            (tmp / "file-row-enter.inc").write_text(main[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 10)
 
     def test_common_open_keeps_the_selected_live_pane_across_activation(self):
         main = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")

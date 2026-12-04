@@ -4065,8 +4065,16 @@ namespace winrt::FlyExplorer::implementation
                 auto view=side==0?ui->LeftFiles():ui->RightFiles();
                 std::uint32_t currentIndex=0;
                 if(!view.Items().IndexOf(sender,currentIndex))return;
-                if(alt)ui->ShowExternalWindowsContextMenu(side,true);
-                else ui->OpenSelectedFolder(side);
+                if(alt){
+                    // Properties keeps a genuine multi-selection, but a
+                    // delayed key from outside that selection owns nothing.
+                    std::uint32_t selectedIndex=0;
+                    if(!view.SelectedItems().IndexOf(sender,selectedIndex))return;
+                    ui->ShowExternalWindowsContextMenu(side,true);
+                }else{
+                    if(view.SelectedItem()!=sender)return;
+                    ui->OpenSelectedFolder(side);
+                }
             });
             row.CanDrag(true);
             using Microsoft::UI::Xaml::Input::PointerEventHandler;

@@ -73,8 +73,11 @@ class ContextContract(unittest.TestCase):
   modifier_guard=row_key.index("if(control||shift)return;")
   consume=row_key.index("args.Handled(true);")
   live_row=row_key.index("if(!view.Items().IndexOf(sender,currentIndex))return;")
-  properties=row_key.index("if(alt)ui->ShowExternalWindowsContextMenu(side,true);")
-  opens=row_key.index("else ui->OpenSelectedFolder(side);")
+  properties=row_key.index("ui->ShowExternalWindowsContextMenu(side,true);")
+  opens=row_key.index("ui->OpenSelectedFolder(side);")
+  self.assertLess(row_key.index("if(!view.SelectedItems().IndexOf(sender,selectedIndex))return;"),
+                  properties)
+  self.assertLess(row_key.index("if(view.SelectedItem()!=sender)return;"),opens)
   self.assertLess(modifier_guard,consume)
   self.assertLess(consume,live_row)
   self.assertLess(live_row,properties)
