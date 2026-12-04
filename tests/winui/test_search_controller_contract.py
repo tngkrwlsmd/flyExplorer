@@ -671,7 +671,24 @@ int main(){
  check(refused.previewCancels==0&&background.previewCancels==0,
        "rejected or inactive path cannot cancel the active preview");
  MainWindow right;right.tab.model.activePane=1;right.QueuePidl(1,{true},NavigationAction::Open);
+ const auto foregroundNotice=right.status.value;
+ right.nav.id=99;
  right.QueuePath(0,L"C:/left",false);
+ check(right.mNavigationLoadingRequest==88&&right.status.value==foregroundNotice,
+       "a background path replaced the foreground loading request");
+ right.nav.id=0;
+ right.QueuePath(0,L"C:/left",false);
+ check(right.mNavigationLoadingRequest==88&&right.status.value==foregroundNotice,
+       "a refused background path cleared the foreground loading request");
+ right.QueuePidl(0,{false},NavigationAction::Open);
+ check(right.status.value==foregroundNotice,"invalid background PIDL changed the status");
+ right.QueuePidl(0,{true},NavigationAction::Open);
+ check(right.mNavigationLoadingRequest==88&&right.status.value==foregroundNotice,
+       "a refused background PIDL cleared the foreground loading request");
+ right.nav.id=100;
+ right.QueuePidl(0,{true},NavigationAction::Refresh);
+ check(right.mNavigationLoadingRequest==88&&right.status.value==foregroundNotice&&right.nav.refresh==1,
+       "a background refresh replaced the foreground loading request");
  check(right.previewCancels==1,"active right pane owns preview independent of pane numbering");
  check(active.previewBody.value.empty()&&typed.previewBody.value.empty()&&same.previewBody.value.empty(),
        "accepted foreground navigation hides previously rendered text immediately");

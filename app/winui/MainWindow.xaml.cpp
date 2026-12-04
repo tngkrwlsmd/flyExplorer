@@ -1758,9 +1758,13 @@ namespace winrt::FlyExplorer::implementation
         }
         if(id)ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
         if(id)mFileOperations.invalidateRenameOwnerOnNavigation();
-        mNavigationLoadingRequest=id;
-        if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
-        else StatusText().Text(L"이 위치로 이동할 수 없습니다.");
+        // Background submissions keep working without taking ownership of
+        // the foreground loading notice, including an immediate refusal.
+        if(side==ActiveWindowTab().model.activePane){
+            mNavigationLoadingRequest=id;
+            if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
+            else StatusText().Text(L"이 위치로 이동할 수 없습니다.");
+        }
         return id;
     }
     void MainWindow::QueuePidl(
@@ -1772,7 +1776,8 @@ namespace winrt::FlyExplorer::implementation
             mWorkspaceRestore.reset(side);
         }
         if(!target.valid()) {
-            StatusText().Text(L"이 위치를 열 수 없습니다.");
+            if(side==ActiveWindowTab().model.activePane)
+                StatusText().Text(L"이 위치를 열 수 없습니다.");
             return;
         }
         const auto id=mShellNavigation->submitActive(
@@ -1790,9 +1795,11 @@ namespace winrt::FlyExplorer::implementation
             SuspendTextPreviewForNavigation(id);
             UpdateNavigationChrome();
         }
-        mNavigationLoadingRequest=id;
-        if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
-        else StatusText().Text(L"폴더를 불러올 수 없습니다.");
+        if(side==ActiveWindowTab().model.activePane){
+            mNavigationLoadingRequest=id;
+            if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
+            else StatusText().Text(L"폴더를 불러올 수 없습니다.");
+        }
     }
     bool MainWindow::QueueNextFolderPage(int side,bool completeFolder)
     {
