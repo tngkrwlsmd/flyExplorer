@@ -469,6 +469,8 @@ namespace winrt::FlyExplorer::implementation
         void RefreshBookmarkManager(int selected);
         fxfile::filterrules::Store mFilterRules{};
         bool mPopulatingFilterRules=false;
+        bool mFilterRuleStoreLoaded=false;
+        bool EnsureFilterRuleStoreWritable();
         IInspectable mFilterRuleEditorItem{nullptr};
         struct FilterRuleApplyOwner final {
             std::uint64_t window=0,route=0;

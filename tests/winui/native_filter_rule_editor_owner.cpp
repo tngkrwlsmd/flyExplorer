@@ -61,8 +61,11 @@ enum class MutationResult {Applied,Full,Duplicate};
 struct Store {
  struct Rule {hstring name,masks;int color=0,icon=0;};
  std::vector<Rule> rules{{L"Alpha",L"*.a"},{L"Beta",L"*.b"}};
- bool load(){return true;}
- bool save(){return true;}
+ std::vector<Rule> disk=rules;
+ bool readable=true;
+ int writes=0;
+ bool load(){if(!readable)return false;rules=disk;return true;}
+ bool save(){if(!readable)return false;disk=rules;++writes;return true;}
  auto const& items()const{return rules;}
  MutationResult update(std::size_t i,hstring n,hstring m,int c,int x){
   rules.at(i)={n,m,c,x};return MutationResult::Applied;
@@ -75,7 +78,8 @@ struct Store {
 };
 }
 struct MainWindow {
- bool mClosing=false,mPopulatingFilterRules=false;
+ bool mClosing=false,mPopulatingFilterRules=false,mFilterRuleStoreLoaded=false;
+ bool EnsureFilterRuleStoreWritable();
  IInspectable mFilterRuleEditorItem{nullptr};
  fxfile::filterrules::Store mFilterRules;
  struct FilterRuleApplyOwner final {
@@ -138,7 +142,7 @@ int main(){
  auto check=[&](bool ok,char const* what){std::cout<<(ok?"PASS ":"FAIL ")<<what<<'\n';failed+=!ok;};
  const RoutedEventArgs event{};
  auto open=[&](MainWindow& w){
-  w.RefreshFilterRuleManager(0);
+  w.InitializeFilterRules();
   w.FilterRulePanel().Visibility(Visibility::Collapsed);
   w.OnToggleFilterRules(nullptr,event);
  };
@@ -220,6 +224,43 @@ int main(){
   check(k==6?w.LeftNameFilterBox().Text()==L"*.a":
         w.LeftNameFilterBox().Text().empty()&&w.RightNameFilterBox().Text().empty(),
         "apply only affects the owner captured on open");
+ }
+ {
+  MainWindow w;
+  w.mFilterRules.readable=false;
+  w.mFilterRules.rules.clear();
+  open(w);
+  w.OnNewFilterRule(nullptr,event);
+  w.FilterRuleNameEdit().Text(L"Gamma");
+  w.OnSaveFilterRule(nullptr,event);
+  check(w.mFilterRules.writes==0&&w.mFilterRules.disk.size()==2,
+        "unreadable preset file not written");
+  w.mFilterRules.readable=true;
+  w.OnSaveFilterRule(nullptr,event);
+  check(w.mFilterRules.writes==0&&w.mFilterRules.disk.size()==2,
+        "repaired preset file not overwritten by stale empty editor");
+  check(w.mFilterRules.items().size()==2&&w.FilterRuleNameEdit().Text()==L"Alpha",
+        "readable presets restored to editor");
+  w.OnNewFilterRule(nullptr,event);
+  w.FilterRuleNameEdit().Text(L"Gamma");
+  w.OnSaveFilterRule(nullptr,event);
+  check(w.mFilterRules.writes==1&&w.mFilterRules.disk.size()==3&&
+        w.mFilterRules.disk.front().name==L"Alpha"&&w.mFilterRules.disk.back().name==L"Gamma",
+        "explicit retry adds to recovered presets");
+ }
+ {
+  MainWindow w;
+  w.mFilterRules.readable=false;
+  w.mFilterRules.rules.clear();
+  open(w);
+  w.mFilterRules.readable=true;
+  w.OnDeleteFilterRule(nullptr,event);
+  check(w.mFilterRules.writes==0&&w.mFilterRules.items().size()==2,
+        "delete reloads restored profile without deleting any preset");
+  w.OnDeleteFilterRule(nullptr,event);
+  check(w.mFilterRules.writes==1&&w.mFilterRules.disk.size()==1&&
+        w.mFilterRules.disk.front().name==L"Beta",
+        "explicit delete retry uses the visible recovered preset");
  }
  return failed?1:0;
 }

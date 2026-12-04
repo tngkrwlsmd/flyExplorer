@@ -9,11 +9,27 @@ namespace winrt::FlyExplorer::implementation {
 
 void MainWindow::InitializeFilterRules()
 {
-    const bool loaded=mFilterRules.load();
+    mFilterRuleStoreLoaded=mFilterRules.load();
     RefreshFilterRuleManager(-1);
-    if(!loaded)
+    if(!mFilterRuleStoreLoaded)
         StatusText().Text(
-            L"필터 프리셋 파일이 손상되어 기존 규칙을 불러오지 않았습니다.");
+            L"필터 프리셋 파일을 읽지 못했습니다. 기존 파일은 변경하지 않았습니다.");
+}
+
+bool MainWindow::EnsureFilterRuleStoreWritable()
+{
+    if(mFilterRuleStoreLoaded)return true;
+    // A repaired profile may now pass save() validation, but this editor
+    // never saw its contents. Reload first and discard the old command.
+    mFilterRuleStoreLoaded=mFilterRules.load();
+    if(!mFilterRuleStoreLoaded){
+        StatusText().Text(L"기존 필터 프리셋을 읽지 못해 변경하지 않았습니다.");
+        return false;
+    }
+    RefreshFilterRuleManager(-1);
+    FillFiles(0);FillFiles(1);
+    StatusText().Text(L"기존 필터 프리셋을 다시 불러왔습니다. 대상을 확인하고 다시 시도하세요.");
+    return false;
 }
 
 void MainWindow::RefreshFilterRuleManager(int selected)
@@ -150,6 +166,7 @@ void MainWindow::OnSaveFilterRule(
 {
     if(mClosing||mPopulatingFilterRules||
        FilterRulePanel().Visibility()!=Visibility::Visible)return;
+    if(!EnsureFilterRuleStoreWritable())return;
     const int selected=FilterRuleManagerBox().SelectedIndex();
     if(!FilterRuleEditorMatchesSelection(selected)){
         StatusText().Text(L"편집할 필터 프리셋을 다시 선택하세요.");
@@ -226,6 +243,7 @@ void MainWindow::OnDeleteFilterRule(
 {
     if(mClosing||mPopulatingFilterRules||
        FilterRulePanel().Visibility()!=Visibility::Visible)return;
+    if(!EnsureFilterRuleStoreWritable())return;
     const int selected=FilterRuleManagerBox().SelectedIndex();
     if(selected<0){
         StatusText().Text(L"삭제할 필터 프리셋을 선택하세요.");

@@ -40,7 +40,7 @@ class FilterRuleEditorOwnerContract(unittest.TestCase):
             self.assertEqual(cc.returncode, 0, cc.stdout+cc.stderr)
             result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 23)
+            self.assertEqual(result.stdout.count("PASS "), 29)
 
 
 if __name__ == "__main__":
