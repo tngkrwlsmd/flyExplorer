@@ -4146,7 +4146,8 @@ namespace winrt::FlyExplorer::implementation
                   !=selected.end()){
                 // Restore selection by native parsing path, never stale
                 // pre-sort row index (including real multiple selection).
-                if(side!=ActiveWindowTab().model.activePane)row.Opacity(0.78);
+                if(allowDecorativeColor&&side!=ActiveWindowTab().model.activePane)
+                    row.Opacity(0.78);
                 view.SelectedItems().Append(row);
             }
         }
@@ -4477,12 +4478,20 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::UpdateSelectionChrome()
     {
+        // Do not dilute Windows' high-contrast selection colors. A failed
+        // query also keeps the selection at full opacity.
+        HIGHCONTRASTW contrast{};
+        contrast.cbSize=sizeof(contrast);
+        const bool dimInactive=
+            ::SystemParametersInfoW(SPI_GETHIGHCONTRAST,contrast.cbSize,
+                &contrast,0)!=FALSE &&
+            (contrast.dwFlags&HCF_HIGHCONTRASTON)==0;
         for(int side=0;side<2;++side){
             auto view=side==0?LeftFiles():RightFiles();
             for(auto const& item:view.Items()){
                 if(auto row=item.try_as<ListViewItem>())row.Opacity(1.0);
             }
-            if(side!=ActiveWindowTab().model.activePane){
+            if(dimInactive&&side!=ActiveWindowTab().model.activePane){
                 for(auto const& item:view.SelectedItems()){
                     if(auto row=item.try_as<ListViewItem>())row.Opacity(0.78);
                 }

@@ -66,6 +66,18 @@ class HighContrastContract(unittest.TestCase):
                         failures.append(f"{path.name}:{line}: {match.group(0)}")
         self.assertEqual([], failures, "\n".join(failures))
 
+    def test_code_selected_rows_do_not_dim_in_high_contrast(self):
+        main=(APP / "MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        fill=main.split("void MainWindow::FillFiles(",1)[1].split(
+            "bool MainWindow::",1)[0]
+        chrome=main.split("void MainWindow::UpdateSelectionChrome()",1)[1].split(
+            "void MainWindow::UpdateCommandAvailability()",1)[0]
+        for scope,guard in ((fill,"allowDecorativeColor"),(chrome,"dimInactive")):
+            self.assertIn("SPI_GETHIGHCONTRAST",scope)
+            self.assertIn("(contrast.dwFlags&HCF_HIGHCONTRASTON)==0",scope)
+            self.assertRegex(scope,guard+r"&&side!=ActiveWindowTab\(\).model.activePane")
+        self.assertIn("row.Opacity(1.0)",chrome)
+
     def test_high_contrast_acceptance_separates_state_control_from_product_gui(self):
         gui = (
             APP.parent.parent / "tests" / "winui" / "test_high_contrast_gui.py"
