@@ -3019,10 +3019,18 @@ namespace winrt::FlyExplorer::implementation
         if(state.visibleRoute!=pane.routeIds[pane.active]||
            state.visibleTab!=pane.active)return;
         const auto available=state.displayableCount;
-        auto const& snapshot=pane.tabs[pane.active].snapshot();
-        const bool hasForward=
-            snapshot.residentEndOffset()<snapshot.nextOffset||
-            snapshot.truncated;
+        auto const& session=pane.tabs[pane.active];
+        auto const& snapshot=session.snapshot();
+        // An active full-index projection can display entries outside the
+        // resident Shell page. Showing those rows must not re-enumerate it.
+        const bool indexedProjection=state.indexedNameProjection&&
+            !state.indexToComplete&&session.indexedFrontier()==snapshot.nextOffset&&
+            (state.sortMode<=1||(state.indexedMetadataSort&&!snapshot.truncated&&
+             state.metadataCurrent(pane.routeIds[pane.active],pane.active,
+                                   session.nameIndex().size())));
+        const bool hasForward=!indexedProjection&&
+            (snapshot.residentEndOffset()<snapshot.nextOffset||
+             snapshot.truncated);
         if(state.visibleCount<available){
             state.visibleCount=(std::min)(available,state.visibleCount+160);
             FillFiles(side); // Selection is restored using real parsing paths.

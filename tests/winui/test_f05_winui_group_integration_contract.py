@@ -68,6 +68,24 @@ class F05WinUIGroupIntegrationContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),8,result.stdout)
 
+    def test_load_more_uses_rendered_index_without_shell_reenumeration(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start=WINDOW_CPP.index("    void MainWindow::OnLoadMoreFiles(")
+        end=WINDOW_CPP.index("    void MainWindow::OnLoadPreviousFiles(",start)
+        fixture=Path(__file__).with_name("native_f05_load_more.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-group-load-more-") as tmp:
+            root=Path(tmp)
+            (root/"load-more.inc").write_text(WINDOW_CPP[start:end],encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),8,result.stdout)
+
     def test_group_control_is_opt_in_and_routes_through_active_pane(self):
         root=ET.fromstring(XAML)
         x="{http://schemas.microsoft.com/winfx/2006/xaml}Name"
