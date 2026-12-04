@@ -196,6 +196,124 @@ class PaneTabClosePasteContract(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS "), 13)
 
+    def test_clipboard_paste_retains_destination_across_the_read(self):
+        transfer = source("m22_transfers.cpp").split(
+            "void MainWindow::PasteFromWindowsClipboard(){",1)[1].split(
+            "void MainWindow::OnWindowsCopy(",1)[0]
+        initial = transfer.index("const auto target=captureTarget();")
+        read = transfer.index("shellclipboard::read(data)")
+        verify = transfer.index("const auto live=captureTarget();")
+        submit = transfer.index("StartTransfer(std::move(request));")
+        self.assertLess(initial,read)
+        self.assertLess(read,verify)
+        self.assertLess(verify,submit)
+        self.assertIn("request.destination=target->visibleFolder;",transfer)
+        self.assertNotIn("request.destination=pane.filesystemPaths[pane.active];",transfer)
+
+    def test_clipboard_read_cannot_retarget_file_paste_in_host_fixture(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        transfer=source("m22_transfers.cpp")
+        begin=transfer.index("void MainWindow::PasteFromWindowsClipboard(){")
+        end=transfer.index(" // M2.3 accepted native core",begin)
+        probe=r"""
+#include <cassert>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+constexpr int ERROR_SUCCESS=0;
+namespace fxfile::shellclipboard{
+struct Payload{std::vector<std::wstring> paths;};
+std::function<void()> onRead;
+bool supported=true, empty=false;
+int reads=0;
+int read(Payload& data){
+    ++reads;
+    onRead();
+    if(!supported)return 5;
+    if(!empty)data.paths={L"C:/source/a"};
+    return ERROR_SUCCESS;
+}
+}
+struct Nav{ std::wstring parsingName=L"owned"; const Nav& snapshot()const{return *this;} };
+struct Pane{
+    std::size_t active=0;
+    std::vector<Nav> tabs{{}};
+    std::vector<unsigned> routeIds{42}, pending{0};
+    std::vector<std::wstring> filesystemPaths{L"C:/owned"};
+};
+struct Model{int activePane=0;bool split=true;Pane panes[2];};
+struct Window{unsigned identity=1;Model model;};
+struct FileOperationController{
+    struct Context{
+        unsigned windowTabIdentity;
+        int side;
+        std::size_t tab;
+        unsigned route;
+        std::wstring visibleFolder, visibleShellFolder;
+    };
+    bool working=false,modal=false;
+    bool busy()const{return working;}
+    bool pendingConfirmationToken()const{return modal;}
+};
+struct MainWindow{
+    bool mClosing=false;
+    Window w;
+    FileOperationController mFileOperations;
+    std::wstring status=L"newer status", destination;
+    const Window& ActiveWindowTab()const{return w;}
+    MainWindow& StatusText(){return *this;}
+    void Text(wchar_t const* text){status=text;}
+    FileOperationController::Context FileOperationContext(int side)const{
+        const auto& pane=w.model.panes[side];
+        const auto tab=pane.active;
+        return {w.identity,side,tab,pane.routeIds.at(tab),
+                pane.filesystemPaths.at(tab),pane.tabs.at(tab).parsingName};
+    }
+    void PasteFromWindowsClipboard();
+};
+""" + transfer[begin:end] + r"""
+ destination=target->visibleFolder;
+}
+int main(){
+    using namespace fxfile::shellclipboard;
+    auto check=[](auto change, bool submit, bool sameStatus, bool valid=true, bool noPaths=false){
+        MainWindow w;
+        supported=valid;empty=noPaths;
+        onRead=[&]{change(w);};
+        w.PasteFromWindowsClipboard();
+        assert(w.destination==(submit?L"C:/owned":L""));
+        assert((w.status==L"newer status")==sameStatus);
+    };
+    auto unchanged=[](auto&){};
+    check(unchanged,true,true);
+    check([](auto& w){w.w.model.activePane=1;},false,true);
+    check([](auto& w){++w.w.identity;},false,true);
+    check([](auto& w){++w.w.model.panes[0].routeIds[0];},false,true);
+    check([](auto& w){w.w.model.panes[0].filesystemPaths[0]=L"C:/other";},false,true);
+    check([](auto& w){w.w.model.panes[0].tabs[0].parsingName=L"other";},false,true);
+    check([](auto& w){w.w.model.panes[0].pending[0]=13;},false,true);
+    check([](auto& w){w.mClosing=true;},false,true);
+    check([](auto& w){w.mFileOperations.modal=true;},false,true);
+    check([](auto& w){++w.w.identity;},false,true,false);
+    check(unchanged,false,false,false);
+    check(unchanged,false,false,true,true);
+    MainWindow closed;closed.mClosing=true;const auto pre=reads;
+    closed.PasteFromWindowsClipboard();assert(reads==pre);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-paste-read-guard-") as directory:
+            temp=Path(directory)
+            fixture,exe=temp/"probe.cpp",temp/"probe.exe"
+            fixture.write_text(probe,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  str(fixture),"-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=temp,text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_paste_visible_and_existing_route_preserved(self):
         toolbar = source("FileToolbar.xaml")
         self.assertIn('DefaultLabelPosition="Right"', toolbar)

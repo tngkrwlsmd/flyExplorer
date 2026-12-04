@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
 using namespace Microsoft::UI::Xaml::Controls;
@@ -1329,15 +1330,42 @@ bool MainWindow::CopySelectedToWindowsClipboard(int side,bool cut,bool pathsOnly
  return true;
 }
 void MainWindow::PasteFromWindowsClipboard(){
+ if(mClosing)return;
  if(mFileOperations.busy()){
   StatusText().Text(L"이전 파일 작업이 끝난 후 붙여넣으세요.");return;
  }
- const auto& pane=ActiveWindowTab().model.panes[ActiveWindowTab().model.activePane];
- if(pane.pending[pane.active]||pane.filesystemPaths[pane.active].empty()){
+ if(mFileOperations.pendingConfirmationToken()){
+  StatusText().Text(L"현재 파일 작업 확인창을 완료하거나 취소한 후 다시 시도하세요.");
+  return;
+ }
+ auto captureTarget=[&]()->std::optional<FileOperationController::Context>{
+  if(mClosing)return std::nullopt;
+  const auto& model=ActiveWindowTab().model;
+  const auto side=model.activePane;
+  if(side<0||side>1||(side==1&&!model.split))return std::nullopt;
+  const auto& pane=model.panes[side];
+  const auto tab=pane.active;
+  if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
+     tab>=pane.pending.size()||tab>=pane.filesystemPaths.size()||
+     pane.pending[tab]||!pane.routeIds[tab]||pane.filesystemPaths[tab].empty())
+   return std::nullopt;
+  return FileOperationContext(side);
+ };
+ const auto target=captureTarget();
+ if(!target){
   StatusText().Text(L"먼저 실제 대상 폴더를 불러오세요.");return;
  }
  fxfile::shellclipboard::Payload data;
- if(fxfile::shellclipboard::read(data)!=ERROR_SUCCESS){
+ // A clipboard owner can render file data during this call. Do not keep
+ // references to pane state or retarget the command when control returns.
+ const auto error=fxfile::shellclipboard::read(data);
+ const auto live=captureTarget();
+ if(!live||mFileOperations.busy()||mFileOperations.pendingConfirmationToken()||
+    live->windowTabIdentity!=target->windowTabIdentity||
+    live->side!=target->side||live->tab!=target->tab||live->route!=target->route||
+    live->visibleFolder!=target->visibleFolder||
+    live->visibleShellFolder!=target->visibleShellFolder)return;
+ if(error!=ERROR_SUCCESS||data.paths.empty()){
   StatusText().Text(L"Windows 클립보드에 지원하는 로컬 파일 목록이 없습니다.");
   return;
  }
@@ -1358,7 +1386,7 @@ void MainWindow::PasteFromWindowsClipboard(){
  request.kind=data.move?fxfile::shelltransfer::Kind::Move:
                         fxfile::shelltransfer::Kind::Copy;
  request.sourceParent=parent;
- request.destination=pane.filesystemPaths[pane.active];
+ request.destination=target->visibleFolder;
  request.sources=std::move(data.paths);
  // The common C++ layer always revalidates every current source and
  // destination path immediately before COM STA Shell mutation.
