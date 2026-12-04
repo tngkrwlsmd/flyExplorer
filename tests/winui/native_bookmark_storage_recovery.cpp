@@ -19,6 +19,7 @@ struct SelectionChangedEventArgs {
 };
 using RoutedEventArgs=int;
 using hstring=std::wstring;
+enum class Visibility{Collapsed,Visible};
 namespace fxfile::bookmarks {enum class MutationResult {Applied,Duplicate,Full};}
 using Result=fxfile::bookmarks::MutationResult;
 struct Disk {bool readable=false;std::vector<std::wstring> saved{L"existing"};int writes=0;};
@@ -79,6 +80,10 @@ struct MainWindow {
   void Text(std::wstring const& x){value=x;}
   int SelectedIndex()const{return 0;}
  } status,name,path;
+ struct Panel { ::Visibility value=::Visibility::Visible;
+  auto Visibility()const -> ::Visibility{return value;}
+ } panel;
+ Panel& BookmarkPanel(){return panel;}
  Tab& ActiveWindowTab(){return tab;}
  Control& StatusText(){return status;}
  Combo const& BookmarkManagerBox(){return box;}
@@ -173,6 +178,24 @@ int main(){
    ui.OnBookmarkSelectionChanged({},{{{ui.box.SelectedItem()}}});
    ok=ui.name.value==L"draft";
   }
+  std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
+  fails+=!ok;
+ }
+ for(int k=16;k<20;++k){
+  MainWindow ui;
+  ui.disk.readable=true;
+  ui.disk.saved={L"A",L"B"};
+  ui.InitializeBookmarks();
+  if(k!=19)ui.panel.value=Visibility::Collapsed;
+  ui.status.value=L"unchanged";
+  ui.name.value=L"late";
+  if(k==16)ui.OnRenameBookmark({},0);
+  else if(k==17)ui.OnDeleteBookmark({},0);
+  else ui.OnImportBookmarks({},0);
+  const bool ok=k==19?
+      (ui.disk.writes==1 && ui.disk.saved==std::vector<std::wstring>{L"A",L"B",L"imported"}):
+      (ui.disk.writes==0 && ui.disk.saved==std::vector<std::wstring>{L"A",L"B"} &&
+       ui.status.value==L"unchanged");
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
   fails+=!ok;
  }

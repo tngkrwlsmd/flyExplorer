@@ -246,6 +246,8 @@ bool MainWindow::BookmarkEditorMatchesSelection(int selected)
 void MainWindow::OnRenameBookmark(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (mClosing || mPopulatingBookmarks ||
+        BookmarkPanel().Visibility() != Visibility::Visible) return;
     if (!EnsureBookmarkStoreWritable()) return;
     const int selected = BookmarkManagerBox().SelectedIndex();
     if (!BookmarkEditorMatchesSelection(selected)) {
@@ -274,6 +276,8 @@ void MainWindow::OnRenameBookmark(
 void MainWindow::OnDeleteBookmark(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (mClosing || mPopulatingBookmarks ||
+        BookmarkPanel().Visibility() != Visibility::Visible) return;
     if (!EnsureBookmarkStoreWritable()) return;
     const int selected = BookmarkManagerBox().SelectedIndex();
     if (!BookmarkEditorMatchesSelection(selected)) {
@@ -298,6 +302,8 @@ void MainWindow::OnDeleteBookmark(
 void MainWindow::OnImportBookmarks(
     IInspectable const&, RoutedEventArgs const&)
 {
+    if (mClosing || mPopulatingBookmarks ||
+        BookmarkPanel().Visibility() != Visibility::Visible) return;
     if (!EnsureBookmarkStoreWritable()) return;
     const auto source = std::wstring(BookmarkImportPathBox().Text().c_str());
     if (source.empty()) {
