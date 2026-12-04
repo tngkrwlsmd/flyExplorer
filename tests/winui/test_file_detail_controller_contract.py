@@ -1,5 +1,8 @@
 """File visual/detail worker lifecycle ownership after metadata separation."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -65,7 +68,6 @@ class FileDetailControllerContract(unittest.TestCase):
         self.assertIn("if(cancelToken->load())return;", worker)
 
     def test_extensionless_dotfiles_match_sortable_metadata_type_fallback(self):
-        from pathlib import PureWindowsPath
         worker=read("app/winui/file_detail_controller.cpp")
         metadata=read("app/winui/file_metadata_controller.cpp")
         self.assertIn("std::filesystem::path(path).extension().native()", metadata)
@@ -82,20 +84,56 @@ class FileDetailControllerContract(unittest.TestCase):
         self.assertIn('entry.typeLabel=ext.size()>1&&ext.size()<=17?', worker)
         self.assertIn('ext.substr(1)+L" 파일":L"파일"', worker)
         self.assertIn("if(!ext.empty()){", worker)
-        # Python's Windows path model mirrors the intended path cases;
-        # real C++/Windows display remains a separate validation gate.
-        cases={
-            r"C:\owned\.gitignore": "",
-            r"C:\owned\.env": "",
-            r"C:\owned\.env.local": ".local",
-            r"C:\owned\report.txt": ".txt",
-            r"C:\owned\archive.tar.gz": ".gz",
-            r"C:\owned\trailing.": ".",
-            r"C:\parent.with.dot\readme": "",
+
+    def test_cpp_filename_extensions_and_shell_query_policy(self):
+        compiler=shutil.which("g++") or shutil.which("clang++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        shell=read("src/base/shell_assoc_type_core.cpp")
+        start=shell.index("bool safeExtension(")
+        end=shell.index("bool safeKnownFolderKey(",start)
+        probe=r"""
+#include <algorithm>
+#include <filesystem>
+#include <iostream>
+#include <string>
+
+#include "safe-extension.inc"
+
+int main() {
+    struct Case { const wchar_t* path; const wchar_t* extension; bool query; };
+    const Case cases[] = {
+        {L"owned/.gitignore", L"", false},
+        {L"owned/.env", L"", false},
+        {L"owned/.env.local", L".local", true},
+        {L"owned/report.txt", L".txt", true},
+        {L"owned/archive.tar.gz", L".gz", true},
+        {L"owned/trailing.", L".", false},
+        {L"parent.with.dot/readme", L"", false},
+        {L"parent.with.dot/readme.TXT", L".TXT", true},
+        {L"owned/name.some-ext", L".some-ext", false}
+    };
+    for (const auto& item : cases) {
+        // These are lexical paths, so the test needs no real file or Shell.
+        const auto extension=std::filesystem::path(item.path).extension().wstring();
+        if (extension!=item.extension || safeExtension(extension)!=item.query) {
+            std::wcerr << L"Unexpected extension or Shell policy for " << item.path << L"\n";
+            return 1;
         }
-        for path, suffix in cases.items():
-            with self.subTest(path=path):
-                self.assertEqual(PureWindowsPath(path).suffix, suffix)
+    }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-file-extension-") as folder:
+            temp=Path(folder)
+            (temp/"safe-extension.inc").write_text(shell[start:end],encoding="utf-8")
+            source=temp/"probe.cpp"
+            source.write_text(probe,encoding="utf-8")
+            exe=temp/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20",str(source),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 
     def test_network_and_removable_details_use_snapshot_hints_and_isolated_thumbnail_path(self):
         header=read("app/winui/file_detail_controller.h")
