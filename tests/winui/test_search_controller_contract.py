@@ -718,7 +718,8 @@ struct MainWindow {
  struct Work { bool allow=true; struct Result { bool accepted; };
   Result dispatch(fxfile::explorerui::Command,int){return {allow};} } mWorkspace;
  Panel panel; Button run{true},cancel{false}; Label count,scope;
- void CancelTextPreview(){}
+ int previewCancels=0;
+ void CancelTextPreview(){++previewCancels;}
  auto& SearchPanel(){return panel;}
  auto& SearchRunButton(){return run;}
  auto& SearchCancelButton(){return cancel;}
@@ -736,10 +737,10 @@ int main(){
  };
  auto busy=[](MainWindow& w){w.run.value=false;w.cancel.value=true;};
  MainWindow switched;busy(switched);switched.ActivatePane(1);
- check(switched.mSearchController.invalidations==1&&switched.run.value&&!switched.cancel.value&&
+ check(switched.previewCancels==1&&switched.mSearchController.invalidations==1&&switched.run.value&&!switched.cancel.value&&
        switched.count.value!=L"original"&&switched.scope.value!=L"original","running visible search");
  MainWindow same;busy(same);same.ActivatePane(0);
- check(same.mSearchController.invalidations==0&&!same.run.value&&same.cancel.value&&
+ check(same.previewCancels==1&&same.mSearchController.invalidations==0&&!same.run.value&&same.cancel.value&&
        same.scope.value==L"original","unchanged pane must keep its search");
  MainWindow idle;idle.ActivatePane(1);
  check(idle.mSearchController.invalidations==1&&idle.run.value&&!idle.cancel.value&&
@@ -747,7 +748,7 @@ int main(){
  MainWindow hidden;hidden.panel.value=Visibility::Collapsed;busy(hidden);hidden.ActivatePane(1);
  check(hidden.mSearchController.invalidations==1&&hidden.scope.value==L"original","hidden panel untouched");
  MainWindow refused;busy(refused);refused.mWorkspace.allow=false;refused.ActivatePane(1);
- check(refused.mSearchController.invalidations==0&&!refused.run.value&&refused.scope.value==L"original","refused activation");
+ check(refused.previewCancels==0&&refused.mSearchController.invalidations==0&&!refused.run.value&&refused.scope.value==L"original","refused activation");
  return failures!=0;
 }
 """

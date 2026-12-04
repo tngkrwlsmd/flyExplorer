@@ -4459,10 +4459,10 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::ActivatePane(int side)
     {
-        CancelTextPreview();
         const bool changed=side!=ActiveWindowTab().model.activePane;
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::ActivatePane,side)
                     .accepted)return;
+        CancelTextPreview();
         if(changed)mFileOperations.invalidateRenameOwnerOnNavigation();
         if(changed){
             mSearchController.invalidate();
