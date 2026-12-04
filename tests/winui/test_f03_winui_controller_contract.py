@@ -53,6 +53,33 @@ class F03WinUIControllerContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),7,result.stdout)
 
+    def test_queued_preview_callbacks_do_not_access_closing_window(self):
+        source = (ROOT / "app/winui/m24_preview.cpp").read_text(encoding="utf-8-sig")
+        names = (
+            ("OnFileInfoViewportSizeChanged", "SyncTextPreviewToggle"),
+            ("OnToggleTextPreview", "QueueTextPreview"),
+        )
+        handlers = "\n".join(
+            source[source.index(f"void MainWindow::{start}("):
+                   source.index(f"void MainWindow::{end}(")]
+            for start, end in names
+        )
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        fixture = Path(__file__).with_name("native_preview_late_events.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-preview-events-") as tmp:
+            path = Path(tmp)
+            (path / "preview_events.inc").write_text(handlers, encoding="utf-8")
+            exe = path / "probe.exe"
+            subprocess.run(
+                [compiler, "-std=c++20", "-I", tmp, str(fixture), "-o", str(exe)],
+                check=True, capture_output=True, text=True, timeout=45,
+            )
+            result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("PASS "), 7, result.stdout)
+
     def test_live_row_is_required_before_read_and_before_display(self):
         preview=(APP / "m24_preview.cpp").read_text(encoding="utf-8-sig")
         queue=preview.split("void MainWindow::QueueTextPreview()",1)[1]
@@ -160,7 +187,8 @@ class F03WinUIControllerContract(unittest.TestCase):
         self.assertIn('SizeChanged="OnFileInfoViewportSizeChanged"', XAML)
         handler=ROUTER.split('void MainWindow::OnFileInfoViewportSizeChanged(',1)[1].split(
             'void MainWindow::OnToggleTextPreview(',1)[0]
-        self.assertIn('mClosing||!pane||pane.Visibility()!=Visibility::Visible',handler)
+        self.assertLess(handler.index('if(mClosing)return;'), handler.index('FileInfoPane()'))
+        self.assertIn('!pane||pane.Visibility()!=Visibility::Visible',handler)
         self.assertIn('FocusState()!=FocusState::Unfocused',handler)
         self.assertIn('button.StartBringIntoView();',handler)
         for forbidden in ('QueueTextPreview(', 'OnToggleTextPreview(',

@@ -47,8 +47,9 @@ void MainWindow::OnRevealTextPreview(
 
 void MainWindow::OnFileInfoViewportSizeChanged(
     IInspectable const&,SizeChangedEventArgs const&) {
+    if(mClosing)return;
     auto pane=FileInfoPane();
-    if(mClosing||!pane||pane.Visibility()!=Visibility::Visible)return;
+    if(!pane||pane.Visibility()!=Visibility::Visible)return;
     auto button=TextPreviewToggleButton();
     // Preserve the existing focus; resizing must never opt in or read bytes.
     if(button&&button.FocusState()!=FocusState::Unfocused)
@@ -66,8 +67,9 @@ void MainWindow::SyncTextPreviewToggle() {
 
 void MainWindow::OnToggleTextPreview(
     IInspectable const&,RoutedEventArgs const&) {
+    if(mClosing)return;
     auto& state=ActiveWindowTab();
-    if(mClosing||!state.fileInfoPaneVisible)return;
+    if(!state.fileInfoPaneVisible)return;
     state.textPreviewEnabled=!state.textPreviewEnabled;
     SyncTextPreviewToggle();
     QueueTextPreview();
