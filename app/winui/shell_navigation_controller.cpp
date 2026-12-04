@@ -257,18 +257,26 @@ void ShellNavigationController::updateWatch(
     bool forceShellNamespace)
 {
     if(side<0||side>1)return;
+    auto detachWatch=[&]{
+        const auto watchedRoute=watchedRoutes_[side];
+        clearWatch(side);
+        if(watchedRoute){
+            watcher_->unwatch(watchedRoute);
+            shellWatcher_->unwatch(watchedRoute);
+        }
+    };
+    // An unsplit window retains the right tab, but not an active subscription.
+    if(side==1&&!model.split){
+        detachWatch();
+        return;
+    }
     auto const& pane=model.panes[static_cast<std::size_t>(side)];
     if(!validTab(model,side,pane.active))return;
     const auto route=pane.routeIds[pane.active];
-    const std::wstring path=(side==0||model.split)?
-        pane.filesystemPaths[pane.active]:std::wstring{};
+    const auto& path=pane.filesystemPaths[pane.active];
     if(!force&&route==watchedRoutes_[side]&&path==watchedPaths_[side])return;
 
-    if(watchedRoutes_[side]){
-        watcher_->unwatch(watchedRoutes_[side]);
-        shellWatcher_->unwatch(watchedRoutes_[side]);
-    }
-    clearWatch(side);
+    detachWatch();
 
     auto const& location=pane.tabs[pane.active].snapshot().folder;
     if(path.empty()&&!location.valid())return;
@@ -295,6 +303,7 @@ ShellNavigationController::handleChange(
 {
     for(int side=0;side<2;++side){
         if(route!=watchedRoutes_[side]||token!=watchTokens_[side])continue;
+        if(side==1&&!model.split)return ChangeDisposition::Ignored;
         auto& pane=model.panes[static_cast<std::size_t>(side)];
         if(!validTab(model,side,pane.active)||
            pane.routeIds[pane.active]!=route)

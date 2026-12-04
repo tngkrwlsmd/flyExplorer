@@ -1,11 +1,33 @@
 """Ownership contract for a coalesced filesystem watcher refresh."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class DirectoryWatchRefreshContract(unittest.TestCase):
+    def test_hidden_right_pane_cannot_subscribe_or_refresh(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/shell_navigation_controller.cpp").read_text(encoding="utf-8")
+        start=source.index("void ShellNavigationController::updateWatch(")
+        end=source.index("ShellNavigationController::DeferredWatchChange",start)
+        fixture=Path(__file__).with_name("native_hidden_pane_watch.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-hidden-watch-") as tmp:
+            root=Path(tmp)
+            (root/"hidden-watch.inc").write_text(source[start:end],encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),8)
+
     def test_pending_change_belongs_only_to_original_watcher_request(self):
         source = (ROOT / "app/winui/shell_navigation_controller.cpp").read_text(encoding="utf-8")
         handler = source.split("ShellNavigationController::handleChange(", 1)[1].split(
