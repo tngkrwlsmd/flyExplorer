@@ -76,7 +76,10 @@ class PreferencesCoordinatorContract(unittest.TestCase):
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
-            self.assertEqual(run.stdout.count("PASS "),8)
+            self.assertEqual(run.stdout.count("PASS "),9)
+        update_view=surface.split("void MainWindow::UpdateView(",1)[1]
+        self.assertLess(update_view.index("StatusText().Text("),
+                        update_view.index("PersistPreferences();"))
 
     def test_preferences_save_does_not_replace_an_unreadable_profile(self):
         compiler=shutil.which("g++")
@@ -94,6 +97,28 @@ class PreferencesCoordinatorContract(unittest.TestCase):
             run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertEqual(run.stdout.count("PASS "),6)
+
+    def test_startup_read_failure_never_replaces_the_recovered_profile(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        base=R/"src/base"
+        fixture=Path(__file__).with_name("ui_preferences_save_fixture")
+        with tempfile.TemporaryDirectory(prefix="fly-preferences-startup-") as tmp:
+            scratch=Path(tmp)
+            coordinator=text("preferences_coordinator.cpp")
+            self.assertEqual(coordinator.count("std::thread("),1)
+            (scratch/"coordinator.inc").write_text(
+                coordinator.replace("std::thread(","FixtureThread("),encoding="utf-8")
+            exe=scratch/"probe.exe"
+            build=subprocess.run(
+                [compiler,"-std=c++20","-I",str(scratch),"-I",str(fixture),"-I",str(base),
+                 "-I",str(A),str(base/"ui_preferences.cpp"),str(fixture/"startup.cpp"),
+                 "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),4)
 
     def test_private_preferences_store_is_korean_default_atomic_and_legacy_isolated(self):
         body=(R/"src/base/ui_preferences.cpp").read_text(encoding="utf-8-sig")

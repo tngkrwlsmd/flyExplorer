@@ -6,11 +6,16 @@ namespace fxfile::previewprefs {
 
 bool PreferencesCoordinator::load() noexcept
 {
-    return fxfile::uisettings::load(preferences_);
+    using fxfile::uisettings::ReadState;
+    const auto state=fxfile::uisettings::loadState(preferences_);
+    writableProfile_=state!=ReadState::Unreadable;
+    return state==ReadState::Valid;
 }
 
 bool PreferencesCoordinator::persist(Post post,FailureCallback failure)
 {
+    // Do not replace a recovered profile with defaults from a failed startup.
+    if(!canPersist())return false;
     const auto snapshot=preferences_;
     auto guard=writeMutex_;
     auto revision=revision_;

@@ -8,6 +8,10 @@ namespace winrt::FlyExplorer::implementation {
 void MainWindow::OnThisPCClicked(IInspectable const&,RoutedEventArgs const&){OpenFolder(L"shell:MyComputerFolder");}
 void MainWindow::PersistPreferences(){
     if(mClosing)return;
+    if(!mPreferencesCoordinator.canPersist()){
+        StatusText().Text(L"기존 화면 설정을 읽지 못해 이번 실행에서는 변경 내용을 저장하지 않습니다. 설정 파일이 정상이라면 앱을 다시 시작하세요.");
+        return;
+    }
     const auto weak=get_weak();
     const auto dispatch=DispatcherQueue();
     const bool started=mPreferencesCoordinator.persist(
@@ -96,8 +100,9 @@ void MainWindow::UpdateView(int selection){
     if(selection<0||selection>7)return;const int side=ActiveWindowTab().model.activePane;
     ActiveWindowTab().fileLists[side].viewMode=static_cast<FileViewMode>(selection);mPreferencesCoordinator.setDefaultViewMode(selection);
     ScheduleFileDetails(side);
-    fileBar()->SetViewIndex(selection);FillFiles(side);UpdateSelectionChrome();UpdateFooterSummary();PersistPreferences();
+    fileBar()->SetViewIndex(selection);FillFiles(side);UpdateSelectionChrome();UpdateFooterSummary();
     static constexpr wchar_t const* names[]={L"\uC790\uC138\uD788",L"\uBAA9\uB85D",L"\uC791\uC740 \uC544\uC774\uCF58",L"\uBCF4\uD1B5 \uC544\uC774\uCF58",L"\uD070 \uC544\uC774\uCF58",L"\uC544\uC8FC \uD070 \uC544\uC774\uCF58",L"\uD0C0\uC77C",L"\uB0B4\uC6A9"};
     StatusText().Text(hstring(std::wstring(L"\uBCF4\uAE30: ")+names[selection]));
+    PersistPreferences();
 }
 }

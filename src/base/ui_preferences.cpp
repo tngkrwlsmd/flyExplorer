@@ -27,7 +27,6 @@ std::string text3(Theme theme,int view,int address,int search){
 }
 std::wstring privatePath(){auto dir=directory();return dir.empty()?L"":dir+L"\\ui-preferences-v1.txt";}
 namespace {
-enum class ReadState { Missing, Valid, Unreadable };
 ReadState readPreferences(std::wstring const& path, Preferences& out){
  out=Preferences{};
  if(path.empty())return ReadState::Unreadable;
@@ -56,8 +55,11 @@ ReadState readPreferences(std::wstring const& path, Preferences& out){
  return ReadState::Unreadable;
 }
 }
+ReadState loadState(Preferences& out) noexcept{
+ return readPreferences(privatePath(),out);
+}
 bool load(Preferences& out) noexcept{
- return readPreferences(privatePath(),out)==ReadState::Valid;
+ return loadState(out)==ReadState::Valid;
 }
 bool save(Preferences const& pref) noexcept {
  if(pref.language!=L"ko-KR"||pref.defaultViewMode<0||pref.defaultViewMode>7)return false;

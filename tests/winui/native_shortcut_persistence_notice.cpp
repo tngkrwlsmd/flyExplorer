@@ -9,7 +9,8 @@ using RoutedEventArgs=int;
 namespace fxfile::previewprefs {
 struct PreferencesCoordinator {
     using UiTask=std::function<void()>;
-    bool canStart=true;
+    bool canStart=true,profileWritable=true;
+    bool canPersist()const{return profileWritable;}
     int saves=0;
     UiTask reportFailure;
     bool setFocusShortcuts(int a,int b){return a!=b;}
@@ -57,12 +58,13 @@ struct MainWindow {
 
 int main(){
     int failures=0;
-    for(int i=0;i<8;++i){
+    for(int i=0;i<9;++i){
         MainWindow w;
         w.address.index=1;
         w.search.index=i==3?1:2;
         if(i==1||i==2)w.mPreferencesCoordinator.canStart=false;
         if(i==5||i==7)w.mClosing=true;
+        if(i==8)w.mPreferencesCoordinator.profileWritable=false;
         if(i==2||i==7)w.OnResetShortcuts(0,0);else w.OnApplyShortcuts(0,0);
         if(i==4||i==6){
             w.mPreferencesCoordinator.reportFailure();
@@ -77,6 +79,7 @@ int main(){
         case 3:ok=w.mPreferencesCoordinator.saves==0&&text.find(L"서로 다른")!=text.npos;break;
         case 4:ok=text.find(L"저장하지 못")!=text.npos;break;
         case 5:case 7:ok=w.mPreferencesCoordinator.saves==0&&text==L"previous";break;
+        case 8:ok=w.mPreferencesCoordinator.saves==0&&text.find(L"다시 시작")!=text.npos;break;
         case 6:ok=text.find(L"저장하지 못")==text.npos;break;
         }
         std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';

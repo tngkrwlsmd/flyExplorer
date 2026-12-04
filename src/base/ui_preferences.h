@@ -17,7 +17,9 @@ struct Preferences {
     int addressShortcut=0;
     int searchShortcut=2;
 };
+enum class ReadState { Missing, Valid, Unreadable };
 std::wstring privatePath();
+ReadState loadState(Preferences& out) noexcept;
 bool load(Preferences& out) noexcept; // missing/malformed -> ko-KR/System
 bool save(Preferences const& value) noexcept; // new same-dir temp + atomic replace
 }
