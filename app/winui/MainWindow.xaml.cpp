@@ -2493,7 +2493,9 @@ namespace winrt::FlyExplorer::implementation
             (std::max)(32.0,thumbnailBase*raster+0.5)));
         auto& listState=ActiveWindowTab().fileLists[side];
         if(!force&&listState.isCurrent(route,tab,items.size())&&
-           listState.visualPixels==visualPixels)return;
+           listState.visualPixels==visualPixels&&
+           listState.detailThumbnailPixels==thumbnailPixels&&
+           listState.detailViewMode==requestedView)return;
         auto const& folder=pane.filesystemPaths[tab];
         if(snapshot.truncated||items.size()>1200)return;
         const bool shellProviderRoot=
@@ -2527,6 +2529,8 @@ namespace winrt::FlyExplorer::implementation
         }
         const auto ticket=listState.begin(route,tab);
         listState.visualPixels=visualPixels;
+        listState.detailThumbnailPixels=thumbnailPixels;
+        listState.detailViewMode=requestedView;
         fxfile::previewdetail::FileDetailController::Request request{};
         request.side=side;request.tab=tab;request.route=route;request.ticket=ticket;
         request.viewMode=requestedView;request.visualPixels=visualPixels;
@@ -2545,7 +2549,7 @@ namespace winrt::FlyExplorer::implementation
                     [task=std::move(task)]() mutable {task();});}
                 catch(...){return false;}
             },
-            [weak](fxfile::previewdetail::FileDetailController::Completion completed){
+            [weak,requestedView](fxfile::previewdetail::FileDetailController::Completion completed){
                 if(auto ui=weak.get()){
                     const int side=completed.side;
                     const auto tab=completed.tab;
@@ -2557,7 +2561,8 @@ namespace winrt::FlyExplorer::implementation
                     if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
                        tab>=pane.pending.size()||pane.active!=tab||
                        pane.routeIds[tab]!=route||pane.pending[tab])return;
-                    if(!ui->ActiveWindowTab().fileLists[side].accepts(
+                    if(ui->ActiveWindowTab().fileLists[side].viewMode!=requestedView||
+                       !ui->ActiveWindowTab().fileLists[side].accepts(
                            ticket,route,tab)||
                        pane.tabs[tab].snapshot().children.size()!=count)return;
                     ui->ActiveWindowTab().fileLists[side].details=

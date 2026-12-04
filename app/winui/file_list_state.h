@@ -60,7 +60,10 @@ struct PaneState final {
     fxfile::filegroup::TabGrouping groupTabCache{};
     std::uint64_t groupRenderGeneration=0;
     int appliedItemsPanel=0; // 0=vertical XAML default, 1=small wrap, 2=medium wrap, 3=large wrap, 4=extra-large wrap, 5=tiles wrap
-    std::uint32_t visualPixels=0; // DPI-scaled system visual size for current details
+    // Rendering inputs of the cached details, independent of the active view.
+    std::uint32_t visualPixels=0;
+    std::uint32_t detailThumbnailPixels=0;
+    FileViewMode detailViewMode=FileViewMode::Details;
     double nameColumnWidth=168.0;
     double typeColumnWidth=180.0;
     double sizeColumnWidth=80.0;
@@ -148,6 +151,8 @@ struct PaneState final {
         ++epoch;
         details.clear();
         visualPixels=0;
+        detailThumbnailPixels=0;
+        detailViewMode=FileViewMode::Details;
         route=0;
     }
     void invalidate() noexcept {

@@ -1,9 +1,98 @@
 """Bounded shell image thumbnail safety and render contracts."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 R=Path(__file__).resolve().parents[2]
 def src(name):return (R/name).read_text(encoding="utf-8")
 class ThumbnailContract(unittest.TestCase):
+ def test_render_cache_distinguishes_thumbnail_sizes_and_view_modes(self):
+  compiler=shutil.which("g++")
+  if not compiler:
+   self.skipTest("host C++ compiler unavailable")
+  app=src("app/winui/MainWindow.xaml.cpp")
+  body=app.split("void MainWindow::ScheduleFileDetails(",1)[1]
+  start=body.index("        const auto requestedView=")
+  end=body.index("        auto const& folder=",start)
+  harness=r'''
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+#include <vector>
+#include "file_list_state.h"
+using namespace fxfile::previewlist;
+struct Root {
+ Root XamlRoot()const{return *this;}
+ explicit operator bool()const{return true;}
+ double RasterizationScale()const{return 1.0;}
+};
+struct Window {
+ PaneState fileLists[2];
+ Root RootShell()const{return {};}
+ Window& ActiveWindowTab(){return *this;}
+ bool schedules(int side,std::uint64_t route,std::size_t tab,bool force) {
+    bool requested=false;
+    const std::vector<int> items{1};
+    auto evaluate=[&]{
+''' + body[start:end] + r'''
+        (void)thumbnailPixels;
+        requested=true;
+    };
+    evaluate();
+    return requested;
+ }
+};
+int main() {
+ Window w;
+ auto& pane=w.fileLists[0];
+ pane.begin(4,0);
+ pane.details.resize(1);
+ pane.visualPixels=64;
+ pane.viewMode=FileViewMode::LargeIcons;
+'''
+  if "std::uint32_t detailThumbnailPixels" in src("app/winui/file_list_state.h"):
+   harness+=" pane.detailThumbnailPixels=96; pane.detailViewMode=FileViewMode::LargeIcons;\n"
+  harness+=r'''
+ int failed=0;
+ auto check=[&](bool ok,char const* label){
+    std::cout<<(ok?"PASS ":"FAIL ")<<label<<'\n'; failed+=!ok;
+ };
+ check(!w.schedules(0,4,0,false),"same icon view reuses completed visuals");
+ check(w.schedules(0,4,0,true),"explicit refresh bypasses cached visuals");
+ pane.viewMode=FileViewMode::ExtraLargeIcons;
+ check(w.schedules(0,4,0,false),"equal icon size with larger thumbnail must reschedule");
+ pane.visualPixels=32;
+ pane.viewMode=FileViewMode::MediumIcons;
+'''
+  if "std::uint32_t detailThumbnailPixels" in src("app/winui/file_list_state.h"):
+   harness+=" pane.detailThumbnailPixels=48; pane.detailViewMode=FileViewMode::Content;\n"
+  harness+=r'''
+ check(w.schedules(0,4,0,false),"equal icon and thumbnail dimensions must distinguish different view modes");
+ check(w.schedules(0,5,0,false),"different route must reschedule");
+ check(w.schedules(1,4,0,false),"other pane has an independent visual cache");
+ return failed?1:0;
+}
+'''
+  with tempfile.TemporaryDirectory(prefix="fly-thumb-render-key-") as folder:
+   tmp=Path(folder)
+   unit,exe=tmp/"cache.cpp",tmp/"cache.exe"
+   unit.write_text(harness,encoding="utf-8")
+   cc=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                      "-I",str(R/"app/winui"),str(unit),"-o",str(exe)],
+                     capture_output=True,text=True,timeout=45)
+   self.assertEqual(cc.returncode,0,cc.stdout+cc.stderr)
+   result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=15)
+   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   self.assertEqual(result.stdout.count("PASS "),6)
+
+ def test_completion_checks_the_requested_view_before_rebuilding_rows(self):
+  app=src("app/winui/MainWindow.xaml.cpp")
+  body=app.split("void MainWindow::ScheduleFileDetails(",1)[1].split(
+      "void MainWindow::OnNameColumnWidthChanged(",1)[0]
+  self.assertIn("[weak,requestedView](fxfile::previewdetail::FileDetailController::Completion",body)
+  self.assertLess(body.index(".viewMode!=requestedView"),body.index("ui->FillFiles(side)"))
+
  def test_thumbnail_handler_stays_in_one_shot_owned_shell_child(self):
   helper=src("app/winui/helper/FlyShellIsolationHelper.cpp")
   for token in ('L"--file-thumbnail"','GetFileAttributesW(part.c_str())',
