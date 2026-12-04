@@ -4744,8 +4744,12 @@ namespace winrt::FlyExplorer::implementation
                view.SelectedItems().IndexOf(candidate,selectedIndex))
                 newlySelectedFile=true;
         }
-        if(newlySelectedFile&&ActiveWindowTab().model.activePane!=side)
+        if(newlySelectedFile&&ActiveWindowTab().model.activePane!=side){
             ActivatePane(side);
+            // Successful activation has already published selection and
+            // queued preview for the new active pane.
+            if(ActiveWindowTab().model.activePane==side)return;
+        }
         UpdateSelectionChrome();
         if(ActiveWindowTab().model.activePane==side){
             UpdateFooterSummary();

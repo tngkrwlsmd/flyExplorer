@@ -198,6 +198,62 @@ int main(){
             run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_selection_activation_publishes_preview_only_once(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        window = read("app/winui/MainWindow.xaml.cpp")
+        act = window.split("void MainWindow::ActivatePane(int side)", 1)[1].split(
+            "void MainWindow::UpdateActivePaneChrome()", 1)[0]
+        published = "UpdateSelectionChrome();" + act.rsplit("UpdateSelectionChrome();", 1)[1].split("Title(", 1)[0]
+        published += "QueueTextPreview();"
+        self.assertEqual(act.count("QueueTextPreview();"), 1)
+        event = "if(newlySelectedFile&&" + self.handler.split(
+            "if(newlySelectedFile&&", 1)[1]
+        code = r"""
+#include <iostream>
+struct Window {
+ struct Tab{struct Model{int activePane=0;} model;} tab;
+ int chrome=0,footer=0,preview=0;
+ bool accepted=true;
+ auto& ActiveWindowTab(){return tab;}
+ void UpdateSelectionChrome(){++chrome;}
+ void UpdateFooterSummary(){++footer;}
+ void QueueTextPreview(){++preview;}
+ void ActivatePane(int side){
+  if(!accepted)return;
+  tab.model.activePane=side;
+""" + published + r"""
+ }
+ void event(int side,bool newlySelectedFile){
+""" + event + r"""
+};
+int main(){
+ int errors=0;
+ auto check=[&](bool ok,const char* name){if(!ok){std::cerr<<name<<'\n';++errors;}};
+ Window switched; switched.event(1,true);
+ check(switched.tab.model.activePane==1&&switched.preview==1&&switched.chrome==1&&switched.footer==1,
+       "pane activation requested preview or summary more than once");
+ Window declined; declined.accepted=false; declined.event(1,true);
+ check(declined.tab.model.activePane==0&&declined.preview==0&&declined.chrome==1&&declined.footer==0,
+       "declined activation still keeps selection chrome current");
+ Window same; same.event(0,true);
+ check(same.preview==1&&same.chrome==1&&same.footer==1,"live active pane still refreshes");
+ Window inactive; inactive.event(1,false);
+ check(inactive.preview==0&&inactive.chrome==1&&inactive.footer==0,"background clear cannot preview");
+ return errors!=0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-selection-activation-") as temp:
+            root=Path(temp)
+            unit, binary=root/"event.cpp", root/"event.exe"
+            unit.write_text(code,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",str(unit),"-o",str(binary)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(binary)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_late_added_item_must_still_be_selected(self):
         compiler = shutil.which("g++")
         if not compiler:

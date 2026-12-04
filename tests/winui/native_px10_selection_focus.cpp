@@ -26,7 +26,9 @@ struct Window {
  void ActivatePane(int side){tab.model.activePane=side;}
  bool recalc(View view,Args args){
   constexpr int side=0;
+  [&]{
 #include "selection-focus.inc"
+  }();
   return tab.model.activePane==side;
  }
 };
