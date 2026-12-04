@@ -54,6 +54,8 @@ PRODUCT_SUITES = {
         "tests/winui/test_r12a_details_view_contract.py",
         "tests/winui/test_shortcut_semantics_contract.py",
         "tests/winui/test_window_tab_navigation_chrome_contract.py",
+        "tests/winui/test_breadcrumb_owner_contract.py",
+        "tests/winui/test_navigation_submit_chrome_contract.py",
         "tests/winui/test_file_metadata_controller_contract.py",
         "tests/winui/test_localization_contract.py",
     ],

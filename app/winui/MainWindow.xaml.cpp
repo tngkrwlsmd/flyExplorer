@@ -5127,7 +5127,7 @@ namespace winrt::FlyExplorer::implementation
                         const auto path=std::wstring(
                             unbox_value<hstring>(target.Tag()).c_str());
                         ui->OpenFolderInNewPaneTab(
-                            ui->ActiveWindowTab().model.activePane,path);
+                            ui->ActiveWindowTab().model.activePane,path,target);
                         args.Handled(true);
                     }
                 }}),true);
@@ -5214,7 +5214,8 @@ namespace winrt::FlyExplorer::implementation
             root.ActualHeight()-chrome-minimumFilePane,0.0,280.0);
         if(std::abs(home.MaxHeight()-maximum)>0.5)home.MaxHeight(maximum);
     }
-    void MainWindow::OpenFolderInNewPaneTab(int side,std::wstring path)
+    void MainWindow::OpenFolderInNewPaneTab(
+        int side,std::wstring path,Button const& breadcrumbOwner)
     {
         if(side<0||side>1||path.empty())return;
         auto const& model=ActiveWindowTab().model;
@@ -5228,10 +5229,14 @@ namespace winrt::FlyExplorer::implementation
         // routed pointer event has returned to the WinUI dispatcher.
         auto weak=get_weak();
         DispatcherQueue().TryEnqueue([weak,side,originWindow,originRoute,
-                                      path=std::move(path)]() mutable {
+                                      breadcrumbOwner,path=std::move(path)]() mutable {
             auto ui=weak.get();
-            if(!ui||ui->mWorkspace.activeIndex()!=originWindow)return;
+            if(!ui||ui->mClosing||ui->mWorkspace.activeIndex()!=originWindow)return;
             auto& current=ui->ActiveWindowTab().model;
+            // The route can survive a folder change. Breadcrumbs must
+            // still belong to the displayed path when the command runs.
+            if(breadcrumbOwner&&(current.activePane!=side||
+               !ui->IsLiveBreadcrumbButton(breadcrumbOwner)))return;
             if(side==1&&!current.split)return;
             auto const& active=current.panes[static_cast<size_t>(side)];
             if(active.active>=active.routeIds.size()||

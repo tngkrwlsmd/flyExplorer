@@ -19,7 +19,11 @@ class NavigationSubmitChrome(unittest.TestCase):
                 with self.subTest(method=name,submit=submit):
                     tail=body.split(submit,1)[1]
                     self.assertLess(tail.index('UpdateNavigationChrome();'),tail.index('StatusText().Text('))
-                    self.assertIn('side==ActiveWindowTab().model.activePane',tail[:tail.index('StatusText().Text(')])
+                    before_chrome=tail[:tail.index('UpdateNavigationChrome();')]
+                    expected=('if(side!=ActiveWindowTab().model.activePane)return;'
+                              if name=='OnLoadPreviousFiles' else
+                              'side==ActiveWindowTab().model.activePane')
+                    self.assertIn(expected,before_chrome)
 
     def test_continuation_completion_refreshes_before_terminal_and_early_return_paths(self):
         result=CODE.split('void MainWindow::OnNativeResult(',1)[1].split('void MainWindow::OnNativeChange(',1)[0]
@@ -31,7 +35,7 @@ class NavigationSubmitChrome(unittest.TestCase):
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         body = CODE.split("void MainWindow::OnNativeResult(", 1)[1]
-        begin = body.index("        const bool historyStatusOwner=")
+        begin = body.index("        const bool pageStatusOwner=")
         end = body.index("        if(completed.kind==Kind::Extended){\n            if(completed.active){", begin)
         fixture = Path(__file__).with_name("native_history_status.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-history-status-") as folder:

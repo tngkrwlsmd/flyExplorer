@@ -198,7 +198,9 @@ class WindowTabChromeContract(unittest.TestCase):
         drag=compact((ROOT/"app/winui/m23_drag.cpp").read_text(encoding="utf-8"))
         main=compact((ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8"))
         head=(ROOT/"app/winui/MainWindow.xaml.h").read_text(encoding="utf-8")
-        self.assertIn("void OpenFolderInNewPaneTab(int side,std::wstring path);",head)
+        declaration=head.split("void OpenFolderInNewPaneTab(",1)[1].split(");",1)[0]
+        self.assertIn("int side,std::wstring path,",declaration)
+        self.assertIn("Button const& breadcrumbOwner={nullptr}",declaration)
         self.assertIn("IsMiddleButtonPressed()",drag)
         self.assertIn("pane.pending[pane.active]",drag)
         self.assertIn("pane.tabs[pane.active].indexedItem(",drag)

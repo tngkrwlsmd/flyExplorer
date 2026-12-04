@@ -550,7 +550,9 @@ namespace winrt::FlyExplorer::implementation
         void OpenSelectedFolder(int side);
         void OpenSelectedWith(int side);
         fxfile::previewops::FileOpenController mFileOpen;
-        void OpenFolderInNewPaneTab(int side,std::wstring path);
+        void OpenFolderInNewPaneTab(
+            int side,std::wstring path,
+            Microsoft::UI::Xaml::Controls::Button const& breadcrumbOwner={nullptr});
         void ApplyWorkspace(fxfile::preview::Workspace&&);
         void QueueNextWorkspaceTab(int side);
         using SearchController=fxfile::previewsearch::SearchController;
