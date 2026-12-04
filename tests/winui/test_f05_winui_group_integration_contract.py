@@ -30,6 +30,105 @@ def group_count_bridge(window):
 
 
 class F05WinUIGroupIntegrationContract(unittest.TestCase):
+
+    def test_matching_group_disclosure_recovers_keyboard_focus(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        fill=WINDOW_CPP.split("void MainWindow::FillFiles(int side)",1)[1]
+        capture=fill[fill.index("        std::wstring focusedPath;"):
+                     fill.index("        const bool revealAfterRefresh=")]
+        render=fill[fill.index("                const auto title=entry.title;"):
+                    fill.index("                disclosure.Content",fill.index("                const auto title=entry.title;"))]
+        restore=fill[fill.index("        // Restore keyboard focus"):
+                     fill.index("        // The on-screen ListView")]
+        test=r"""
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+using hstring=std::wstring;
+namespace winrt{
+ template<class T> T unbox_value(std::uint64_t tag){return static_cast<T>(tag);}
+ template<class T> T unbox_value(hstring const& tag){return T(tag);}
+}
+hstring box_value(hstring const& tag){return tag;}
+enum class FocusState {Unfocused,Keyboard,Pointer,Programmatic};
+struct Box {
+ hstring data;
+ explicit operator bool()const{return !data.empty();}
+ operator hstring()const{return data;}
+};
+struct Button {
+ std::shared_ptr<::FocusState> focus=std::make_shared<::FocusState>();
+ hstring tag;
+ Button()=default;
+ Button(std::nullptr_t):focus(){}
+ explicit operator bool()const{return bool(focus);}
+ auto FocusState()const -> ::FocusState{return *focus;}
+ void Focus(::FocusState s){*focus=s;}
+ auto Tag()const{return Box{tag};}
+ void Tag(hstring const& value){tag=value;}
+};
+struct ListViewItem{
+ Button button{nullptr};
+ std::uint64_t info{};
+ template<class T> T try_as()const{return *this;}
+ explicit operator bool()const{return true;}
+ std::uint64_t Tag()const{return info;}
+ auto FocusState()const -> ::FocusState{return FocusState::Unfocused;}
+ struct Value{Button button; template<class T> T try_as()const{return button;}};
+ Value Content()const{return {button};}
+};
+struct View {
+ std::vector<ListViewItem> rows;
+ auto const& Items()const{return rows;}
+ void ScrollIntoView(Button const&){}
+};
+struct Fixture {
+ struct {int activePane=0;} model;
+ struct {int groupMode=0;std::vector<std::uint64_t> renderedLogical;
+         std::vector<std::wstring> renderedPaths;} state;
+ Fixture& ActiveWindowTab(){return *this;}
+ bool run(bool sameRenderedFolder,int side,int mode,FocusState oldState,bool sameGroup){
+  state.groupMode=mode;
+  View view;
+  Button old;
+  old.Tag(L"0|Text");
+  old.Focus(oldState);
+  view.rows.push_back({old,0});
+CAPTURE
+  Button focusRow{nullptr}, focusDisclosure{nullptr};
+  const bool revealAfterRefresh=false;
+  struct {hstring title;} entry{sameGroup?L"Text":L"Other"};
+RENDER
+RESTORE
+  return disclosure.FocusState()==FocusState::Keyboard;
+ }
+};
+int main(){
+ Fixture test;
+ assert(test.run(true,0,0,FocusState::Keyboard,true));
+ assert(!test.run(false,0,0,FocusState::Keyboard,true));
+ assert(!test.run(true,1,0,FocusState::Keyboard,true));
+ assert(!test.run(true,0,0,FocusState::Pointer,true));
+ assert(!test.run(true,0,0,FocusState::Keyboard,false));
+ assert(!test.run(true,0,1,FocusState::Keyboard,true));
+}
+""".replace("CAPTURE",capture).replace("RENDER",render).replace("RESTORE",restore)
+        with tempfile.TemporaryDirectory(prefix="fly-group-focus-") as tmp:
+            root=Path(tmp)
+            source=root/"probe.cpp"
+            source.write_text(test,encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20",str(source),"-o",str(exe)],
+                                   text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
     def test_collapsing_filtered_groups_does_not_change_the_match_count(self):
         compiler=shutil.which("g++")
         if not compiler:

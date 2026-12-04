@@ -3404,11 +3404,21 @@ namespace winrt::FlyExplorer::implementation
         auto button=side==0?LeftLoadMoreButton():RightLoadMoreButton();
         std::vector<std::wstring> selected;
         std::wstring focusedPath;
+        hstring focusedGroup;
         if(sameRenderedFolder&&side==ActiveWindowTab().model.activePane){
             for(auto const& old:view.Items()){
                 auto row=old.try_as<ListViewItem>();
-                if(!row||!row.Tag()||
-                   row.FocusState()==FocusState::Unfocused)continue;
+                if(!row)continue;
+                if(!row.Tag()){
+                    auto disclosure=row.Content().try_as<Button>();
+                    if(disclosure&&disclosure.FocusState()==FocusState::Keyboard&&
+                       disclosure.Tag()){
+                        focusedGroup=winrt::unbox_value<hstring>(disclosure.Tag());
+                        break;
+                    }
+                    continue;
+                }
+                if(row.FocusState()==FocusState::Unfocused)continue;
                 std::uint64_t logical{};
                 try{logical=winrt::unbox_value<std::uint64_t>(row.Tag());}
                 catch(...){continue;}
@@ -3434,6 +3444,7 @@ namespace winrt::FlyExplorer::implementation
             // Do not restore a focused or selected row that was renamed.
             selected.clear();
             focusedPath.clear();
+            focusedGroup=hstring{};
         }
         if(sameRenderedFolder&&!revealAfterRefresh)
         for(auto const& old:view.SelectedItems()){
@@ -3462,6 +3473,7 @@ namespace winrt::FlyExplorer::implementation
         state.renderedFolder=snapshot.parsingName;
         state.renderedBaseOffset=snapshot.baseOffset;
         ListViewItem focusRow{nullptr};
+        Button focusDisclosure{nullptr};
         const bool residentMetadataReady=state.metadataCurrent(
             pane.routeIds[pane.active],pane.active,items.size());
         const bool indexedMetadataReady=
@@ -3698,6 +3710,11 @@ namespace winrt::FlyExplorer::implementation
                 heading.MinHeight(32);
                 const auto title=entry.title;
                 Button disclosure;
+                const hstring groupKey(
+                    std::to_wstring(static_cast<int>(state.groupMode))+L"|"+title);
+                // Keep the identity on the button, never the non-file row.
+                disclosure.Tag(box_value(groupKey));
+                if(groupKey==focusedGroup)focusDisclosure=disclosure;
                 disclosure.Content(box_value(hstring(
                     (entry.collapsed?L"▸ ":L"▾ ")+title+L" ("+
                     std::to_wstring(entry.groupCount)+L")")));
@@ -4191,6 +4208,8 @@ namespace winrt::FlyExplorer::implementation
         if(focusRow){
             if(revealAfterRefresh)view.ScrollIntoView(focusRow);
             focusRow.Focus(FocusState::Programmatic);
+        }else if(focusDisclosure){
+            focusDisclosure.Focus(FocusState::Keyboard);
         }
         // The on-screen ListView is shared while WindowTabs are switched.
         // Its owner is a presentation identity, never a Shell file identity.
