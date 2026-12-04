@@ -163,6 +163,17 @@ class LargeFolderStreamingContracts(unittest.TestCase):
         self.assertIn("const bool indexedMetadataReady=",main)
         self.assertIn("requireCompleteIndex=indexedMetadata",main)
 
+    def test_refetched_index_page_checks_all_existing_paths_before_writes(self):
+        source=read("src/base/shell_navigation_core.cpp")
+        merge=source.split("HRESULT Session::mergeIndexPage(",1)[1].split(
+            "void Session::replaceCurrent(",1)[0]
+        check=merge.index("if(indexed!=returned)")
+        self.assertLess(merge.index("page.baseOffset>nameIndex_.size()"),
+                        merge.index("nameIndex_.size()-page.baseOffset"))
+        self.assertLess(check,merge.index("nameIndex_.resize("))
+        self.assertLess(check,merge.index("nameIndex_[page.baseOffset+i]=IndexedItem"))
+        self.assertIn("return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);",merge[check:])
+
     def test_ui_browses_window_and_rebuilds_complete_model_for_sort_filter(self):
         main=read("app/winui/MainWindow.xaml.cpp")
         ui=read("app/winui/MainWindow.xaml")

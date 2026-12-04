@@ -189,6 +189,17 @@ HRESULT Session::mergeIndexPage(Snapshot const& page) noexcept
     if(page.nextOffset!=page.baseOffset+page.children.size()||
        page.baseOffset>nameIndex_.size())
         return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+    // An earlier page may be enumerated again after items were added or
+    // removed. Offsets alone cannot prove that its rows still match the
+    // existing logical indices. Validate the whole overlap before writes.
+    const auto overlap=(std::min)(page.children.size(),
+                                 nameIndex_.size()-page.baseOffset);
+    for(std::size_t i=0;i<overlap;++i){
+        auto const& indexed=nameIndex_[page.baseOffset+i].parsingName;
+        const auto& returned=page.children[i].parsingName;
+        if(indexed!=returned)
+            return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
+    }
     try{
         if(nameIndex_.size()<page.nextOffset)
             nameIndex_.resize(page.nextOffset);
