@@ -28,7 +28,7 @@ class LargeFolderStreamingContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),10)
+            self.assertEqual(result.stdout.count("PASS "),18)
 
     def test_background_page_still_settles_without_overwriting_the_active_status(self):
         compiler=shutil.which("g++")

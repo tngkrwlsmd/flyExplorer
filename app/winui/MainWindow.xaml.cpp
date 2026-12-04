@@ -3,6 +3,7 @@
 #include <winrt/Microsoft.UI.Windowing.h>
 #include "MainWindow.xaml.h"
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <optional>
 #include "../../src/base/shell_assoc_type_core.h"
@@ -4721,7 +4722,9 @@ namespace winrt::FlyExplorer::implementation
         auto const& snapshot=pane.tabs[pane.active].snapshot();
         std::size_t count=snapshot.children.size();
         bool incomplete=snapshot.truncated;
-        if(state.visibleRoute==pane.routeIds[pane.active]&&state.visibleTab==pane.active){
+        const bool currentRoute=state.visibleRoute==pane.routeIds[pane.active]&&
+            state.visibleTab==pane.active;
+        if(currentRoute){
             const auto& session=pane.tabs[pane.active];
             // The index can cover every loaded entry without covering the folder.
             const bool indexedComplete=
@@ -4736,7 +4739,33 @@ namespace winrt::FlyExplorer::implementation
                     snapshot.residentEndOffset()<snapshot.nextOffset;
             }
         }
-        const auto selected=view.SelectedItems().Size();
+        std::size_t selected=0;
+        bool ownsSelection=false;
+        if(!mPopulatingFileLists&&currentRoute&&state.renderedFolder==snapshot.parsingName){
+            try{
+                const auto owner=view.Tag();
+                ownsSelection=owner&&winrt::unbox_value<std::uint64_t>(owner)==
+                    ActiveWindowTab().identity;
+            }catch(...){}
+        }
+        if(ownsSelection){
+            const auto selection=view.SelectedItems();
+            const auto rows=view.Items();
+            // Avoid repeated linear IndexOf scans on large multi-selections.
+            const bool many=selection.Size()>8;
+            std::unordered_set<void*> visibleRows;
+            if(many){
+                visibleRows.reserve(rows.Size());
+                for(auto const& item:rows)visibleRows.insert(winrt::get_abi(item));
+            }
+            for(auto const& item:selection){
+                const auto row=item.try_as<ListViewItem>();
+                if(!row||!row.Tag())continue; // Group headings are not file items.
+                std::uint32_t index=0;
+                if(many?visibleRows.contains(winrt::get_abi(item)):rows.IndexOf(item,index))
+                    ++selected;
+            }
+        }
         ItemCountText().Text(hstring(
             std::to_wstring(count)+(incomplete?L"+\uAC1C \uD56D\uBAA9":L"\uAC1C \uD56D\uBAA9")));
         SelectionCountText().Text(selected?
