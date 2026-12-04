@@ -3,7 +3,8 @@
 - 홈·최근 활동을 다시 열거나 기록을 지우거나 끈 뒤에는 이전 열기 결과가 새 안내를 덮어쓰지 않는다. 열기 성공으로 다시 연 최근 활동 목록이 갱신될 때는 현재 선택을 유지한다. 실제 C++ 완료 콜백을 사용한 모의 검사에서 수정 전 62개 중 21개가 실패했고, 수정 후 62개가 모두 통과했다.
 - 소유 Windows VM의 기본 앱 조회는 `NotSupported`를 반환했다. 파일 목록에서 Enter를 눌렀을 때 안내가 표시됐고, 열린 폴더와 원본 바이트를 보존했다. 일반 x64 Release 빌드와 `file-open-no-association`는 각각 종료 코드 0이었다. 앱 정상 종료, 기존 설정 파일 6개 보존, 테스트 파일·예약 작업·작업 공간 제거를 확인했다. [Windows 집중 검증 #47243244841](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47243244841)
 - Windows 검증 소스는 `1cdcd867ec1ee95b9e03ad55e028f98c20b697fb`에 패치 SHA-256 `f985f07c4d2344083e81efe737dfc8c4665e57b716b0b326c591e60335167042`를 적용한 Git 트리 `218f57ac13678de47212a29c49e611460167f54b`다. `flyExplorer.exe`의 SHA-256은 `5ba82d82f11400b85dd938060e179a38db3e44c668e038eca5e7e0048a9823d7`이다.
-- 앞선 소유 WinUI 시험에서는 파일 열기 완료를 일부러 지연시켜 현재 홈의 안내 표시, 홈을 다시 열었을 때의 이전 안내 차단, 전체 기록 삭제 후 목록과 안내 보존을 확인했다. 최근 활동 관리 창 재진입과 개별 삭제·기록 끄기의 지연 응답은 위 C++ 검사에서 확인했다. [지연 응답 시험 #47151889509](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47151889509)
+- 앞선 소유 WinUI 시험에서는 파일 열기 완료를 일부러 지연시켜 현재 홈의 안내 표시, 홈을 다시 열었을 때의 이전 안내 차단, 전체 기록 삭제 후 목록과 안내 보존을 확인했다. [지연 응답 시험 #47151889509](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47151889509)
+- 소유 Windows에서 두 임시 파일의 열기 완료 시점을 제어했다. 현재 관리 창에는 결과 안내가 표시됐다. 다시 연 창에서는 늦은 성공으로 기록 순서가 바뀌어도 새 안내와 선택한 파일의 전체 경로가 유지됐다. 개별 기록 삭제와 기록 끄기 직후에도 안내와 기록 상태가 유지됐고, 두 파일의 원본 바이트·열린 폴더 보존과 앱 정상 종료·테스트 정리가 확인됐다. 소스는 `1f6a37a9cf3662211fbae76e570ece500d00c800`에 시험 전용 패치 SHA-256 `3b7ee4bcaa522395b83a646bbbfad119e8425fac23cae82b39cf5da655d3df60`를 적용한 Git 트리 `cc48b33c8969ebfd138800c1dd1a49584ee578fa`다. 시험용 `flyExplorer.exe`의 SHA-256은 `f91adca80015520e64ae3f6a5fd7a7bbd2ddde10404d69392bbd92cfcf746600`이다. [최근 활동 관리 창 검증 #47245886783](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47245886783)
 
 ---
 
