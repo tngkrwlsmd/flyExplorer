@@ -60,6 +60,39 @@ bool transferDriveRoot(std::wstring const& value,
 namespace {
 namespace fs=std::filesystem;
 
+struct Handle final {
+ HANDLE value=nullptr;
+ Handle()=default;
+ explicit Handle(HANDLE handle):value(handle){}
+ ~Handle(){reset();}
+ Handle(Handle const&)=delete;
+ Handle& operator=(Handle const&)=delete;
+ void reset(HANDLE handle=nullptr){
+  if(value&&value!=INVALID_HANDLE_VALUE)::CloseHandle(value);
+  value=handle;
+ }
+ bool valid() const noexcept{return value&&value!=INVALID_HANDLE_VALUE;}
+};
+
+bool readStageIdentity(HANDLE handle,StageFileIdentity& identity) noexcept {
+ identity={};
+ BY_HANDLE_FILE_INFORMATION attributes{};
+ FILE_ID_INFO file{};
+ if(!::GetFileInformationByHandle(handle,&attributes)||
+    attributes.nNumberOfLinks!=1||
+    (attributes.dwFileAttributes&
+        (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))||
+    !::GetFileInformationByHandleEx(handle,FileIdInfo,&file,sizeof(file)))
+  return false;
+ if(std::none_of(std::begin(file.FileId.Identifier),
+                 std::end(file.FileId.Identifier),
+                 [](unsigned char byte){return byte!=0;}))return false;
+ identity.volumeSerial=file.VolumeSerialNumber;
+ std::copy(std::begin(file.FileId.Identifier),
+           std::end(file.FileId.Identifier),identity.fileId.begin());
+ return true;
+}
+
 bool safeFilesystemFolder(fs::path const& folder,Kind kind) {
  if(!folder.is_absolute()||!folder.has_root_directory())return false;
  std::wstring root;
@@ -201,28 +234,11 @@ bool inspectStageFile(std::wstring const& exactPath,
      !safeFilesystemFolder(path.parent_path(),Kind::Copy))return false;
   // OPEN_REPARSE_POINT prevents following an untrusted stage leaf.
   // Read attributes only; no DELETE, rename or write access is requested.
-  const HANDLE handle=::CreateFileW(
+  const Handle handle(::CreateFileW(
       exactPath.c_str(),FILE_READ_ATTRIBUTES,
       FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,
-      OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
-  if(handle==INVALID_HANDLE_VALUE)return false;
-  BY_HANDLE_FILE_INFORMATION attributes{};
-  FILE_ID_INFO file{};
-  const bool inspected=::GetFileInformationByHandle(handle,&attributes)!=FALSE&&
-      ::GetFileInformationByHandleEx(handle,FileIdInfo,&file,sizeof(file))!=FALSE;
-  ::CloseHandle(handle);
-  if(!inspected||attributes.nNumberOfLinks!=1||
-     (attributes.dwFileAttributes&
-         (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))
-   return false;
-  const bool validId=std::any_of(
-      std::begin(file.FileId.Identifier),std::end(file.FileId.Identifier),
-      [](unsigned char byte){return byte!=0;});
-  if(!validId)return false;
-  identity.volumeSerial=file.VolumeSerialNumber;
-  std::copy(std::begin(file.FileId.Identifier),
-            std::end(file.FileId.Identifier),identity.fileId.begin());
-  return true;
+      OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+  return handle.valid()&&readStageIdentity(handle.value,identity);
  }catch(...){identity={};return false;}
 }
 
@@ -516,11 +532,15 @@ struct StagedCopyProgress final {
  Progress& progress;
  std::size_t index=0;
  std::size_t count=1;
+ StageFileIdentity stageIdentity{};
+ bool capturedStage=false;
 };
 DWORD CALLBACK onStagedCopyProgress(
  LARGE_INTEGER total,LARGE_INTEGER transferred,LARGE_INTEGER,
- LARGE_INTEGER,DWORD,DWORD,HANDLE,HANDLE,LPVOID state) noexcept{
+ LARGE_INTEGER,DWORD,DWORD reason,HANDLE,HANDLE destination,LPVOID state) noexcept{
  auto& value=*static_cast<StagedCopyProgress*>(state);
+ if(reason==CALLBACK_STREAM_SWITCH&&!value.capturedStage)
+  value.capturedStage=readStageIdentity(destination,value.stageIdentity);
  if(value.progress.cancel.load(std::memory_order_relaxed))
   return PROGRESS_CANCEL;
  const auto part=total.QuadPart>0?
@@ -531,6 +551,27 @@ DWORD CALLBACK onStagedCopyProgress(
    (value.index*100+(std::min)(part,std::uint64_t{100}))/value.count);
  value.progress.percent.store(percent,std::memory_order_relaxed);
  return PROGRESS_CONTINUE;
+}
+void discardOwnedStage(fs::path const& path,StageFileIdentity const& captured) noexcept{
+ // Verify and remove the same open file object. The stage path may have
+ // been occupied before the copy or replaced before its failure was handled.
+ const Handle stage(::CreateFileW(path.c_str(),DELETE|FILE_READ_ATTRIBUTES,
+      FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+ StageFileIdentity current{};
+ if(!stage.valid()||!readStageIdentity(stage.value,current)||
+    !sameStageFile(captured,current))return;
+ FILE_DISPOSITION_INFO_EX disposition{
+     FILE_DISPOSITION_FLAG_DELETE|FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE};
+ if(::SetFileInformationByHandle(stage.value,FileDispositionInfoEx,
+                                 &disposition,sizeof(disposition)))return;
+ const DWORD error=::GetLastError();
+ if(error==ERROR_INVALID_FUNCTION||error==ERROR_NOT_SUPPORTED||
+    error==ERROR_INVALID_PARAMETER){
+  FILE_DISPOSITION_INFO fallback{TRUE};
+  ::SetFileInformationByHandle(stage.value,FileDispositionInfo,
+                              &fallback,sizeof(fallback));
+ }
 }
 bool stageEligible(Request const& task) noexcept{
  if(task.kind!=Kind::Copy||task.collision!=Collision::Reject||
@@ -590,14 +631,9 @@ Report copyStagedFiles(Request const& task,Progress& progress,
    const DWORD publishError=published?ERROR_SUCCESS:
        copied&&!wasCanceled?::GetLastError():copyError;
    if(!published){
-    // The path is exact-owned for this request. Never delete the target,
-    // even if the partial stage cleanup fails.
-    DWORD attrs=::GetFileAttributesW(stage.c_str());
-    if(attrs!=INVALID_FILE_ATTRIBUTES){
-     if(attrs&FILE_ATTRIBUTE_READONLY)
-      ::SetFileAttributesW(stage.c_str(),attrs&~FILE_ATTRIBUTE_READONLY);
-     ::DeleteFileW(stage.c_str());
-    }
+    if(callback.capturedStage&&copyError!=ERROR_FILE_EXISTS&&
+       copyError!=ERROR_ALREADY_EXISTS)
+     discardOwnedStage(stage,callback.stageIdentity);
     report.error=wasCanceled?ERROR_CANCELLED:publishError;
     report.aborted=wasCanceled;
     return report;
@@ -747,20 +783,6 @@ struct TransferWireFrame final {
 #pragma pack(pop)
 static_assert(sizeof(TransferWireRequest)==24,"transfer request wire ABI");
 static_assert(sizeof(TransferWireFrame)==24,"transfer frame wire ABI");
-
-struct Handle final {
- HANDLE value=nullptr;
- Handle()=default;
- explicit Handle(HANDLE handle):value(handle){}
- ~Handle(){reset();}
- Handle(Handle const&)=delete;
- Handle& operator=(Handle const&)=delete;
- void reset(HANDLE handle=nullptr){
-  if(value&&value!=INVALID_HANDLE_VALUE)::CloseHandle(value);
-  value=handle;
- }
- bool valid() const noexcept{return value&&value!=INVALID_HANDLE_VALUE;}
-};
 
 std::uint32_t transferChecksum(void const* data,std::size_t size) noexcept{
  auto const* bytes=static_cast<unsigned char const*>(data);

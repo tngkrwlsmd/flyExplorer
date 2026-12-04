@@ -68,8 +68,7 @@ class FileOperationContracts(unittest.TestCase):
             self.assertNotIn(forbidden, header + body)
         # Only the unique, request-created staging pathname may be deleted.
         # Original sources and published destination paths remain protected.
-        self.assertEqual(1, body.count("::DeleteFileW("))
-        self.assertIn("::DeleteFileW(stage.c_str())", body)
+        self.assertNotIn("::DeleteFileW(", body)
 
     def test_native_shell_per_item_failures_never_report_aggregate_success(self):
         core = read("src/base/shell_transfer_core.cpp")
@@ -121,7 +120,7 @@ class FileOperationContracts(unittest.TestCase):
         self.assertIn("::GetDriveTypeW(destRoot.c_str())!=DRIVE_FIXED", core)
         self.assertIn("COPY_FILE_FAIL_IF_EXISTS", core)
         self.assertIn("::MoveFileExW(stage.c_str(),target.c_str(),MOVEFILE_WRITE_THROUGH)", core)
-        self.assertIn("::DeleteFileW(stage.c_str())", core)
+        self.assertNotIn("::DeleteFileW(stage.c_str())", core)
         self.assertIn("if(canceled(progress))", core)
         self.assertNotIn("MOVEFILE_REPLACE_EXISTING", core)
         self.assertIn("committed_local_copy_has_no_partial_stage", fixture)
@@ -136,11 +135,13 @@ class FileOperationContracts(unittest.TestCase):
         self.assertIn("bool sameStageFile(", header)
         probe = core[core.index("bool sameStageFile("):
                      core.index("Report validate(Request")]
-        for token in ("FILE_FLAG_OPEN_REPARSE_POINT", "FileIdInfo",
-                      "FILE_ATTRIBUTE_REPARSE_POINT",
-                      "attributes.nNumberOfLinks!=1",
+        for token in ("FILE_FLAG_OPEN_REPARSE_POINT", "readStageIdentity(handle.value,identity)",
                       "safeFilesystemFolder(path.parent_path(),Kind::Copy)"):
             self.assertIn(token, probe)
+        identity = core[core.index("bool readStageIdentity("):core.index("bool safeFilesystemFolder(")]
+        for token in ("FileIdInfo", "FILE_ATTRIBUTE_REPARSE_POINT",
+                      "attributes.nNumberOfLinks!=1"):
+            self.assertIn(token, identity)
         for forbidden in ("DeleteFileW", "MoveFileExW",
                           "SetFileInformationByHandle"):
             self.assertNotIn(forbidden, probe)
@@ -163,6 +164,25 @@ class FileOperationContracts(unittest.TestCase):
         self.assertIn("recursive_copy_preflight_cancel_preserves_entire_source", fixture)
         self.assertIn("--owned-stage-race", fixture)
         self.assertIn("--owned-stage-deny", fixture)
+
+    def test_staged_copy_discards_only_the_file_observed_during_transfer(self):
+        core = read("src/base/shell_transfer_core.cpp")
+        progress = core[core.index("DWORD CALLBACK onStagedCopyProgress("):
+                        core.index("void discardOwnedStage(")]
+        self.assertIn("readStageIdentity(destination,value.stageIdentity)", progress)
+        stage = core[core.index("Report copyStagedFiles("):core.index("Report execute(Request")]
+        failure = stage.split("if(!published){", 1)[1]
+        for check in ("callback.capturedStage", "copyError!=ERROR_FILE_EXISTS",
+                      "copyError!=ERROR_ALREADY_EXISTS"):
+            self.assertLess(failure.index(check), failure.index("discardOwnedStage("))
+        discard = core[core.index("void discardOwnedStage("):core.index("bool stageEligible(")]
+        self.assertIn("FILE_FLAG_OPEN_REPARSE_POINT", discard)
+        self.assertLess(discard.index("readStageIdentity(stage.value,current)"),
+                        discard.index("sameStageFile(captured,current)"))
+        self.assertLess(discard.index("sameStageFile(captured,current)"),
+                        discard.index("::SetFileInformationByHandle(stage.value,"))
+        self.assertNotIn("::DeleteFileW(", discard)
+        self.assertNotIn("::SetFileAttributesW(", discard)
 
     def test_partial_failure_notice_survives_navigation_refresh(self):
         ui = read("app/winui/MainWindow.xaml.cpp")

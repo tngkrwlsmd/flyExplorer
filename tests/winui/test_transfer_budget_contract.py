@@ -43,6 +43,10 @@ class TransferBudgetContract(unittest.TestCase):
 
     def test_winui_selection_clipboard_and_drag_share_the_budget(self):
         transfer = compact(read("app/winui/m22_transfers.cpp"))
+        # The external Shell menu has its own selection budget.
+        before_menu, menu = transfer.split("void MainWindow::ShowExternalWindowsContextMenu(", 1)
+        _, after_menu = menu.split("void MainWindow::OnExternalWindowsContextMenu(", 1)
+        transfer = before_menu + after_menu
         drag = compact(read("app/winui/m23_drag.cpp"))
         self.assertGreaterEqual(
             transfer.count("fxfile::shelltransfer::kMaxItems"), 2
