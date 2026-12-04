@@ -159,12 +159,30 @@ class PaneTabClosePasteContract(unittest.TestCase):
         self.assertLess(paste, ordinary_activation)
         self.assertIn("PasteFromFileListShortcut(side);", body)
 
+    def test_name_and_recycle_shortcuts_require_the_originating_pane(self):
+        handler = source("m22_transfers.cpp").split(
+            "void MainWindow::HandleFileShortcut(",1)[1]
+        general_activation = handler.index(
+            "if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);")
+        for key, effect in (
+            ("vk==Windows::System::VirtualKey::D)", "RunTransfer("),
+            ("vk==Windows::System::VirtualKey::F2)", "BeginFileNameCommand("),
+            ("vk==Windows::System::VirtualKey::Delete)", "RunTransfer("),
+        ):
+            with self.subTest(key=key):
+                branch_start = handler.index(key)
+                body = handler[branch_start:handler.index("\n }",branch_start)]
+                self.assertLess(branch_start,general_activation)
+                self.assertLess(body.index("ActivateFileListForShortcut(side)"),
+                                body.index(effect))
+                self.assertIn("args.Handled(true);",body)
+
     def test_keyboard_paste_destination_in_synthetic_file_lists(self):
         compiler = shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         transfer = source("m22_transfers.cpp")
-        start = transfer.index("void MainWindow::PasteFromFileListShortcut(")
+        start = transfer.index("bool MainWindow::ActivateFileListForShortcut(")
         end = transfer.index("void MainWindow::HandleFileShortcut(", start)
         fixture = Path(__file__).with_name("native_file_list_paste.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-paste-destination-") as directory:

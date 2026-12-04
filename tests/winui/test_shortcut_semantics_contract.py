@@ -94,11 +94,11 @@ class ShortcutSemanticsContract(unittest.TestCase):
             self.assertNotIn(forbidden, command)
 
     def test_backspace_is_file_list_local_history_without_new_navigation_logic(self):
-        source = compact(TRANSFERS.read_text(encoding="utf-8"))
+        source = TRANSFERS.read_text(encoding="utf-8")
         handler = source.split("void MainWindow::HandleFileShortcut(", 1)[1]
-        branch = handler.split(
+        branch = compact(handler.split(
             "if(!ctrl&&!shift&&!alt&&vk==Windows::System::VirtualKey::Back){", 1
-        )[1].split("// Keyboard equivalent", 1)[0]
+        )[1].split("\n }", 1)[0])
         self.assertIn("mClosing||mFileOperations.pendingConfirmationToken()", branch)
         self.assertLess(branch.index("pendingConfirmationToken()"),
                         branch.index("OnBackClicked(nullptr,nullptr)"))
@@ -119,7 +119,7 @@ class ShortcutSemanticsContract(unittest.TestCase):
         select_all_end = "  view.SelectAll();\n  return;\n }\n"
         start = source.index(select_all_end, source.index("void MainWindow::HandleFileShortcut("))
         start += len(select_all_end)
-        end = source.index(" // Explorer Alt+Enter", start)
+        end = source.index("\n }", start) + len("\n }")
         fixture = Path(__file__).with_name("native_backspace_pane_ownership.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-backspace-owner-") as temp:
             tmp = Path(temp)
@@ -139,7 +139,9 @@ class ShortcutSemanticsContract(unittest.TestCase):
             "if(ctrl&&!shift&&!alt&&vk==Windows::System::VirtualKey::D){", 1
         )[1].split("if(vk==Windows::System::VirtualKey::F2)", 1)[0]
         self.assertIn("RunTransfer(fxfile::shelltransfer::Kind::Recycle)", alias)
-        self.assertIn("args.Handled(true);return;", alias)
+        self.assertIn("args.Handled(true);", alias)
+        self.assertLess(alias.index("ActivateFileListForShortcut(side)"),
+                        alias.index("RunTransfer("))
         self.assertNotIn("CreateFileW(", alias)
         self.assertNotIn("CopySelectedToWindowsClipboard(", alias)
         self.assertLess(handler.index("VirtualKey::D){"),
@@ -294,7 +296,8 @@ class ShortcutSemanticsContract(unittest.TestCase):
         owner = compact((ROOT / "app/winui/m20_shell.cpp").read_text(encoding="utf-8"))
         owner = owner.split("void MainWindow::UpdateView(int selection)", 1)[1]
         self.assertIn("const int side=ActiveWindowTab().model.activePane", owner)
-        self.assertIn("ActiveWindowTab().fileLists[side].viewMode=", owner)
+        self.assertIn("auto& list=ActiveWindowTab().fileLists[side];", owner)
+        self.assertIn("list.viewMode=next;", owner)
         self.assertIn("fileBar()->SetViewIndex(selection)", owner)
 
     def test_explorer_aliases_preserve_editor_modal_and_file_boundaries(self):

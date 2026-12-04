@@ -343,6 +343,7 @@ namespace winrt::FlyExplorer::implementation
         bool FileListOwnsShortcutInput(
             Microsoft::UI::Xaml::Controls::ListView const& view,
             Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args);
+        bool ActivateFileListForShortcut(int side);
         void PasteFromFileListShortcut(int side);
         void HandleFileShortcut(int side,
             Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args);

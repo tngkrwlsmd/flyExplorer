@@ -1906,7 +1906,7 @@ void MainWindow::ChangeFileSelection(bool invert){
  StatusText().Text(invert?L"현재 표시된 항목의 선택을 반전했습니다.":
                           L"파일 선택을 해제했습니다.");
 }
-void MainWindow::PasteFromFileListShortcut(int side){
+bool MainWindow::ActivateFileListForShortcut(int side){
  // A file-list chord belongs to the visible list that received it, not
  // whichever pane happens to stay active if activation is refused.
  auto ownsProjection=[&]{
@@ -1928,16 +1928,19 @@ void MainWindow::PasteFromFileListShortcut(int side){
    return owner&&unbox_value<std::uint64_t>(owner)==window.identity;
   }catch(...){return false;}
  };
- if(!ownsProjection())return;
+ if(!ownsProjection())return false;
  const auto origin=FileOperationContext(side);
  if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
- if(!ownsProjection()||side!=ActiveWindowTab().model.activePane)return;
+ if(!ownsProjection()||side!=ActiveWindowTab().model.activePane)return false;
  const auto current=FileOperationContext(side);
  if(origin.windowTabIdentity!=current.windowTabIdentity||
     origin.tab!=current.tab||origin.route!=current.route||
     origin.visibleFolder!=current.visibleFolder||
-    origin.visibleShellFolder!=current.visibleShellFolder)return;
- PasteFromWindowsClipboard();
+    origin.visibleShellFolder!=current.visibleShellFolder)return false;
+ return true;
+}
+void MainWindow::PasteFromFileListShortcut(int side){
+ if(ActivateFileListForShortcut(side))PasteFromWindowsClipboard();
 }
 void MainWindow::HandleFileShortcut(
  int side,Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args){
@@ -2000,6 +2003,24 @@ void MainWindow::HandleFileShortcut(
  if(ctrl&&vk==Windows::System::VirtualKey::V){
   PasteFromFileListShortcut(side);args.Handled(true);return;
  }
+ // Actions that infer their target from the active pane must verify
+ // the originating view before attempting to switch panes.
+ if(ctrl&&!shift&&!alt&&vk==Windows::System::VirtualKey::D){
+  args.Handled(true);
+  if(ActivateFileListForShortcut(side))RunTransfer(fxfile::shelltransfer::Kind::Recycle);
+  return;
+ }
+ if(vk==Windows::System::VirtualKey::F2){
+  args.Handled(true);
+  if(ActivateFileListForShortcut(side))
+   BeginFileNameCommand(fxfile::filecommand::Kind::RenameSelected);
+  return;
+ }
+ if(vk==Windows::System::VirtualKey::Delete){
+  args.Handled(true);
+  if(ActivateFileListForShortcut(side))RunTransfer(fxfile::shelltransfer::Kind::Recycle);
+  return;
+ }
  if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  // Explorer Alt+Enter opens the selected items' canonical, nonmutating
  // Windows Properties verb through the same isolated Shell boundary.
@@ -2045,18 +2066,6 @@ void MainWindow::HandleFileShortcut(
   CopySelectedToWindowsClipboard(
     side,vk==Windows::System::VirtualKey::X);
   args.Handled(true);return;
- }
- // Explorer Ctrl+D uses the same confirmation and current-pane selection
- // validation as Delete. This route is reached only from a file list.
- if(ctrl&&!shift&&!alt&&vk==Windows::System::VirtualKey::D){
-  RunTransfer(fxfile::shelltransfer::Kind::Recycle);
-  args.Handled(true);return;
- }
- if(vk==Windows::System::VirtualKey::F2){
-  BeginFileNameCommand(fxfile::filecommand::Kind::RenameSelected);args.Handled(true);return;
- }
- if(vk==Windows::System::VirtualKey::Delete){
-  RunTransfer(fxfile::shelltransfer::Kind::Recycle);args.Handled(true);
  }
 }
 }

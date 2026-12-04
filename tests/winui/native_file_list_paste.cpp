@@ -65,6 +65,7 @@ struct MainWindow {
         if (activation == Activate::NewWindow) owner = ++window.identity;
     }
     void PasteFromWindowsClipboard() { pastedSide = window.model.activePane; }
+    bool ActivateFileListForShortcut(int side);
     void PasteFromFileListShortcut(int side);
 };
 
