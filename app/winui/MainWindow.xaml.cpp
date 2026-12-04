@@ -3283,10 +3283,18 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnHeaderSortClicked(IInspectable const& sender,RoutedEventArgs const&)
     {
-        auto button=sender.try_as<Button>();if(!button||!button.Tag())return;
+        auto button=sender.try_as<Button>();if(mClosing||!button||!button.Tag())return;
         const auto tag=std::wstring(winrt::unbox_value<hstring>(button.Tag()).c_str());
         if(tag.size()!=3||tag[1]!=L','||tag[0]<L'0'||tag[0]>L'1'||tag[2]<L'0'||tag[2]>L'3')return;
-        const int side=tag[0]-L'0',column=tag[2]-L'0';if(ActiveWindowTab().model.activePane!=side)ActivatePane(side);
+        const int side=tag[0]-L'0',column=tag[2]-L'0';
+        // A queued header click can outlive the split or Details view.
+        // UpdateSort targets the active pane, so a rejected activation
+        // must not apply the hidden pane's column to the visible pane.
+        const auto& tab=ActiveWindowTab();
+        if((side==1&&!tab.model.split)||
+           tab.fileLists[side].viewMode!=FileViewMode::Details)return;
+        if(tab.model.activePane!=side)ActivatePane(side);
+        if(ActiveWindowTab().model.activePane!=side)return;
         const int current=ActiveWindowTab().fileLists[side].sortMode;int next=0;
         if(column==0)next=current==0?1:0;
         else if(column==1)next=current==4?5:4;

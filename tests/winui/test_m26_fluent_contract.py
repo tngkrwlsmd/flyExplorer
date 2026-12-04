@@ -257,6 +257,17 @@ class FluentShellContract(unittest.TestCase):
         session=(ROOT/"src/base/ui_session.cpp").read_text(encoding="utf-8")
         self.assertIn("pane.view>7",session)
 
+    def test_header_sort_checks_pane_and_view_before_activation(self):
+        impl=text("MainWindow.xaml.cpp")
+        handler=impl.split("void MainWindow::OnHeaderSortClicked(",1)[1].split(
+            "void MainWindow::FillFiles(",1)[0]
+        order=("if(mClosing||", "side==1&&!tab.model.split",
+               "tab.fileLists[side].viewMode!=FileViewMode::Details",
+               "ActivatePane(side)", "if(ActiveWindowTab().model.activePane!=side)return;",
+               "UpdateSort(next)")
+        offsets=[handler.index(token) for token in order]
+        self.assertEqual(offsets,sorted(offsets))
+
     def test_v7_window_tab_state_owns_workspace_without_xaml(self):
         header=text("MainWindow.xaml.h")
         state=text("window_tab_state.h")
