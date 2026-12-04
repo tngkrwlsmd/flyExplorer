@@ -248,10 +248,10 @@ MutationResult Store::add(std::wstring name, std::wstring path) noexcept
     try {
         path = normalizePath(std::move(path));
         if (!validName(name) || !validPath(path)) return MutationResult::Invalid;
-        if (mItems.size() >= kMaxItems) return MutationResult::Full;
         if (std::any_of(mItems.begin(), mItems.end(),
             [&](Item const& item) { return samePath(item.path, path); }))
             return MutationResult::Duplicate;
+        if (mItems.size() >= kMaxItems) return MutationResult::Full;
         mItems.push_back({std::move(name), std::move(path)});
         return MutationResult::Applied;
     } catch (...) {

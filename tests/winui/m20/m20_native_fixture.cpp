@@ -262,6 +262,19 @@ int main(){
        capacity.add(L"초과",L"C:\\Cap\\overflow")==BookmarkResult::Full,
        "bookmark_bounded_100_items");
 
+ const auto capacityBefore=capacity.items();
+ check(filled&&capacity.add(L"이미 등록",L"c:/cap/0/")==BookmarkResult::Duplicate,
+       "bookmark_duplicate_at_capacity");
+ check(filled&&capacity.add(L" ",L"C:\\Cap\\0")==BookmarkResult::Invalid&&
+       capacity.add(L"상대",L"relative\\path")==BookmarkResult::Invalid,
+       "bookmark_validation_precedes_duplicate_and_capacity");
+ const auto& capacityAfter=capacity.items();
+ bool sameItems=capacityAfter.size()==capacityBefore.size();
+ for(std::size_t i=0;sameItems&&i<capacityAfter.size();++i)
+  sameItems=capacityAfter[i].name==capacityBefore[i].name&&
+            capacityAfter[i].path==capacityBefore[i].path;
+ check(filled&&sameItems,"bookmark_rejected_add_keeps_names_paths_and_order");
+
  using FilterStore=fxfile::filterrules::Store;
  using FilterResult=fxfile::filterrules::MutationResult;
  FilterStore filters;
