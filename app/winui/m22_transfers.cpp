@@ -400,7 +400,17 @@ void MainWindow::ShowAppFileContextMenu(
  menu.Items().Append(make(L"복사",L"\uE8C8",localSelection,
      [side](MainWindow& ui){ui.CopySelectedToWindowsClipboard(side,false);},
      L"Ctrl+C"));
- menu.Items().Append(make(L"경로 복사",L"\uE8C8",localSelection,
+ // Do not bind a path-copy item to an indexed path that the menu did not display.
+ const bool canCopyPaths=localSelection&&visible.renderedFolder==sourceShellFolder&&
+  std::all_of(expectedPaths->begin(),expectedPaths->end(),[&](auto const& expected){
+   auto const rendered=std::find(visible.renderedLogical.begin(),
+                                 visible.renderedLogical.end(),expected.first);
+   const auto position=static_cast<std::size_t>(rendered-visible.renderedLogical.begin());
+   return rendered!=visible.renderedLogical.end()&&
+          position<visible.renderedPaths.size()&&
+          visible.renderedPaths[position]==expected.second;
+  });
+ menu.Items().Append(make(L"경로 복사",L"\uE8C8",canCopyPaths,
      [side](MainWindow& ui){ui.CopySelectedToWindowsClipboard(side,false,true);},
      L"Ctrl+Shift+C"));
  menu.Items().Append(make(L"이름 바꾸기",L"\uE8AC",canRename,

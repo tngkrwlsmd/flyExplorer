@@ -71,10 +71,66 @@ int main(){
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
             self.assertEqual(ran.stdout.count("PASS "),10)
 
+    def test_path_menu_does_not_capture_a_different_row_from_the_display(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(APP/"m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        menu_end=source.index(' menu.Items().Append(make(L"경로 복사"')
+        guard_start=source.rfind(" const bool canCopyPaths=",0,menu_end)
+        guard="" if guard_start<0 else source[guard_start:menu_end]
+        enable=source[menu_end:].split(",",3)[2].strip()
+        shim=r"""
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using Entries=std::vector<std::pair<std::uint64_t,std::wstring>>;
+struct Visible {
+ std::wstring renderedFolder=L"C:/owned";
+ std::vector<std::uint64_t> renderedLogical{0,1};
+ std::vector<std::wstring> renderedPaths{L"A",L"B"};
+};
+bool enabled(bool localSelection,Visible const& visible,Entries const* expectedPaths,
+             std::wstring const& sourceShellFolder){
+""" + guard + " return " + enable + r""";
+}
+int main(){
+ int failed=0;
+ for(int i=0;i<8;++i){
+  Visible visible;
+  Entries expected{{0,L"A"},{1,L"B"}};
+  if(i==1)expected[0].second=L"NEW";
+  if(i==2)expected[1].first=8;
+  if(i==3)visible.renderedPaths.resize(1);
+  if(i==4)visible.renderedFolder=L"C:/old";
+  if(i==7)std::reverse(expected.begin(),expected.end());
+  const bool ok=enabled(i!=5,visible,&expected,L"C:/owned")==
+                (i==0||i==6||i==7);
+  failed+=!ok;
+  std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';
+ }
+ return failed?1:0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-copy-menu-owner-") as tmp:
+            root=Path(tmp)
+            cpp=root/"copy-menu-owner.cpp"
+            cpp.write_text(shim,encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20",str(cpp),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),8)
+
     def test_explicit_file_menu_and_ctrl_shift_c_are_distinct_from_file_copy(self):
         code=(APP/'m22_transfers.cpp').read_text(encoding='utf-8')
         menu=code.split('menu.Items().Append(make(L"경로 복사"',1)[1].split('menu.Items().Append(make',1)[0]
-        self.assertIn('localSelection',menu)
+        self.assertIn('canCopyPaths',menu)
         self.assertIn('CopySelectedToWindowsClipboard(side,false,true)',menu)
         keys=code.split('void MainWindow::HandleFileShortcut(',1)[1]
         self.assertLess(keys.index('if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C)'),
