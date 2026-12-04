@@ -63,7 +63,7 @@ struct MainWindow {
     Box& StatusText(){return status;}
     Box& SearchPresetNameBox(){return box;}
     Preset SearchPresetFromUi(){return {box.text};}
-    void RefreshSearchPresetManager(int index);
+    void RefreshSearchPresetManager(int index,bool preserveNameDraft=false);
 };
 
 #include "search-preset-mutations.inc"
@@ -85,9 +85,9 @@ int main(){
         const auto unchanged=disk.writes==0&&disk.items.size()==1&&disk.items[0].name==L"existing";
         bool ok=false;
         if(i==0||i==1){
-            ok=unchanged&&w.mSearchPresets.items().size()==1&&w.box.index==-1&&w.box.text.empty();
+            ok=unchanged&&w.mSearchPresets.items().size()==1&&w.box.index==-1&&w.box.text==L"new";
             if(i==0){
-                w.box.text=L"new";
+                // Retry uses the draft retained by the recovered store refresh.
                 w.OnSaveSearchPreset(0,0);
                 ok=ok&&disk.writes==1&&disk.items.size()==2&&disk.items[0].name==L"existing"&&disk.items[1].name==L"new";
             }

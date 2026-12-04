@@ -598,7 +598,8 @@ struct MainWindow {
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
  struct Restore{void reset(int){}} mWorkspaceRestore;
  std::uint64_t mNavigationLoadingRequest=0;
- void CancelTextPreview(){}
+ int previewCancels=0;
+ void CancelTextPreview(){++previewCancels;}
  void UpdateNavigationChrome(){}
  Panel panel;Button run{false},cancel{true};Label status,count,scope;
  auto& SearchPanel(){return panel;}
@@ -646,6 +647,17 @@ int main(){
  MainWindow locate;locate.QueuePath(0,L"C:/another",true);
  check(locate.mSearchController.invalidations==0&&still(locate)&&locate.nav.parsing==1,
        "locate command may close its own panel after accepted different-folder navigation");
+ check(active.previewCancels==1&&refresh.previewCancels==1,
+       "accepted active PIDL navigation cancels the previous preview");
+ check(rejected.previewCancels==0&&invalid.previewCancels==0&&other.previewCancels==0,
+       "failed, invalid and background PIDL leave active preview alone");
+ check(typed.previewCancels==1&&same.previewCancels==1&&locate.previewCancels==1,
+       "accepted active paths including search-locate refresh cancel the previous preview");
+ check(refused.previewCancels==0&&background.previewCancels==0,
+       "rejected or inactive path cannot cancel the active preview");
+ MainWindow right;right.tab.model.activePane=1;right.QueuePidl(1,{true},NavigationAction::Open);
+ right.QueuePath(0,L"C:/left",false);
+ check(right.previewCancels==1,"active right pane owns preview independent of pane numbering");
  auto restore=[&](const MainWindow& w,bool shouldPublish,const char* name){
   check(w.mSessionCoordinator.canPublish(4)==shouldPublish&&
         w.mSessionCoordinator.state.revision.load()==17,name);

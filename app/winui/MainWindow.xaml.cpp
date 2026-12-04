@@ -1699,7 +1699,6 @@ namespace winrt::FlyExplorer::implementation
     {
         if(side==0)TraceG01OwnedStartup("LEFT_SUBMIT_BEGIN");
         else if(side==1)TraceG01OwnedStartup("RIGHT_SUBMIT_BEGIN");
-        CancelTextPreview();
         ActiveWindowTab().fileOperationNotice.clear();
         auto& model=ActiveWindowTab().model;
         auto& pane=model.panes[side];
@@ -1738,7 +1737,10 @@ namespace winrt::FlyExplorer::implementation
             ResetInterruptedSearchPresentation(
                 L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         }
-        if(id&&side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
+        if(id&&side==ActiveWindowTab().model.activePane){
+            CancelTextPreview();
+            UpdateNavigationChrome();
+        }
         if(id)ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
         if(id)mFileOperations.invalidateRenameOwnerOnNavigation();
         mNavigationLoadingRequest=id;
@@ -1750,7 +1752,6 @@ namespace winrt::FlyExplorer::implementation
         int side,fxfile::shellnav::Location target,
         fxfile::shellnav::NavigationAction action)
     {
-        CancelTextPreview();
         if(action!=fxfile::shellnav::NavigationAction::Refresh){
             ActiveWindowTab().fileOperationNotice.clear();
             mWorkspaceRestore.reset(side);
@@ -1770,7 +1771,10 @@ namespace winrt::FlyExplorer::implementation
             ResetInterruptedSearchPresentation(
                 L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         }
-        if(id&&side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
+        if(id&&side==ActiveWindowTab().model.activePane){
+            CancelTextPreview();
+            UpdateNavigationChrome();
+        }
         mNavigationLoadingRequest=id;
         if(id)StatusText().Text(L"폴더를 불러오는 중입니다.");
         else StatusText().Text(L"폴더를 불러올 수 없습니다.");
