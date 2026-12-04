@@ -162,5 +162,26 @@ int main(){
   w.OnSaveFilterRule(nullptr,event);
   check(w.mFilterRules.items().size()==3&&w.mFilterRules.items()[2].name==L"Gamma","new draft saves");
  }
+ for(bool closing:{false,true}){
+  MainWindow w;w.RefreshFilterRuleManager(0);
+  w.FilterRuleMasksEdit().Text(L"*.changed");
+  if(closing)w.mClosing=true;
+  else w.FilterRulePanel().Visibility(Visibility::Collapsed);
+  w.StatusText().Text(L"keep current status");
+  w.OnSaveFilterRule(nullptr,event);
+  check(w.mFilterRules.items()[0].masks==L"*.a" &&
+        w.StatusText().Text()==L"keep current status",
+        closing?"closing save is inert":"hidden save is inert");
+  w.StatusText().Text(L"keep current status");
+  w.OnApplyFilterRule(nullptr,event);
+  check(w.LeftNameFilterBox().Text().empty() &&
+        w.StatusText().Text()==L"keep current status",
+        closing?"closing apply is inert":"hidden apply is inert");
+  w.StatusText().Text(L"keep current status");
+  w.OnDeleteFilterRule(nullptr,event);
+  check(w.mFilterRules.items().size()==2 &&
+        w.StatusText().Text()==L"keep current status",
+        closing?"closing delete is inert":"hidden delete is inert");
+ }
  return failed?1:0;
 }

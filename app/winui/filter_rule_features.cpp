@@ -130,6 +130,8 @@ void MainWindow::OnNewFilterRule(
 void MainWindow::OnSaveFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing||mPopulatingFilterRules||
+       FilterRulePanel().Visibility()!=Visibility::Visible)return;
     const int selected=FilterRuleManagerBox().SelectedIndex();
     if(!FilterRuleEditorMatchesSelection(selected)){
         StatusText().Text(L"편집할 필터 프리셋을 다시 선택하세요.");
@@ -172,6 +174,8 @@ void MainWindow::OnSaveFilterRule(
 void MainWindow::OnApplyFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing||mPopulatingFilterRules||
+       FilterRulePanel().Visibility()!=Visibility::Visible)return;
     if(!FilterRuleEditorMatchesSelection(FilterRuleManagerBox().SelectedIndex())){
         StatusText().Text(L"적용할 필터 프리셋을 다시 선택하세요.");
         return;
@@ -197,6 +201,8 @@ void MainWindow::OnApplyFilterRule(
 void MainWindow::OnDeleteFilterRule(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing||mPopulatingFilterRules||
+       FilterRulePanel().Visibility()!=Visibility::Visible)return;
     const int selected=FilterRuleManagerBox().SelectedIndex();
     if(selected<0){
         StatusText().Text(L"삭제할 필터 프리셋을 선택하세요.");
