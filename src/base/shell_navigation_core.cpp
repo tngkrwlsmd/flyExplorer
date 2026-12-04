@@ -2,6 +2,8 @@
 #include <shlwapi.h>
 #include <new>
 #include <stdexcept>
+#include <string_view>
+#include <unordered_set>
 #include <utility>
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "shlwapi.lib")
@@ -201,6 +203,25 @@ HRESULT Session::mergeIndexPage(Snapshot const& page) noexcept
             return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
     }
     try{
+        if(overlap<page.children.size()){
+            // Enumeration can shift between requests. Reject exact paths
+            // at a new offset, without case-folding names that may coexist.
+            // Keep the temporary table bounded by the incoming page.
+            std::unordered_set<std::wstring_view> incoming;
+            incoming.reserve(page.children.size()-overlap);
+            for(std::size_t i=overlap;i<page.children.size();++i){
+                auto const& child=page.children[i];
+                if(child.isFileSystem()&&!child.parsingName.empty()&&
+                   !incoming.emplace(child.parsingName).second)
+                    return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
+            }
+            if(!incoming.empty()){
+                for(auto const& indexed:nameIndex_){
+                    if(indexed.isFileSystem()&&incoming.contains(indexed.parsingName))
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
+                }
+            }
+        }
         if(nameIndex_.size()<page.nextOffset)
             nameIndex_.resize(page.nextOffset);
         for(std::size_t i=0;i<page.children.size();++i){

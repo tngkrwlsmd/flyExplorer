@@ -174,6 +174,74 @@ class LargeFolderStreamingContracts(unittest.TestCase):
         self.assertLess(check,merge.index("nameIndex_[page.baseOffset+i]=IndexedItem"))
         self.assertIn("return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);",merge[check:])
 
+    def test_new_index_page_rejects_duplicate_filesystem_paths(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=read("src/base/shell_navigation_core.cpp")
+        start=source.index("HRESULT Session::mergeIndexPage(")
+        end=source.index("void Session::replaceCurrent(",start)
+        fixture=r"""
+#include <algorithm>
+#include <cassert>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+using HRESULT=int;
+constexpr auto S_OK=0,E_OUTOFMEMORY=-1,E_FAIL=-2,ERROR_INVALID_DATA=-3,ERROR_INVALID_STATE=-4;
+constexpr HRESULT HRESULT_FROM_WIN32(int value){return value;}
+struct IndexedItem{
+    std::wstring label,parsingName;
+    bool attributes=true;
+    bool isFileSystem()const{return attributes;}
+};
+struct Snapshot{
+    std::size_t baseOffset,nextOffset;
+    std::vector<IndexedItem> children;
+};
+struct Session{
+    std::vector<IndexedItem> nameIndex_;
+    HRESULT mergeIndexPage(Snapshot const&) noexcept;
+};
+""" + source[start:end] + r"""
+int main(){
+    Session model;
+    constexpr std::size_t limit=20500;
+    for(std::size_t base=0;base<limit;){
+        Snapshot page{base,(std::min)(base+1024,limit),{}};
+        for(auto i=base;i<page.nextOffset;++i){
+            const auto path=L"C:/owned/item"+std::to_wstring(i);
+            page.children.push_back({path,path});
+        }
+        assert(model.mergeIndexPage(page)==S_OK);
+        base=page.nextOffset;
+    }
+    const auto exact=model.nameIndex_[1023].parsingName;
+    assert(model.mergeIndexPage({limit,limit+1,{{L"old",exact}}})==ERROR_INVALID_STATE);
+    assert(model.nameIndex_.size()==limit&&model.nameIndex_[1023].label==exact);
+    assert(model.mergeIndexPage({limit,limit+2,{{L"n",L"C:/owned/new"},{L"n",L"C:/owned/new"}}})==ERROR_INVALID_STATE);
+    assert(model.nameIndex_.size()==limit);
+    assert(model.mergeIndexPage({limit,limit+2,{{L"n",L"C:/owned/new"},{L"N",L"C:/owned/New"}}})==S_OK);
+    assert(model.mergeIndexPage({1023,1024,{{L"new label",exact}}})==S_OK);
+    assert(model.nameIndex_[1023].label==L"new label");
+    assert(model.mergeIndexPage({1023,1024,{{L"conflict",L"C:/owned/other"}}})==ERROR_INVALID_STATE);
+    assert(model.nameIndex_[1023].label==L"new label");
+    assert(model.mergeIndexPage({limit+2,limit+4,{{L"v",L"shell:virtual",false},
+                                                {L"v",L"shell:virtual",false}}})==S_OK);
+    assert(model.nameIndex_.size()==limit+4);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-page-identity-") as directory:
+            temp=Path(directory)
+            unit,exe=temp/"probe.cpp",temp/"probe.exe"
+            unit.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  str(unit),"-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=temp,text=True,capture_output=True,timeout=12)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_ui_browses_window_and_rebuilds_complete_model_for_sort_filter(self):
         main=read("app/winui/MainWindow.xaml.cpp")
         ui=read("app/winui/MainWindow.xaml")

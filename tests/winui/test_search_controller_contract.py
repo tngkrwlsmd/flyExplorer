@@ -526,11 +526,13 @@ class SearchControllerContracts(unittest.TestCase):
             "void MainWindow::UpdateActivePaneChrome()",1)[0]
         self.assertIn("mSearchController.invalidate();",activate)
         self.assertIn("CancelTextPreview();",activate)
-        # Consistent with pre-existing normal same-pane click behavior.
-        self.assertIn("if(ActiveWindowTab().model.activePane!=0)ActivatePane(0);",
-                      main)
-        self.assertIn("if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);",
-                      main)
+        # Both normal list taps use the same guarded pane activation.
+        tap=main.split("void MainWindow::OnLeftPaneTapped(",1)[1].split(
+            "bool MainWindow::FileListOwnsShortcutInput(",1)[0]
+        self.assertIn("ActivatePaneFromListTap(0,sender,args);",tap)
+        self.assertIn("ActivatePaneFromListTap(1,sender,args);",tap)
+        self.assertIn("if(window.model.activePane!=side)ActivatePane(side);",tap)
+        self.assertEqual(tap.count("ActivatePane(side);"),1)
 
     def test_accepted_active_folder_navigation_releases_search_controls(self):
         compiler = shutil.which("g++")
