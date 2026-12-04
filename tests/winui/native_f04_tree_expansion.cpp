@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <memory>
 #include <iostream>
+#include <stdexcept>
 using hstring=std::wstring;
 namespace winrt { auto box_value(hstring x){return x;} }
 struct NodeData { bool open=true, unrealized=true; };
@@ -27,7 +28,15 @@ struct TreeView {};
 struct TreeViewCollapsedEventArgs {TreeViewNode n; auto Node()const{return n;}};
 using TreeViewExpandingEventArgs=TreeViewCollapsedEventArgs;
 std::deque<std::function<void()>> work,ui;
-struct MockThread {explicit MockThread(std::function<void()> f){work.push_back(std::move(f));} void detach(){}};
+int launchFailures=0;
+struct MockThread {
+ MockThread()=default;
+ explicit MockThread(std::function<void()> f){
+  if(launchFailures){--launchFailures;throw std::runtime_error("worker launch refused");}
+  work.push_back(std::move(f));
+ }
+ void detach(){}
+};
 struct Queue {bool TryEnqueue(std::function<void()> f){ui.push_back(std::move(f));return true;}};
 std::vector<std::wstring> attempts;
 std::wstring failing;
@@ -58,7 +67,7 @@ struct NavigationSidebar {
  struct Weak{NavigationSidebar* p; auto get()const{return p;}};
  auto get_weak(){return Weak{this};}
  std::wstring TreePath(TreeViewNode const&)const;
- void BeginTreeLoad(TreeViewNode const&);
+ bool BeginTreeLoad(TreeViewNode const&);
  void StartWaitingTreeLoad();
  void OnTreeExpanding(TreeView const&,TreeViewExpandingEventArgs const&);
  void OnTreeCollapsed(TreeView const&,TreeViewCollapsedEventArgs const&);
@@ -146,6 +155,39 @@ int main(){
    if(mode==2)check(initiallyLoading&&afterCollapse==loading&&bar.status!=loading,
                     "unrelated collapse preserves active loading");
   }
+ }
+ {
+  attempts.clear();failing.clear();NavigationSidebar bar;TreeViewNode a,b;
+  const std::wstring ap=L"C:\\Root\\A",bp=L"C:\\Root\\B";
+  bar.mTreeNodes={{a,ap},{b,bp}};
+  launchFailures=1;
+  bool escaped=false;
+  try{bar.OnTreeExpanding({}, {a});}catch(std::runtime_error const&){escaped=true;}
+  check(!escaped&&!bar.mTreeBusy->load()&&!bar.mTreePending&&
+        bar.mTreeLoadingPath.empty()&&!bar.mTreeCancel&&a.HasUnrealizedChildren(),
+        "worker launch refusal releases state without finalizing the node");
+  check(bar.status==L"폴더를 안전하게 확인할 수 없습니다.",
+        "worker launch refusal shows failure instead of loading");
+  bar.OnTreeExpanding({}, {b});drain();
+  bar.OnTreeExpanding({}, {a});drain();
+  check(attempts==std::vector{bp,ap}&&!a.HasUnrealizedChildren()&&!b.HasUnrealizedChildren(),
+        "a fresh sibling and retry work after refusal");
+ }
+ {
+  attempts.clear();failing.clear();NavigationSidebar bar;TreeViewNode a,b,c,d;
+  const std::wstring ap=L"C:\\Root\\A",bp=L"C:\\Root\\B",
+                     cp=L"C:\\Root\\C",dp=L"C:\\Root\\D";
+  bar.mTreeNodes={{a,ap},{b,bp},{c,cp},{d,dp}};
+  bar.OnTreeExpanding({}, {a});bar.OnTreeExpanding({}, {b});
+  bar.OnTreeExpanding({}, {c});bar.OnTreeExpanding({}, {d});
+  launchFailures=2;
+  bool escaped=false;
+  try{drain();}catch(std::runtime_error const&){escaped=true;}
+  check(!escaped&&attempts==std::vector{ap,dp}&&
+        b.HasUnrealizedChildren()&&c.HasUnrealizedChildren()&&!d.HasUnrealizedChildren()&&
+        !bar.mTreePending&&!bar.mTreeBusy->load()&&bar.mTreeWaiting.empty(),
+        "consecutive failed queued launches do not strand the next sibling");
+  launchFailures=0;
  }
  return fails?1:0;
 }

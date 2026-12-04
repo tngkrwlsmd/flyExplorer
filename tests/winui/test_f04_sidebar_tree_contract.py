@@ -157,6 +157,7 @@ class F04SidebarTreeContracts(unittest.TestCase):
         methods = sidebar[path_begin:path_end] + sidebar[load_begin:load_end]
         # Virtualize only the worker and dispatcher timing; compile the actual event handlers.
         fixture = Path(__file__).with_name("native_f04_tree_expansion.cpp").read_text(encoding="utf-8")
+        methods = methods.replace("std::thread worker;", "MockThread worker;", 1)
         methods = methods.replace("std::thread(", "MockThread(", 1)
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "probe.cpp"
@@ -167,7 +168,7 @@ class F04SidebarTreeContracts(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 12)
+            self.assertEqual(result.stdout.count("PASS "), 16)
 
 if __name__=="__main__":
     unittest.main()

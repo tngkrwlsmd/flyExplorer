@@ -215,21 +215,19 @@ void NavigationSidebar::StartWaitingTreeLoad(){
  while(!mTreeWaiting.empty()){
   auto node=mTreeWaiting.front();
   mTreeWaiting.erase(mTreeWaiting.begin());
-  if(node.IsExpanded()&&node.HasUnrealizedChildren()&&!TreePath(node).empty()){
-   BeginTreeLoad(node);
+  if(node.IsExpanded()&&node.HasUnrealizedChildren()&&BeginTreeLoad(node))
    return;
-  }
  }
 }
-void NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
- if(mClosing||!IsCurrentTreeOwner()||!node||!node.HasUnrealizedChildren())return;
+bool NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
+ if(mClosing||!IsCurrentTreeOwner()||!node||!node.HasUnrealizedChildren())return false;
  auto path=TreePath(node);
- if(!fxfile::foldertree::normalizedDrivePath(path))return;
+ if(!fxfile::foldertree::normalizedDrivePath(path))return false;
  if(mTreePending||mTreeBusy->load()){
   if(path!=mTreeLoadingPath&&
      std::find(mTreeWaiting.begin(),mTreeWaiting.end(),node)==mTreeWaiting.end())
    mTreeWaiting.push_back(node);
-  return;
+  return false;
  }
  mTreeLoadingPath=path;
  const auto next=mTreeCurrent();
@@ -243,54 +241,68 @@ void NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
  auto queue=DispatcherQueue();
  auto weak=get_weak();
  auto busy=mTreeBusy;
- std::thread([path=std::move(path),request,cancel,busy,queue,weak]() mutable {
-  auto result=fxfile::foldertree::enumerateFixedChildren(path,*cancel);
-  busy->store(false);
-  queue.TryEnqueue([path=std::move(path),request,cancel,weak,
-                    result=std::move(result)]() mutable {
-   if(auto self=weak.get();self&&!self->mClosing){
-    if(request.generation!=self->mTreeGeneration ||
-       cancel->load() || !self->IsCurrentTreeOwner()){
+ std::thread worker;
+ try{
+  worker=std::thread([path=std::move(path),request,cancel,busy,queue,weak]() mutable {
+   auto result=fxfile::foldertree::enumerateFixedChildren(path,*cancel);
+   busy->store(false);
+   queue.TryEnqueue([path=std::move(path),request,cancel,weak,
+                     result=std::move(result)]() mutable {
+    if(auto self=weak.get();self&&!self->mClosing){
+     if(request.generation!=self->mTreeGeneration ||
+        cancel->load() || !self->IsCurrentTreeOwner()){
+       self->StartWaitingTreeLoad();
+       return;
+     }
+     self->mTreePending=false;
+     self->mTreeLoadingPath.clear();
+     TreeViewNode parent{nullptr};
+     for(auto const& entry:self->mTreeNodes)
+      if(entry.path==path){parent=entry.node;break;}
+     if(!parent||!parent.IsExpanded()){
+      self->FolderTreeStatus().Text(L"");
       self->StartWaitingTreeLoad();
       return;
-    }
-    self->mTreePending=false;
-    self->mTreeLoadingPath.clear();
-    TreeViewNode parent{nullptr};
-    for(auto const& entry:self->mTreeNodes)
-     if(entry.path==path){parent=entry.node;break;}
-    if(!parent||!parent.IsExpanded()){
-     self->FolderTreeStatus().Text(L"");
+     }
+     if(!result.complete){
+      self->FolderTreeStatus().Text(L"폴더를 안전하게 확인할 수 없습니다.");
+      self->StartWaitingTreeLoad();
+      return;
+     }
+     for(auto const& leaf:result.names){
+      std::wstring child;
+      if(!fxfile::foldertree::childPath(path,leaf,child))continue;
+      TreeViewNode next;
+      next.Content(winrt::box_value(hstring(leaf)));
+      next.HasUnrealizedChildren(true);
+      self->mTreeNodes.push_back({next,std::move(child)});
+      parent.Children().Append(next);
+     }
+     parent.HasUnrealizedChildren(false);
+     self->FolderTreeStatus().Text(
+      result.limited?L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.":
+      result.names.empty()?L"하위 폴더가 없습니다.":L"");
      self->StartWaitingTreeLoad();
-     return;
     }
-    if(!result.complete){
-     self->FolderTreeStatus().Text(L"폴더를 안전하게 확인할 수 없습니다.");
-     self->StartWaitingTreeLoad();
-     return;
-    }
-    for(auto const& leaf:result.names){
-     std::wstring child;
-     if(!fxfile::foldertree::childPath(path,leaf,child))continue;
-     TreeViewNode next;
-     next.Content(winrt::box_value(hstring(leaf)));
-     next.HasUnrealizedChildren(true);
-     self->mTreeNodes.push_back({next,std::move(child)});
-     parent.Children().Append(next);
-    }
-    parent.HasUnrealizedChildren(false);
-    self->FolderTreeStatus().Text(
-     result.limited?L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.":
-     result.names.empty()?L"하위 폴더가 없습니다.":L"");
-    self->StartWaitingTreeLoad();
-   }
+   });
   });
- }).detach();
+ }catch(...){
+  // No worker owns this reservation. Keep the node retryable and let
+  // the waiting loop consider the next sibling without recursion.
+  mTreeCancel.reset();
+  mTreeLoadingPath.clear();
+  mTreePending=false;
+  mTreeBusy->store(false);
+  FolderTreeStatus().Text(L"폴더를 안전하게 확인할 수 없습니다.");
+  return false;
+ }
+ worker.detach();
+ return true;
 }
 void NavigationSidebar::OnTreeExpanding(
  TreeView const&,TreeViewExpandingEventArgs const& args){
  if(mClosing)return;
- BeginTreeLoad(args.Node());
+ if(!BeginTreeLoad(args.Node()))StartWaitingTreeLoad();
 }
 void NavigationSidebar::OnTreeCollapsed(
  TreeView const&,TreeViewCollapsedEventArgs const& args){

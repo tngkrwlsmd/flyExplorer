@@ -50,7 +50,7 @@ namespace winrt::FlyExplorer::implementation {
     Microsoft::UI::Xaml::Controls::TreeViewNode node{nullptr};
     std::wstring path;
   };
-  void BeginTreeLoad(Microsoft::UI::Xaml::Controls::TreeViewNode const& node);
+  bool BeginTreeLoad(Microsoft::UI::Xaml::Controls::TreeViewNode const& node);
   void StartWaitingTreeLoad();
   void ResetTree();
   bool IsCurrentTreeOwner() const;
