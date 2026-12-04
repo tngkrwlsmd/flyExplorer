@@ -4166,24 +4166,25 @@ namespace winrt::FlyExplorer::implementation
             state.fileLists[side].invalidate();
             mWorkspaceRestore.reset(side);
         }
-        if(state.model.split){
-            try{
-                const auto total=PrimaryColumn().ActualWidth()+SecondaryColumn().ActualWidth();
-                if(total>1)state.splitPermille=static_cast<std::uint32_t>(
-                    (std::clamp)(PrimaryColumn().ActualWidth()/total*1000.,300.,700.));
-            }catch(...){ }
-        }
+        // The tab owns its split ratio; shared grid measurements can still
+        // belong to the previous layout pass or a different tab.
+    }
+    void MainWindow::ApplyPaneSplitLayout()
+    {
+        const auto& workspace=ActiveWindowTab();
+        const bool split=workspace.model.split;
+        SecondaryPane().Visibility(split?Visibility::Visible:Visibility::Collapsed);
+        PaneDivider().Visibility(split?Visibility::Visible:Visibility::Collapsed);
+        const auto ratio=static_cast<double>((std::clamp)(workspace.splitPermille,300u,700u));
+        PrimaryColumn().Width(GridLength{split?ratio:1000.0,GridUnitType::Star});
+        SecondaryColumn().Width(split?GridLength{1000.0-ratio,GridUnitType::Star}:
+            GridLength{0.0,GridUnitType::Pixel});
     }
     void MainWindow::ApplyActiveWindowTab(hstring const& status)
     {
         auto& state=ActiveWindowTab();
         const bool split=state.model.split;
-        SecondaryPane().Visibility(split?Visibility::Visible:Visibility::Collapsed);
-        PaneDivider().Visibility(split?Visibility::Visible:Visibility::Collapsed);
-        const auto ratio=static_cast<double>((std::clamp)(state.splitPermille,300u,700u));
-        PrimaryColumn().Width(GridLength{split?ratio:1000.0,GridUnitType::Star});
-        SecondaryColumn().Width(split?GridLength{1000.0-ratio,GridUnitType::Star}:
-            GridLength{0.0,GridUnitType::Pixel});
+        ApplyPaneSplitLayout();
         const auto splitLabel=hstring(split?L"\uB2E8\uC77C \uCC3D":L"\uBD84\uD560 \uCC3D");
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(SplitButton(),splitLabel);
         ToolTipService::SetToolTip(SplitButton(),winrt::box_value(splitLabel));
@@ -5372,13 +5373,7 @@ namespace winrt::FlyExplorer::implementation
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::ToggleSplit)
                   .accepted)return;
         mFileOperations.invalidateRenameOwnerOnNavigation();
-        SecondaryPane().Visibility(ActiveWindowTab().model.split?Visibility::Visible:Visibility::Collapsed);
-        PaneDivider().Visibility(ActiveWindowTab().model.split?Visibility::Visible:Visibility::Collapsed);
-        auto const& workspace=ActiveWindowTab();
-        const auto ratio=static_cast<double>((std::clamp)(workspace.splitPermille,300u,700u));
-        PrimaryColumn().Width(GridLength{workspace.model.split?ratio:1000.0,GridUnitType::Star});
-        SecondaryColumn().Width(workspace.model.split?
-            GridLength{1000.0-ratio,GridUnitType::Star}:GridLength{0.0,GridUnitType::Pixel});
+        ApplyPaneSplitLayout();
         auto splitButton=SplitButton();
         auto splitLabel=hstring(ActiveWindowTab().model.split?
             L"\uB2E8\uC77C \uCC3D":L"\uBD84\uD560 \uCC3D");

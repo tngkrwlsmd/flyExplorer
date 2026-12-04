@@ -105,10 +105,7 @@ void MainWindow::ApplyWorkspace(fxfile::preview::Workspace&& doc) {
         StatusText().Text(L"지원하지 않는 작업 공간 배치입니다.");
         return;
     }
-    SecondaryPane().Visibility(ActiveWindowTab().model.split?Visibility::Visible:Visibility::Collapsed);
-    PaneDivider().Visibility(ActiveWindowTab().model.split?Visibility::Visible:Visibility::Collapsed);
-    SecondaryColumn().Width(ActiveWindowTab().model.split?
-        GridLength{1.0,GridUnitType::Star}:GridLength{0.0,GridUnitType::Pixel});
+    ApplyPaneSplitLayout();
     SplitButton().Content(box_value(hstring(
         ActiveWindowTab().model.split?L"단일 창":L"분할 창")));
     for(int side=0;side!=2;++side){

@@ -52,19 +52,7 @@ void MainWindow::OnSavePrivateSession(
         return;
     }
 
-    try{
-        if(ActiveWindowTab().model.split){
-            const auto total=
-                PrimaryColumn().ActualWidth()+SecondaryColumn().ActualWidth();
-            if(total>1){
-                ActiveWindowTab().splitPermille=
-                    static_cast<std::uint32_t>((std::clamp)(
-                        PrimaryColumn().ActualWidth()/total*1000.,
-                        300.,700.));
-            }
-        }
-    }catch(...){}
-
+    // Capture the tab's stored split ratio, not the grid's last measurement.
     std::uint32_t width=0,height=0;
     try{
         const auto current=AppWindow().Size();

@@ -248,6 +248,7 @@ namespace winrt::FlyExplorer::implementation
         bool ActivateWindowTab(std::size_t index);
         bool CloseWindowTab(std::size_t index);
         void SuspendActiveWindowTab();
+        void ApplyPaneSplitLayout();
         void ApplyActiveWindowTab(winrt::hstring const& status);
         void ReleaseWindowTabRoutes(fxfile::previewtabs::WindowTabState& state);
         void PrepareXamlForClose() noexcept;

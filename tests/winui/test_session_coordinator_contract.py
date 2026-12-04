@@ -1,5 +1,8 @@
 """V8-B session ownership and lifecycle contracts."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -8,7 +11,51 @@ APP=ROOT/"app"/"winui"
 def read(path):
     return path.read_text(encoding="utf-8-sig")
 
+def split_layout_excerpts(main, session, workspace):
+    def between(code, function, start, end):
+        code=code[code.index(function):]
+        a=code.index(start)
+        return code[a:code.index(end,a)]
+
+    suspend=between(main,"void MainWindow::SuspendActiveWindowTab()",
+        "            mWorkspaceRestore.reset(side);","    void MainWindow::Apply")
+    suspend=suspend.split("        }\n",1)[1].rsplit("    }",1)[0]
+    save=between(session,"void MainWindow::OnSavePrivateSession(",
+        "        return;\n    }","    std::uint32_t width=")
+    save=save.split("    }\n",1)[1]
+    layout="void MainWindow::ApplyPaneSplitLayout()"
+    common=between(main,layout,layout,"    void MainWindow::ApplyActiveWindowTab") if layout in main else ""
+    def body(code,fn,end):
+        pos=code.index(fn)
+        starts=("ApplyPaneSplitLayout();","SecondaryPane().Visibility(")
+        start=min(code.index(x,pos) for x in starts if x in code[pos:code.index(end,pos)])
+        return code[start:code.index(end,start)]
+    return {"suspend":suspend,"save":save,"common":common,
+            "workspace":body(workspace,"void MainWindow::ApplyWorkspace(","    SplitButton().Content("),
+            "tab":body(main,"void MainWindow::ApplyActiveWindowTab(","        const auto splitLabel="),
+            "toggle":body(main,"void MainWindow::OnSplitClicked(","        auto splitButton=")}
+
+
 class SessionCoordinatorContract(unittest.TestCase):
+    def test_split_layout_never_persists_stale_grid_measurements(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        excerpts=split_layout_excerpts(*(read(APP/name) for name in (
+            "MainWindow.xaml.cpp","m23_session.cpp","m19_features.cpp")))
+        fixture=Path(__file__).with_name("native_split_layout_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-split-layout-") as tmp:
+            root=Path(tmp)
+            for part,source in excerpts.items():
+                (root/f"split-{part}.inc").write_text(source,encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),9,result.stdout)
+
     def test_main_window_no_longer_owns_session_generation_state(self):
         header=read(APP/"MainWindow.xaml.h")
         self.assertIn("SessionCoordinator mSessionCoordinator",header)
