@@ -54,6 +54,25 @@ class NavigationSubmitChrome(unittest.TestCase):
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertEqual(run.stdout.count("PASS "),8)
 
+    def test_delayed_toolbar_navigation_respects_confirmation_and_close(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start = CODE.index("    void MainWindow::OnBackClicked(")
+        end = CODE.index("    bool MainWindow::AddressSuggestionsMatchEdit(", start)
+        fixture = Path(__file__).with_name("native_navigation_button_input.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-nav-button-input-") as folder:
+            tmp = Path(folder)
+            (tmp / "navigation-button-input.inc").write_text(CODE[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 15)
+
     def test_history_completion_only_reports_for_its_current_view(self):
         compiler = shutil.which("g++")
         if not compiler:

@@ -4791,6 +4791,7 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnBackClicked(IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing||mFileOperations.pendingConfirmationToken())return;
         const auto& pane=ActiveWindowTab().model.panes[
             ActiveWindowTab().model.activePane];
         if(pane.active>=pane.pending.size()||pane.pending[pane.active]){
@@ -4806,6 +4807,7 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnForwardClicked(IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing||mFileOperations.pendingConfirmationToken())return;
         const auto& pane=ActiveWindowTab().model.panes[
             ActiveWindowTab().model.activePane];
         if(pane.active>=pane.pending.size()||pane.pending[pane.active]){
@@ -4821,6 +4823,7 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnUpClicked(IInspectable const&,RoutedEventArgs const&)
     {
+        if(mClosing||mFileOperations.pendingConfirmationToken())return;
         const auto& pane=ActiveWindowTab().model.panes[
             ActiveWindowTab().model.activePane];
         if(pane.active>=pane.pending.size()||pane.pending[pane.active]){
