@@ -298,6 +298,7 @@ fire_and_forget MainWindow::OnFileDrop(
  auto list=sender.try_as<ListView>();
  const int side=list==LeftFiles()?0:list==RightFiles()?1:-1;
  if(!CanAcceptFileDrop(side))co_return;
+ const auto windowIdentity=ActiveWindowTab().identity;
  auto const& target=ActiveWindowTab().model.panes[side];
  const auto tab=target.active,route=target.routeIds[tab];
  const auto destination=target.filesystemPaths[tab];
@@ -360,14 +361,23 @@ fire_and_forget MainWindow::OnFileDrop(
   }else{
    mDropReading=false;deferral.Complete();co_return;
   }
-  const auto& live=ActiveWindowTab().model.panes[side];
-  if(mFileOperations.busy()||live.active!=tab||
-     live.pending[tab]||live.routeIds[tab]!=route||
-     live.filesystemPaths[tab]!=destination){
-   StatusText().Text(L"파일을 놓는 동안 대상 폴더가 변경됐습니다.");
-  }else{
+  const auto ownsTarget=[&]{
+   if(mClosing||mFileOperations.busy()||mFileOperations.pendingConfirmationToken())
+    return false;
+   auto const& window=ActiveWindowTab();
+   if(window.identity!=windowIdentity||(side==1&&!window.model.split))return false;
+   auto const& live=window.model.panes[side];
+   return live.active==tab&&tab<live.pending.size()&&tab<live.routeIds.size()&&
+          tab<live.filesystemPaths.size()&&!live.pending[tab]&&
+          live.routeIds[tab]==route&&live.filesystemPaths[tab]==destination;
+  };
+  if(ownsTarget()){
    ActivatePane(side);
-   StartTransfer(std::move(request)); // common C++ STA revalidates all paths
+   if(ownsTarget()&&ActiveWindowTab().model.activePane==side)
+    StartTransfer(std::move(request)); // common C++ STA revalidates all paths
+  }else if(!mClosing&&ActiveWindowTab().identity==windowIdentity&&
+           !mFileOperations.pendingConfirmationToken()){
+   StatusText().Text(L"파일을 놓는 동안 대상 폴더가 변경됐습니다.");
   }
  }catch(...){
   StatusText().Text(L"파일 놓기 데이터를 읽지 못했습니다. 다시 시도해 주세요.");

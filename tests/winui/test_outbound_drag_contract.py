@@ -60,6 +60,32 @@ class OutboundDragContract(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS "), 16)
 
+    def test_drop_rechecks_destination_after_async_read_and_activation(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        src = SOURCE.read_text(encoding="utf-8").split(
+            "fire_and_forget MainWindow::OnFileDrop(", 1)[1]
+        if "  const auto ownsTarget=" in src:
+            start = src.index("  const auto ownsTarget=")
+            self.assertLess(src.index("const auto windowIdentity=ActiveWindowTab().identity;"),
+                            src.index("co_await"))
+        else:
+            start = src.index("  const auto& live=ActiveWindowTab().model.panes[side];")
+        end = src.index(" }catch(...){", start)
+        fixture = Path(__file__).with_name("native_drop_destination.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-drop-destination-") as folder:
+            tmp = Path(folder)
+            (tmp / "drop-destination.inc").write_text(src[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 12)
+
     def test_row_drag_keeps_private_payload_and_adds_standard_storage_items(self):
         source = compact(SOURCE.read_text(encoding="utf-8"))
         row = source[source.index("void MainWindow::OnFileRowDragStarting"):]
