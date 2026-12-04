@@ -157,7 +157,14 @@ void FileToolbar::SetFileInfoPaneState(bool visible){
  R12EventTrace("pane_state",visible?1:0);
 }
 void FileToolbar::ChooseSort(int index){SetSortIndex(index);if(sort_)sort_(index);}
-void FileToolbar::ChooseView(int index){SetViewIndex(index);if(view_)view_(index);}
+void FileToolbar::ChooseView(int index){
+ // The shared toolbar cannot apply an old menu choice to a new WindowTab.
+ if(index<0||index>7||!IsLoaded()||!viewFlyoutOpen_||!view_||
+    !fileInfoPaneContext_||!fileInfoPaneOpenIdentity_||
+    fileInfoPaneContext_()!=fileInfoPaneOpenIdentity_)return;
+ SetViewIndex(index);
+ view_(index);
+}
 void FileToolbar::BeginNameEdit(int action,hstring const& initial,bool isFolder){
  pendingNameAction_=action;
  nameFocusAfterMoreClosed_=MoreButton().Flyout().IsOpen();

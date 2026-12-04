@@ -3,6 +3,9 @@
 Source contract only. Windows executable and GUI acceptance remain separate.
 """
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -11,6 +14,26 @@ def read(path):
     return (ROOT/path).read_text(encoding="utf-8-sig")
 
 class R12aDetailsViewEntry(unittest.TestCase):
+    def test_view_menu_choice_only_updates_its_original_window_tab(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = read("app/winui/FileToolbar.xaml.cpp")
+        start = source.index("void FileToolbar::ChooseView(")
+        end = source.index("void FileToolbar::BeginNameEdit(", start)
+        fixture = Path(__file__).with_name("native_view_menu_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-view-menu-owner-") as folder:
+            tmp = Path(folder)
+            (tmp / "view-menu-owner.inc").write_text(source[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
+                                     str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 9)
+
     def test_toolbar_reuses_existing_details_pane_and_all_view_modes(self):
         xaml=read("app/winui/FileToolbar.xaml")
         header=read("app/winui/FileToolbar.xaml.h")
