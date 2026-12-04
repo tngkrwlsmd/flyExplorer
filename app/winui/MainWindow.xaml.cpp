@@ -4184,10 +4184,16 @@ namespace winrt::FlyExplorer::implementation
             auto const& snap=pane.tabs[pane.active].snapshot();
             if(!snap.displayName.empty())return snap.displayName;
             if(!snap.parsingName.empty()){
-                try{
-                    auto name=std::filesystem::path(snap.parsingName).filename().native();
-                    if(!name.empty())return name;
-                }catch(...){ }
+                auto const name=FriendlyAddress(snap.parsingName);
+                if(name!=snap.parsingName)return name;
+                // Shell parsing names can keep a closing separator. Preserve
+                // a drive root (C:\\) rather than displaying it as C:.
+                const auto last=name.find_last_not_of(L"\\/");
+                if(last==std::wstring::npos||
+                   (last==1&&name[1]==L':'&&name.size()>2))return name;
+                const auto separator=name.find_last_of(L"\\/",last);
+                const auto start=separator==std::wstring::npos?0:separator+1;
+                return name.substr(start,last-start+1);
             }
         }
         return L"새 창 탭";
@@ -4382,7 +4388,7 @@ namespace winrt::FlyExplorer::implementation
          fileBar()->SetGroupState(group.groupByType?static_cast<int>(group.groupMode)+1:0);}
         UpdateSortPresentation(ActiveWindowTab().model.activePane);
         StatusText().Text(status);
-        Title(L"flyExplorer · "+hstring(nav.snapshot().displayName));
+        Title(L"flyExplorer · "+hstring(WindowTabLabel(ActiveWindowTab())));
         RefreshWindowTabs();
         UpdateWatch(0);
         UpdateWatch(1);
@@ -4443,7 +4449,7 @@ namespace winrt::FlyExplorer::implementation
         UpdateSortPresentation(side);
         UpdateSelectionChrome();
         UpdateFooterSummary();
-        Title(L"flyExplorer · "+hstring(nav.snapshot().displayName));
+        Title(L"flyExplorer · "+hstring(WindowTabLabel(ActiveWindowTab())));
         QueueTextPreview();
     }
     void MainWindow::UpdateActivePaneChrome()
