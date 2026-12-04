@@ -5210,9 +5210,10 @@ namespace winrt::FlyExplorer::implementation
         // the isolated navigation result is accepted for this PaneTab.
         // Do not reset the edit box later from a stale failure callback.
         const auto committed=Current().snapshot().parsingName;
+        // End editing before a programmatic TextChanged can rebuild candidates.
+        AddressBox().Opacity(0.0);
         AddressBox().Text(hstring(FriendlyAddress(committed)));
         UpdateBreadcrumb(committed);
-        AddressBox().Opacity(0.0);
         AddressDisplayButton().Visibility(Visibility::Visible);
     }
     void MainWindow::OnAddressKeyDown(IInspectable const&,
@@ -5244,9 +5245,9 @@ namespace winrt::FlyExplorer::implementation
             // Do this on Enter, not on a later Failed callback, which could
             // otherwise erase a newer address currently being typed.
             const auto committed=Current().snapshot().parsingName;
+            AddressBox().Opacity(0.0);
             AddressBox().Text(hstring(FriendlyAddress(committed)));
             UpdateBreadcrumb(committed);
-            AddressBox().Opacity(0.0);
             AddressDisplayButton().Visibility(Visibility::Visible);
             args.Handled(true);
         }
@@ -5257,9 +5258,9 @@ namespace winrt::FlyExplorer::implementation
                 return;
             }
             const auto address=Current().snapshot().parsingName;
+            AddressBox().Opacity(0.0);
             AddressBox().Text(hstring(FriendlyAddress(address)));
             UpdateBreadcrumb(address);
-            AddressBox().Opacity(0.0);
             AddressDisplayButton().Visibility(Visibility::Visible);
             StatusText().Text(L"주소 입력을 취소했습니다.");
             args.Handled(true);

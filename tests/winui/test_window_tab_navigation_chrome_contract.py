@@ -421,8 +421,8 @@ int main(){
             self.assertIn(token,choose)
         self.assertLess(choose.index("OpenFolder(path);"),
                         choose.index("const auto committed="))
-        self.assertLess(choose.index("UpdateBreadcrumb(committed);"),
-                        choose.index("AddressBox().Opacity(0.0);"))
+        self.assertLess(choose.index("AddressBox().Opacity(0.0);"),
+                        choose.index("AddressBox().Text(hstring(FriendlyAddress(committed)));"))
         for token in ("const auto committed=Current().snapshot().parsingName;",
                       "AddressBox().Text(hstring(FriendlyAddress(committed)));",
                       "UpdateBreadcrumb(committed);"):

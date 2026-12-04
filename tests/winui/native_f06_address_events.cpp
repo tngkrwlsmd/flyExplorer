@@ -36,10 +36,11 @@ struct KeyRoutedEventArgs{
 struct Cell{
  ::Visibility value=Visibility::Visible;hstring text;double opacity=1;
  int* focused=nullptr;
+ std::function<void()> onTextChanged;
  auto Visibility()const{return value;}
  void Visibility(::Visibility x){value=x;}
  void Opacity(double x){opacity=x;}
- void Text(hstring v){text=v;}
+ void Text(hstring v){const bool changed=text!=v;text=std::move(v);if(changed&&onTextChanged)onTextChanged();}
  hstring Text()const{return text;}
  void SelectAll(){}
  void Focus(::FocusState){*focused=-1;}
@@ -294,6 +295,25 @@ int main(){
   flush();
   check(z.panel.value==Visibility::Collapsed&&z.box.text==L"committed"&&z.box.opacity==0,
         "leaving the last candidate for an outside control left the old edit visible");
+ }
+ for(int mode=0;mode<3;++mode){
+  MainWindow z;z.focused=-1;z.box.text=L"new draft";
+  z.rows.values={{2,L"new",&z.focused}};
+  z.panel.value=mode==2?Visibility::Collapsed:Visibility::Visible;
+  z.box.onTextChanged=[&]{
+    // WinUI can raise TextChanged synchronously; the product renderer
+    // may supply valid children for the committed address if still editing.
+    if(z.box.opacity>=0.5&&z.box.FocusState()!=FocusState::Unfocused)
+     z.panel.value=Visibility::Visible;
+  };
+  if(mode==1)z.OnAddressSuggestionClicked(z.rows.values.front(),nullptr);
+  else{
+   Input::KeyRoutedEventArgs event{mode==2?Key::Escape:Key::Enter};
+   z.OnAddressKeyDown(nullptr,event);
+  }
+  check(z.box.text==L"committed"&&z.box.opacity==0&&
+        z.panel.value==Visibility::Collapsed,
+        "programmatic committed address repopulated closed editor suggestions");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";
