@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ struct Completed {
  Kind kind;Action action=Action::Continue;int side=0;
  bool active=true,timedOut=false,networkRequest=false;
  Direction pageDirection=Direction::Forward;
+ std::uint64_t request=77;
 };
 struct Snapshot {
  std::size_t baseOffset{},nextOffset=3;
@@ -53,7 +55,7 @@ struct MainWindow {
  Window w;
  Server server;
  Server* mShellNavigation=&server;
- int fills{},metadata{},picker=6;
+ int fills{},metadata{},picker=6,previewResumes{};
  std::array<int,2> headers{6,6};
  std::wstring status=L"current";
  Window& ActiveWindowTab(){return w;}
@@ -75,6 +77,7 @@ struct MainWindow {
  void ClearFileDetails(int){}
  void ScheduleFileMetadata(int){++metadata;}
  void ScheduleFileDetails(int){}
+ void ResumeTextPreviewAfterNavigation(std::uint64_t request){if(request==77)++previewResumes;}
  bool QueueNextFolderPage(int,bool);
  void Apply(Completed completed){
   const bool continuation=completed.action==Action::Continue;
@@ -158,6 +161,8 @@ int main(){
    }
    ok=ok&&state.filenameFilter==L"keep";
   }
+  const bool expectedPreviewResume=k==17||k==20||k==21||k==22||k==24;
+  ok=ok&&w.previewResumes==int(expectedPreviewResume);
   failed+=!ok;
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
  }

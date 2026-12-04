@@ -172,7 +172,7 @@ int main(){
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         start=WINDOW_CPP.index("    void MainWindow::OnLoadMoreFiles(")
-        end=WINDOW_CPP.index("    void MainWindow::OnLoadPreviousFiles(",start)
+        end=WINDOW_CPP.index("    double MainWindow::DetailPaneWidth(",start)
         fixture=Path(__file__).with_name("native_f05_load_more.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-group-load-more-") as tmp:
             root=Path(tmp)
@@ -183,7 +183,7 @@ int main(){
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),8,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),12,result.stdout)
 
     def test_group_control_is_opt_in_and_routes_through_active_pane(self):
         root=ET.fromstring(XAML)

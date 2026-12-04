@@ -3073,12 +3073,13 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnLoadMoreFiles(
         IInspectable const& sender,Microsoft::UI::Xaml::RoutedEventArgs const&){
+        if(mClosing)return;
         auto const button=sender.try_as<Button>();
         if(!button)return;
         const auto label=button.Name();
         const int side=label==L"LeftLoadMoreButton"?0:
                        label==L"RightLoadMoreButton"?1:-1;
-        if(side<0)return;
+        if(side<0||(side==1&&!ActiveWindowTab().model.split))return;
         auto const& pane=ActiveWindowTab().model.panes[side];
         if(pane.pending[pane.active])return;
         auto& state=ActiveWindowTab().fileLists[side];
@@ -3112,12 +3113,13 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnLoadPreviousFiles(
         IInspectable const& sender,Microsoft::UI::Xaml::RoutedEventArgs const&){
+        if(mClosing)return;
         auto const button=sender.try_as<Button>();
         if(!button)return;
         const auto label=button.Name();
         const int side=label==L"LeftLoadPreviousButton"?0:
                        label==L"RightLoadPreviousButton"?1:-1;
-        if(side<0)return;
+        if(side<0||(side==1&&!ActiveWindowTab().model.split))return;
         auto& pane=ActiveWindowTab().model.panes[side];
         if(pane.pending[pane.active])return;
         auto& state=ActiveWindowTab().fileLists[side];

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <string_view>
 
@@ -16,7 +17,7 @@ struct IInspectable {
 namespace Microsoft::UI::Xaml { struct RoutedEventArgs {}; }
 
 struct Snapshot {
-    std::size_t nextOffset{500}, residentEnd{320};
+    std::size_t nextOffset{500}, residentEnd{320},baseOffset{};
     bool truncated{};
     auto residentEndOffset() const { return residentEnd; }
 };
@@ -30,7 +31,7 @@ struct Session {
 struct State {
     int visibleRoute{3}, visibleTab{0}, sortMode{};
     std::size_t displayableCount{320}, visibleCount{160};
-    bool indexedNameProjection{}, indexToComplete{}, indexedMetadataSort{}, metadataReady{};
+    bool indexedNameProjection{}, indexToComplete{}, indexedMetadataSort{}, metadataReady{},streamToComplete{};
     bool metadataCurrent(int,int,std::size_t) const { return metadataReady; }
 };
 struct Pane {
@@ -40,8 +41,19 @@ struct Pane {
     Session tabs[1]{};
 };
 struct MainWindow {
-    struct Window { struct Model { Pane panes[2]; } model; State fileLists[2]; } window;
-    int fills{}, reads{};
+    struct Model { Pane panes[2]; bool split=true; int activePane=0; };
+    struct Window { Model model; State fileLists[2]; } window;
+    struct Navigation {
+        int requests=0;
+        std::uint64_t submitPreviousPage(Model&,int){++requests;return 77;}
+    } navigation;
+    Navigation* mShellNavigation=&navigation;
+    bool mClosing=false;
+    int fills{},reads{},chrome{},status{};
+    void UpdateNavigationChrome(){++chrome;}
+    MainWindow& StatusText(){return *this;}
+    void Text(const wchar_t*){++status;}
+
     bool submitted{true}, lastComplete{};
     auto& ActiveWindowTab() { return window; }
     void FillFiles(int) { ++fills; }
@@ -49,6 +61,7 @@ struct MainWindow {
         ++reads; lastComplete=complete; return submitted;
     }
     void OnLoadMoreFiles(IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+    void OnLoadPreviousFiles(IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
 };
 #include "load-more.inc"
 
@@ -93,5 +106,32 @@ int main() {
     stale.window.fileLists[0].visibleRoute=2;
     stale.OnLoadMoreFiles(left,{});
     check(!stale.reads && !stale.fills,"stale_route_does_not_load");
+    const IInspectable right{{L"RightLoadMoreButton"}};
+    const IInspectable previousLeft{{L"LeftLoadPreviousButton"}};
+    const IInspectable previousRight{{L"RightLoadPreviousButton"}};
+    MainWindow closing;
+    closing.mClosing=true;
+    closing.window.model.panes[0].tabs[0].value.baseOffset=160;
+    closing.OnLoadMoreFiles(left,{});
+    closing.OnLoadPreviousFiles(previousLeft,{});
+    check(!closing.fills&&!closing.reads&&!closing.navigation.requests&&!closing.status,
+          "closing_ignores_queued_page_buttons");
+    MainWindow unsplit;
+    unsplit.window.model.split=false;
+    unsplit.window.model.panes[1].tabs[0].value.baseOffset=160;
+    unsplit.OnLoadMoreFiles(right,{});
+    unsplit.OnLoadPreviousFiles(previousRight,{});
+    check(!unsplit.fills&&!unsplit.reads&&!unsplit.navigation.requests&&!unsplit.status,
+          "hidden_right_ignores_queued_page_buttons");
+    MainWindow active;
+    active.window.model.panes[0].tabs[0].value.baseOffset=160;
+    active.OnLoadPreviousFiles(previousLeft,{});
+    check(active.navigation.requests==1&&active.chrome==1&&active.status==1,
+          "visible_active_previous_publishes_pending");
+    MainWindow background;
+    background.window.model.panes[1].tabs[0].value.baseOffset=160;
+    background.OnLoadPreviousFiles(previousRight,{});
+    check(background.navigation.requests==1&&!background.chrome&&!background.status,
+          "visible_background_previous_keeps_shared_chrome");
     return failures!=0;
 }
