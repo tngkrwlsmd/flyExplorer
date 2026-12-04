@@ -4650,7 +4650,9 @@ namespace winrt::FlyExplorer::implementation
         if(metadataReady){
             auto const& meta=state.metadata[metadataIndex];
             if(!folder&&meta.sizeKnown)FileInfoSize().Text(hstring(meta.bytesLabel));
-            if(meta.dateKnown)FileInfoModified().Text(hstring(meta.dateLabel));
+            // The raw time can sort even when local display conversion failed.
+            if(meta.dateKnown&&!meta.dateLabel.empty())
+                FileInfoModified().Text(hstring(meta.dateLabel));
         }
         if(residentReady&&state.isCurrent(route,pane.active,snapshot.children.size())&&
            resident<state.details.size()&&!state.details[resident].typeLabel.empty())

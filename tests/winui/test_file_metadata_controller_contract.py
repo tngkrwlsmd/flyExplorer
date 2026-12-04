@@ -1,5 +1,8 @@
 """Sortable metadata is independent from Shell visual/detail work."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -32,6 +35,65 @@ class FileMetadataControllerContract(unittest.TestCase):
         self.assertNotIn("queryVisuals(",impl)
         self.assertNotIn("thumbnail::query(",impl)
         self.assertIn("FileMetadataController mFileMetadata",main_h)
+
+    def test_file_info_keeps_unknown_date_when_conversion_returns_empty(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("app/winui/MainWindow.xaml.cpp")
+        card=main.split("void MainWindow::UpdateFileInfoPane()",1)[1].split(
+            "void MainWindow::UpdateFooterSummary()",1)[0]
+        defaults=card[card.index('        FileInfoSize().Text(folder?L'):card.index(
+            '        // Cache-only presentation:')]
+        start=card.index("        if(metadataReady){")
+        end=card.index("        if(residentReady&&",start)
+        fixture=r'''
+#include <cstddef>
+#include <iostream>
+#include <string>
+using hstring=std::wstring;
+struct Field { std::wstring value; void Text(std::wstring text){value=text;} };
+struct Metadata { bool sizeKnown=true,dateKnown=true; std::wstring bytesLabel=L"42 B",dateLabel; };
+struct Card {
+    Field size,modified;
+    Field& FileInfoSize(){return size;}
+    Field& FileInfoModified(){return modified;}
+    void update(bool folder,bool metadataReady,Metadata entry){
+        const struct {Metadata metadata[1];} state{{entry}};
+        const std::size_t metadataIndex=0;
+        PRESENTATION
+    }
+};
+int main(){
+    Card card;
+    Metadata entry;
+    card.update(false,true,entry);
+    const bool invalid=card.modified.value==L"정보 없음" && card.size.value==L"42 B";
+    entry.dateLabel=L"2026-12-04 14:00";
+    card.update(false,true,entry);
+    const bool valid=card.modified.value==entry.dateLabel;
+    card.update(true,true,entry);
+    const bool folder=card.modified.value==entry.dateLabel && card.size.value==L"폴더";
+    card.update(false,false,entry);
+    const bool pending=card.modified.value==L"정보 없음" && card.size.value==L"정보 없음";
+    std::cout<<(invalid?"PASS ":"FAIL ")<<"invalid_format_keeps_explicit_placeholder\n"
+             <<(valid?"PASS ":"FAIL ")<<"valid_timestamp_still_shown\n"
+             <<(folder?"PASS ":"FAIL ")<<"folder_date_and_size_preserved\n"
+             <<(pending?"PASS ":"FAIL ")<<"pending_card_clears_previous_fields\n";
+    return !(invalid&&valid&&folder&&pending);
+}
+'''.replace("PRESENTATION",defaults+card[start:end])
+        with tempfile.TemporaryDirectory(prefix="fly-info-date-") as tmp:
+            root=Path(tmp)
+            cpp=root/"probe.cpp"
+            cpp.write_text(fixture,encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20",str(cpp),"-o",str(exe)],
+                                  text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),4,result.stdout)
 
     def test_failed_metadata_sort_does_not_publish_over_a_new_name_sort(self):
         ui=(ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
