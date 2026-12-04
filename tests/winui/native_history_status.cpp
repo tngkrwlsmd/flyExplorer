@@ -2,12 +2,14 @@
 #include <cstdint>
 #include <algorithm>
 #include <iostream>
+constexpr std::int32_t E_INVALIDARG=-2147024809;
 enum class Kind { Failed, Rejected };
 enum class Action { Open, Back, Forward, Up, Continue };
 struct Completion {
  Kind kind; Action action; int side; bool active;
  bool timedOut=false,networkRequest=false;
  std::uint64_t request=7;
+ std::int32_t hr=0;
 };
 struct Tab {
  struct Model {

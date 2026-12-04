@@ -1771,10 +1771,6 @@ namespace winrt::FlyExplorer::implementation
         int side,fxfile::shellnav::Location target,
         fxfile::shellnav::NavigationAction action)
     {
-        if(action!=fxfile::shellnav::NavigationAction::Refresh){
-            ActiveWindowTab().fileOperationNotice.clear();
-            mWorkspaceRestore.reset(side);
-        }
         if(!target.valid()) {
             if(side==ActiveWindowTab().model.activePane)
                 StatusText().Text(L"이 위치를 열 수 없습니다.");
@@ -1782,8 +1778,12 @@ namespace winrt::FlyExplorer::implementation
         }
         const auto id=mShellNavigation->submitActive(
             ActiveWindowTab().model,side,std::move(target),action);
-        if(id&&action!=fxfile::shellnav::NavigationAction::Refresh)
+        // A refused navigation leaves the current workspace and its warning intact.
+        if(id&&action!=fxfile::shellnav::NavigationAction::Refresh){
+            ActiveWindowTab().fileOperationNotice.clear();
+            mWorkspaceRestore.reset(side);
             mFileOperations.invalidateRenameOwnerOnNavigation();
+        }
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh&&
            side==ActiveWindowTab().model.activePane){
             mSessionCoordinator.invalidatePendingRestore();

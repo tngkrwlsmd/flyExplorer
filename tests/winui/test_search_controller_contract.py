@@ -603,7 +603,7 @@ struct MainWindow {
  Nav* mShellNavigation=&nav;
  struct Search{int invalidations=0;void invalidate(){++invalidations;}} mSearchController;
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
- struct Restore{void reset(int){}} mWorkspaceRestore;
+ struct Restore{int resets[2]{};void reset(int side){++resets[side];}} mWorkspaceRestore;
  std::uint64_t mNavigationLoadingRequest=0;
  int previewCancels=0,previewRestarts=0;
  std::uint64_t mTextPreviewSuspendedNavigation=0;
@@ -646,6 +646,28 @@ int main(){
  check(other.mSearchController.invalidations==0&&still(other),"opposite pane");
  MainWindow refresh;refresh.QueuePidl(0,{true},NavigationAction::Refresh);
  check(refresh.mSearchController.invalidations==0&&still(refresh),"refresh");
+ MainWindow refusedWithNotice;refusedWithNotice.nav.id=0;
+ refusedWithNotice.tab.fileOperationNotice=L"partial operation";
+ refusedWithNotice.QueuePidl(0,{true},NavigationAction::Open);
+ check(refusedWithNotice.mWorkspaceRestore.resets[0]==0&&
+       refusedWithNotice.tab.fileOperationNotice==L"partial operation",
+       "refused shell submission must retain workspace recovery and the file warning");
+ MainWindow invalidWithNotice;invalidWithNotice.tab.fileOperationNotice=L"partial operation";
+ invalidWithNotice.QueuePidl(1,{false},NavigationAction::Open);
+ check(invalidWithNotice.mWorkspaceRestore.resets[1]==0&&
+       invalidWithNotice.tab.fileOperationNotice==L"partial operation",
+       "invalid location must not discard background recovery or the file warning");
+ MainWindow acceptedWithNotice;acceptedWithNotice.tab.fileOperationNotice=L"partial operation";
+ acceptedWithNotice.QueuePidl(1,{true},NavigationAction::Open);
+ check(acceptedWithNotice.mWorkspaceRestore.resets[1]==1&&
+       acceptedWithNotice.mWorkspaceRestore.resets[0]==0&&
+       acceptedWithNotice.tab.fileOperationNotice.empty(),
+       "accepted navigation replaces only its own workspace recovery");
+ MainWindow refreshWithNotice;refreshWithNotice.tab.fileOperationNotice=L"partial operation";
+ refreshWithNotice.QueuePidl(0,{true},NavigationAction::Refresh);
+ check(refreshWithNotice.mWorkspaceRestore.resets[0]==0&&
+       refreshWithNotice.tab.fileOperationNotice==L"partial operation",
+       "refresh must retain workspace recovery and the file warning");
  MainWindow hidden;hidden.panel.value=Visibility::Collapsed;
  hidden.QueuePidl(0,{true},NavigationAction::Open);
  check(hidden.mSearchController.invalidations==1&&still(hidden),"hidden panel is untouched");
