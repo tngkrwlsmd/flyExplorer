@@ -3572,10 +3572,11 @@ namespace winrt::FlyExplorer::implementation
                 state.groupTabCache.disable();
                 state.groupByType=false;
                 state.groupCollapse.resetFor(0,0,side);
-                if(ActiveWindowTab().model.activePane==side)
+                if(ActiveWindowTab().model.activePane==side){
                     fileBar()->SetGroupState(0);
-                StatusText().Text(
-                    L"전체 목록과 그룹화에 필요한 파일 정보가 준비된 로컬 폴더에서만 그룹화할 수 있습니다.");
+                    StatusText().Text(
+                        L"전체 목록과 그룹화에 필요한 파일 정보가 준비된 로컬 폴더에서만 그룹화할 수 있습니다.");
+                }
             }
         }
         state.matchedFilterCount=order.size();

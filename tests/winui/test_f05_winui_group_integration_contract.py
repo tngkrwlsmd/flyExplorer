@@ -47,6 +47,27 @@ class F05WinUIGroupIntegrationContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),6,result.stdout)
 
+    def test_background_group_failure_preserves_active_pane_notice(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        fill=WINDOW_CPP.split("void MainWindow::FillFiles(int side)",1)[1]
+        prefix=fill.split("        state.matchedFilterCount=order.size();",1)[0]
+        branch=prefix.rsplit("            if(!grouped){",1)[1]
+        branch=branch.rsplit("        }",1)[0]
+        fixture=Path(__file__).with_name("native_f05_group_notice.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-group-notice-") as tmp:
+            root=Path(tmp)
+            (root/"group-notice.inc").write_text("if(!grouped){"+branch,
+                                                 encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),8,result.stdout)
+
     def test_group_control_is_opt_in_and_routes_through_active_pane(self):
         root=ET.fromstring(XAML)
         x="{http://schemas.microsoft.com/winfx/2006/xaml}Name"
