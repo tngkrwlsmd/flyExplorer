@@ -346,5 +346,34 @@ int main(){
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertEqual(run.stdout.count("PASS "), 7)
 
+    def test_search_preset_recovery_preserves_the_unsaved_name(self):
+        cc = shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        cpp = src("app/winui/search_preset_features.cpp")
+        header = src("app/winui/MainWindow.xaml.h")
+        def extract(start, end):
+            i = cpp.index(start)
+            return cpp[i:cpp.index(end, i)]
+        fixture = Path(__file__).with_name("native_search_preset_draft_recovery.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-search-preset-draft-") as directory:
+            folder = Path(directory)
+            decl = next(line for line in header.splitlines()
+                        if line.strip().startswith("void RefreshSearchPresetManager("))
+            (folder / "draft-decl.inc").write_text(decl, encoding="utf-8")
+            bodies = (extract("bool MainWindow::EnsureSearchPresetStoreWritable(",
+                              "fxfile::searchpresets::Preset MainWindow::SearchPresetFromUi(")
+                      + extract("void MainWindow::RefreshSearchPresetManager(",
+                                "void MainWindow::OnSearchPresetSelectionChanged("))
+            (folder / "draft-recovery.inc").write_text(bodies, encoding="utf-8")
+            binary = folder / "probe.exe"
+            result = subprocess.run([cc, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                                     "-I", str(folder), str(fixture), "-o", str(binary)],
+                                    capture_output=True, text=True, timeout=40)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.count("PASS "), 6)
+
 if __name__ == "__main__":
     unittest.main()

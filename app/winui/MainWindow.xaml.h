@@ -484,7 +484,7 @@ namespace winrt::FlyExplorer::implementation
         bool mSearchPresetStoreLoaded=false;
         bool EnsureSearchPresetStoreWritable();
         void InitializeSearchPresets();
-        void RefreshSearchPresetManager(int selected);
+        void RefreshSearchPresetManager(int selected, bool preserveNameDraft=false);
         fxfile::searchpresets::Preset SearchPresetFromUi();
         void ApplySearchPresetToUi(fxfile::searchpresets::Preset const& value);
         void EnsureExpandedPanelFits();

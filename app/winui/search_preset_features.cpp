@@ -57,7 +57,7 @@ bool MainWindow::EnsureSearchPresetStoreWritable()
         return false;
     }
 
-    RefreshSearchPresetManager(-1);
+    RefreshSearchPresetManager(-1, true);
     StatusText().Text(L"기존 검색 조건을 다시 불러왔습니다. 대상을 확인하고 다시 시도하세요.");
     return false;
 }
@@ -100,7 +100,7 @@ void MainWindow::ApplySearchPresetToUi(
     SearchTargetBox().SelectedIndex((std::clamp)(p.kind,0,2));
 }
 
-void MainWindow::RefreshSearchPresetManager(int selected)
+void MainWindow::RefreshSearchPresetManager(int selected, bool preserveNameDraft)
 {
     struct Guard final{
         bool& value;
@@ -120,7 +120,7 @@ void MainWindow::RefreshSearchPresetManager(int selected)
     if(selected<0||
        static_cast<std::size_t>(selected)>=mSearchPresets.items().size()){
         SearchPresetBox().SelectedIndex(-1);
-        SearchPresetNameBox().Text(L"");
+        if(!preserveNameDraft)SearchPresetNameBox().Text(L"");
         return;
     }
     SearchPresetBox().SelectedIndex(selected);
