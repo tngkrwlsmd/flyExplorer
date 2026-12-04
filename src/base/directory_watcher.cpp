@@ -69,6 +69,13 @@ void DirectoryWatcher::shutdown() noexcept{
     if(st->wake)::SetEvent(st->wake);
 }
 void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
+    struct RegistrationRetry {
+        Desired subscription;
+        ULONGLONG due=0;
+        DWORD delay=0;
+    };
+    constexpr DWORD initialRetryMs=1000,maxRetryMs=30000;
+    std::map<std::uint64_t,RegistrationRetry> retries;
     std::vector<Active> active;
     for(;;){
         std::map<std::uint64_t,Desired> desired;
@@ -84,22 +91,50 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
                 close(it->handle);it=active.erase(it);
             }else ++it;
         }
+        for(auto it=retries.begin();it!=retries.end();){
+            auto entry=desired.find(it->first);
+            if(entry==desired.end()||entry->second.token!=it->second.subscription.token||
+               entry->second.path!=it->second.subscription.path)
+                it=retries.erase(it);
+            else ++it;
+        }
         for(auto const& entry:desired){
             if(active.size()>=kMaxWatches)break;
             if(std::any_of(active.begin(),active.end(),[&](Active const& a){
                 return a.route==entry.first;
             }))continue;
+            auto retry=retries.find(entry.first);
+            if(retry!=retries.end()&&::GetTickCount64()<retry->second.due)
+                continue;
             HANDLE handle=open(entry.second.path.c_str(),false,kFilesAndFolders);
-            if(handle!=INVALID_HANDLE_VALUE)
+            if(handle!=INVALID_HANDLE_VALUE){
                 active.push_back({entry.first,entry.second.token,
                                   entry.second.path,handle});
+                if(retry!=retries.end())retries.erase(retry);
+            }else if(retry==retries.end()){
+                retries.emplace(entry.first,RegistrationRetry{
+                    entry.second,::GetTickCount64()+initialRetryMs,initialRetryMs});
+            }else{
+                auto& pending=retry->second;
+                pending.delay=(std::min)(pending.delay*2,maxRetryMs);
+                pending.due=::GetTickCount64()+pending.delay;
+            }
         }
         HANDLE handles[1+kMaxWatches]={st->wake,nullptr,nullptr};
         for(size_t i=0;i<active.size();++i)handles[i+1]=active[i].handle;
         const auto count=static_cast<DWORD>(active.size()+1);
-        const DWORD event=::WaitForMultipleObjects(
-            count,handles,FALSE,INFINITE);
-        if(event==WAIT_OBJECT_0)continue;
+        // A temporary registration failure must not wait forever for an
+        // unrelated notification. Healthy subscriptions still wait normally.
+        DWORD wait=INFINITE;
+        if(active.size()<kMaxWatches&&!retries.empty()){
+            const auto now=::GetTickCount64();
+            for(auto const& item:retries){
+                const auto due=item.second.due;
+                wait=(std::min)(wait,static_cast<DWORD>(due>now?due-now:0));
+            }
+        }
+        const DWORD event=::WaitForMultipleObjects(count,handles,FALSE,wait);
+        if(event==WAIT_OBJECT_0||event==WAIT_TIMEOUT)continue;
         if(event>=WAIT_OBJECT_0+1&&event<WAIT_OBJECT_0+count){
             size_t index=event-WAIT_OBJECT_0-1;
             auto matched=active[index];

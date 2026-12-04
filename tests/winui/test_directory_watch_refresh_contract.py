@@ -53,6 +53,24 @@ class DirectoryWatchRefreshContract(unittest.TestCase):
             "if(action==HistoryAction::Back)",1)[0]
         self.assertLess(refresh.index("::ILIsEqual"),refresh.index("replaceCurrent"))
 
+    def test_watcher_retries_only_the_missing_registration(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"src/base/directory_watcher.cpp").read_text(encoding="utf-8")
+        body=source[source.index("void DirectoryWatcher::run("):].removesuffix("} }\n")
+        fixture=Path(__file__).with_name("native_watch_registration_retry.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-watch-registration-") as tmp:
+            root=Path(tmp)
+            (root/"watch-registration.inc").write_text(body,encoding="utf-8")
+            exe=root/"probe.exe"
+            built=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),6)
+
     def test_pending_change_belongs_only_to_original_watcher_request(self):
         source = (ROOT / "app/winui/shell_navigation_controller.cpp").read_text(encoding="utf-8")
         handler = source.split("ShellNavigationController::handleChange(", 1)[1].split(
