@@ -5617,6 +5617,7 @@ namespace winrt::FlyExplorer::implementation
             StatusText().Text(L"기본 앱으로 파일을 여는 중입니다.");
             const auto openedPath=indexed->parsingName;
             const auto historyTicket=mRecentActivity.fileHistoryTicket();
+            const auto viewRevision=mRecentActivityViewRevision;
             const auto start=mFileOpen.request(openedPath,DispatcherQueue(),
                 [weak,context]{
                     auto ui=weak.get();
@@ -5628,17 +5629,17 @@ namespace winrt::FlyExplorer::implementation
                            live.tab==context.tab&&live.route==context.route&&
                            live.visibleFolder==context.visibleFolder;
                 },
-                [weak,context,openedPath,historyTicket](Open::Result result){
+                [weak,context,openedPath,historyTicket,viewRevision](Open::Result result){
                     if(auto ui=weak.get()){
                         using Result=Open::Result;
                         if(result==Result::Opened&&
                            ui->mRecentActivity.canRecordOpenedFile(historyTicket)){
                             ui->mRecentActivity.recordFile(openedPath);
                             if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
-                                ui->RefreshRecentActivityPanel();
+                                ui->RefreshRecentActivityPanel(true);
                         }
-                        // Honor successful opt-in history without replacing an in-progress
-                        // folder navigation's status with the old view's open result.
+                        // Home and Recent Activity can change without a new folder route.
+                        if(ui->mRecentActivityViewRevision!=viewRevision)return;
                         auto const& livePane=ui->ActiveWindowTab().model.panes[context.side];
                         if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;
                         const wchar_t* message=

@@ -130,6 +130,7 @@ void MainWindow::OpenSelectedWith(int side){
  using Open=fxfile::previewops::FileOpenController;
  const auto openedPath=selected->parsingName;
  const auto historyTicket=mRecentActivity.fileHistoryTicket();
+ const auto viewRevision=mRecentActivityViewRevision;
  const auto start=mFileOpen.request(openedPath,DispatcherQueue(),
      [weak,context]{
       auto ui=weak.get();
@@ -142,17 +143,16 @@ void MainWindow::OpenSelectedWith(int side){
              live.visibleFolder==context.visibleFolder&&
              live.visibleShellFolder==context.visibleShellFolder;
      },
-     [weak,context,openedPath,historyTicket](Open::Result result){
+     [weak,context,openedPath,historyTicket,viewRevision](Open::Result result){
       if(auto ui=weak.get()){
        using Result=Open::Result;
        if(result==Result::Opened&&
           ui->mRecentActivity.canRecordOpenedFile(historyTicket)){
         ui->mRecentActivity.recordFile(openedPath);
         if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
-         ui->RefreshRecentActivityPanel();
+         ui->RefreshRecentActivityPanel(true);
        }
-       // Honor successful opt-in history without replacing an in-progress
-       // folder navigation's status with the old view's open result.
+       if(ui->mRecentActivityViewRevision!=viewRevision)return;
        auto const& livePane=ui->ActiveWindowTab().model.panes[context.side];
        if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;
        ui->StatusText().Text(

@@ -217,7 +217,7 @@ class OpenWithFileAssociationContract(unittest.TestCase):
 
 
 class FileOpenPresentationContract(unittest.TestCase):
-    def test_pending_navigation_owns_status_without_losing_success_history(self):
+    def test_new_recent_view_or_pending_navigation_owns_status(self):
         transfers=(ROOT/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
         targets=(
             (WINDOW.read_text(encoding="utf-8-sig"),"void MainWindow::OpenSelectedFolder("),
@@ -225,15 +225,21 @@ class FileOpenPresentationContract(unittest.TestCase):
         )
         for source, method in targets:
             with self.subTest(method=method):
-                callback=source.split(method,1)[1].split(
-                    "[weak,context,openedPath,historyTicket](Open::Result result){",1
-                )[1].split("if(start==Open::Start::",1)[0]
-                guard="if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;"
+                start, tail=source.split(method,1)[1].split("](Open::Result result){",1)
+                callback=tail.split("if(start==Open::Start::",1)[0]
+                self.assertIn("const auto viewRevision=mRecentActivityViewRevision;",start)
+                captures=start.rsplit("[",1)[1].split(",")
+                self.assertIn("viewRevision", [item.strip() for item in captures])
+                view_guard="if(ui->mRecentActivityViewRevision!=viewRevision)return;"
+                route_guard="if(context.tab>=livePane.pending.size()||livePane.pending[context.tab])return;"
                 self.assertIn("model.panes[context.side]",callback)
                 self.assertLess(callback.index("canRecordOpenedFile(historyTicket)"),
                                 callback.index("recordFile(openedPath)"))
-                self.assertLess(callback.index("recordFile(openedPath)"),callback.index(guard))
-                self.assertLess(callback.index(guard),callback.index("ui->StatusText().Text("))
+                self.assertLess(callback.index("recordFile(openedPath)"),
+                                callback.index("RefreshRecentActivityPanel(true)"))
+                self.assertLess(callback.index("RefreshRecentActivityPanel(true)"),callback.index(view_guard))
+                self.assertLess(callback.index(view_guard),callback.index(route_guard))
+                self.assertLess(callback.index(route_guard),callback.index("ui->StatusText().Text("))
 
 
 if __name__ == "__main__":
