@@ -235,6 +235,8 @@ void MainWindow::RefreshHomeOverview(){
     // Four preview tiles per section; the existing managers expose full lists.
     constexpr std::size_t kPreview=4;
     const auto& bookmarks=mBookmarks.items();
+    const auto ownerWindow=ActiveWindowTab().identity;
+    const auto ownerPane=ActiveWindowTab().model.activePane;
     const auto pinnedLimit=(std::min)(bookmarks.size(),kPreview);
     for(std::size_t i=0;i<pinnedLimit;++i){
         auto const& entry=bookmarks[i];
@@ -246,10 +248,12 @@ void MainWindow::RefreshHomeOverview(){
             button,hstring(L"홈 북마크 "+entry.name));
         const auto target=entry.path;
         const auto name=entry.name;
-        button.Click([weak,target,name](IInspectable const& sender,RoutedEventArgs const&){
+        button.Click([weak,target,name,ownerWindow,ownerPane](IInspectable const& sender,RoutedEventArgs const&){
             if(auto ui=weak.get()){
                 if(ui->mClosing||
-                   ui->HomeOverviewPanel().Visibility()!=Visibility::Visible)return;
+                   ui->HomeOverviewPanel().Visibility()!=Visibility::Visible||
+                   ui->ActiveWindowTab().identity!=ownerWindow||
+                   ui->ActiveWindowTab().model.activePane!=ownerPane)return;
                 const auto button=sender.try_as<Button>();
                 std::uint32_t index{};
                 if(!button||!ui->HomePinnedItems().Children().IndexOf(button,index))return;

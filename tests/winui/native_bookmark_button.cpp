@@ -25,7 +25,7 @@ struct MainWindow {
  struct Home {Vis state=Vis::Visible; void Visibility(Vis x){state=x;}} home;
  using Visibility=Vis;
  struct Restore {int resets=0; void reset(int){++resets;}} mWorkspaceRestore;
- struct Tab {struct Model {int activePane=1;} model;} tab;
+ struct Tab {std::uint64_t identity=5;struct Model {int activePane=1;} model;} tab;
  Tab& ActiveWindowTab(){return tab;}
  Home& HomeOverviewPanel(){return home;}
  bool OpenBookmarkFolder(std::wstring const&);
@@ -48,10 +48,14 @@ struct ButtonBinder {
 int main(){
  int errors=0;
  auto probe=[&](std::vector<Button> live,Button event,bool closing,bool available,
-                int calls,int notices,char const* label){
+                int calls,int notices,char const* label,
+                std::uint64_t currentWindow=5,int currentPane=1){
   MainWindow w;w.mClosing=closing;w.pathAvailable=available;w.panel.members=live;
   Weak weak{&w};
   std::wstring target=L"synthetic";
+  [[maybe_unused]] const std::uint64_t ownerWindow=5;
+  [[maybe_unused]] const int ownerPane=1;
+  w.tab.identity=currentWindow;w.tab.model.activePane=currentPane;
   ButtonBinder button{event};
 #include "bookmark-click.inc"
   bool ok=w.requests==calls&&w.errors==notices;
@@ -62,6 +66,8 @@ int main(){
  probe({}, {1},false,true,0,0,"removed bookmark ignored");
  probe({{1}}, {1},true,true,0,0,"closing window ignores old event");
  probe({{1}}, {1},false,false,1,1,"live invalid target retains failure notice");
+ probe({{1}}, {1},false,true,0,0,"old window action ignored even when button still attached",6,1);
+ probe({{1}}, {1},false,true,0,0,"old pane action ignored even when button still attached",5,0);
  auto submit=[&](std::wstring target,bool canSubmit,bool expected,char const* name){
   MainWindow window;window.pathAvailable=canSubmit;
   const auto accepted=window.OpenBookmarkFolder(target);

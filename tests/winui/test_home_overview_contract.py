@@ -15,9 +15,11 @@ def read(path):
 class HomeOverviewContracts(unittest.TestCase):
     def test_home_open_uses_only_a_current_bookmark_button(self):
         code=read("app/winui/m19_features.cpp")
-        callback=code.split("button.Click([weak,target,name]",1)[1].split("pinned.Append(button)",1)[0]
+        callback=code.split("button.Click([weak,target,name",1)[1].split("pinned.Append(button)",1)[0]
         membership=callback.index("HomePinnedItems().Children().IndexOf(button,index)")
         self.assertLess(callback.index("HomeOverviewPanel().Visibility()"),membership)
+        self.assertLess(callback.index("identity!=ownerWindow"),membership)
+        self.assertLess(callback.index("activePane!=ownerPane"),membership)
         self.assertLess(membership,callback.index("ui->mBookmarks.items()"))
         self.assertLess(membership,callback.index("ui->OpenBookmarkFolder(target)"))
 

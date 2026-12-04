@@ -66,6 +66,10 @@ bool MainWindow::OpenBookmarkFolder(std::wstring const& path)
 
 void MainWindow::RefreshBookmarks()
 {
+    const auto ownerWindow=ActiveWindowTab().identity;
+    const auto ownerPane=ActiveWindowTab().model.activePane;
+    mBookmarkButtonsWindow=ownerWindow;
+    mBookmarkButtonsPane=ownerPane;
     auto children = BookmarkButtonsPanel().Children();
     children.Clear();
     auto const& items = mBookmarks.items();
@@ -92,10 +96,11 @@ void MainWindow::RefreshBookmarks()
         AutomationProperties::SetName(
             button, hstring(L"북마크 " + item.name));
         const auto target = item.path;
-        button.Click([weak, target](IInspectable const& sender,
+        button.Click([weak, target, ownerWindow, ownerPane](IInspectable const& sender,
                                    RoutedEventArgs const&) {
             if (auto ui = weak.get()) {
-                if(ui->mClosing)return;
+                if(ui->mClosing||ui->ActiveWindowTab().identity!=ownerWindow||
+                   ui->ActiveWindowTab().model.activePane!=ownerPane)return;
                 auto currentButton=sender.try_as<Button>();
                 std::uint32_t index=0;
                 if(!currentButton||

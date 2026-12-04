@@ -448,6 +448,8 @@ namespace winrt::FlyExplorer::implementation
         fxfile::bookmarks::Store mBookmarks{};
         bool mPopulatingBookmarks=false;
         bool mBookmarkStoreLoaded=false;
+        std::uint64_t mBookmarkButtonsWindow=0;
+        int mBookmarkButtonsPane=-1;
         bool EnsureBookmarkStoreWritable();
         IInspectable mBookmarkEditorItem{nullptr};
         bool BookmarkEditorMatchesSelection(int selected);

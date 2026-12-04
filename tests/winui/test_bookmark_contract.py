@@ -111,7 +111,7 @@ class BookmarkContracts(unittest.TestCase):
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         body = read(APP / "bookmark_features.cpp")
-        start = body.index("        button.Click([weak, target]")
+        start = body.index("        button.Click([weak, target")
         end = body.index("        children.Append(button);", start)
         fixture = Path(__file__).with_name("native_bookmark_button.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-bookmark-button-") as temp:
@@ -127,7 +127,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertEqual(run.stdout.count("PASS "), 8)
+            self.assertEqual(run.stdout.count("PASS "), 10)
 
 if __name__ == "__main__":
     unittest.main()
