@@ -97,7 +97,7 @@ public:
     DeferredWatchChange takeDeferredWatchChange(
         fxfile::explorerui::Model const& model,
         std::uint64_t route,std::uint64_t request);
-    void replayDeferredWatchChange(
+    std::uint64_t replayDeferredWatchChange(
         fxfile::explorerui::Model& model,DeferredWatchChange const& change);
 
     void forget(std::uint64_t route);

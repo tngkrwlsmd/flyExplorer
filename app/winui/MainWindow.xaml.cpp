@@ -1075,9 +1075,16 @@ namespace winrt::FlyExplorer::implementation
                         ui->OnNativeResult(std::move(*envelope));
                         // Normal presentation or restore may have queued more work.
                         if(!ui->mClosing&&deferred.route&&
-                           !ui->mWorkspaceRestore.active(deferred.side))
-                            ui->mShellNavigation->replayDeferredWatchChange(
-                                ui->ActiveWindowTab().model,deferred);
+                           !ui->mWorkspaceRestore.active(deferred.side)){
+                            auto& model=ui->ActiveWindowTab().model;
+                            const auto request=ui->mShellNavigation->replayDeferredWatchChange(
+                                model,deferred);
+                            if(request&&deferred.side==model.activePane){
+                                ui->mNavigationLoadingRequest=request;
+                                ui->UpdateNavigationChrome();
+                                ui->StatusText().Text(L"폴더를 불러오는 중입니다.");
+                            }
+                        }
                     }
                 });
                 TraceG01OwnedStartup(queued?

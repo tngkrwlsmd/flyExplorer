@@ -349,22 +349,23 @@ ShellNavigationController::takeDeferredWatchChange(
     return {};
 }
 
-void ShellNavigationController::replayDeferredWatchChange(
+std::uint64_t ShellNavigationController::replayDeferredWatchChange(
     fxfile::explorerui::Model& model,DeferredWatchChange const& change)
 {
     const auto side=change.side;
     if(side<0||side>1||(side==1&&!model.split)||
        !watchedDirectory_[side]||watchedRoutes_[side]!=change.route||
        watchedPaths_[side]!=change.path)
-        return;
+        return 0;
     auto const& pane=model.panes[side];
     if(!validTab(model,side,pane.active)||pane.pending[pane.active]||
        pane.routeIds[pane.active]!=change.route||
        pane.filesystemPaths[pane.active]!=change.path)
-        return;
+        return 0;
     // A fresh registration for the same path may have a new token.
     // Attempt one follow-up; a refused submission is not retried here.
-    handleChange(model,change.route,watchTokens_[side]);
+    return handleChange(model,change.route,watchTokens_[side])==ChangeDisposition::Queued
+        ?pane.pending[pane.active]:0;
 }
 
 void ShellNavigationController::forget(std::uint64_t route)

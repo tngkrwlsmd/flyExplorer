@@ -164,6 +164,10 @@ int main(){
                         dispatch.index("ui->mShellNavigation->replayDeferredWatchChange("))
         self.assertIn("!ui->mClosing&&deferred.route", dispatch)
         self.assertIn("!ui->mWorkspaceRestore.active(deferred.side)", dispatch)
+        replay_publication = dispatch.split("ui->mShellNavigation->replayDeferredWatchChange(",1)[1]
+        self.assertIn("if(request&&deferred.side==model.activePane)",replay_publication)
+        self.assertLess(replay_publication.index("ui->mNavigationLoadingRequest=request;"),
+                        replay_publication.index("ui->UpdateNavigationChrome();"))
         source = (ROOT / "app/winui/shell_navigation_controller.cpp").read_text(encoding="utf-8")
         replay = source.split("ShellNavigationController::replayDeferredWatchChange(", 1)[1].split(
             "ShellNavigationController::forget(", 1)[0]
@@ -171,6 +175,8 @@ int main(){
                       "pane.pending[pane.active]", "pane.filesystemPaths[pane.active]!=change.path"):
             self.assertIn(guard, replay)
         self.assertEqual(replay.count("handleChange("), 1)
+        self.assertIn("==ChangeDisposition::Queued",replay)
+        self.assertIn("?pane.pending[pane.active]:0;",replay)
 
 
 if __name__ == "__main__":
