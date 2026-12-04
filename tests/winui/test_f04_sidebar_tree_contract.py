@@ -163,12 +163,12 @@ class F04SidebarTreeContracts(unittest.TestCase):
             source = Path(tmp) / "probe.cpp"
             binary = Path(tmp) / "probe.exe"
             source.write_text(fixture.replace("// @@METHODS@@", methods), encoding="utf-8")
-            result = subprocess.run([compiler, "-std=c++20", str(source), "-o", str(binary)],
+            result = subprocess.run([compiler, "-std=c++20", "-I", str(ROOT / "app/winui"), str(source), "-o", str(binary)],
                                     capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 16)
+            self.assertEqual(result.stdout.count("PASS "), 20)
 
 if __name__=="__main__":
     unittest.main()

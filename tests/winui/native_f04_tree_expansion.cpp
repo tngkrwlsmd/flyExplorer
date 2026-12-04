@@ -8,6 +8,7 @@
 #include <memory>
 #include <iostream>
 #include <stdexcept>
+#include "folder_tree_path.h"
 using hstring=std::wstring;
 namespace winrt { auto box_value(hstring x){return x;} }
 struct NodeData { bool open=true, unrealized=true; };
@@ -40,18 +41,17 @@ struct MockThread {
 struct Queue {bool TryEnqueue(std::function<void()> f){ui.push_back(std::move(f));return true;}};
 std::vector<std::wstring> attempts;
 std::wstring failing;
+std::vector<std::wstring> returnedNames;
+bool workerLimit=false;
 namespace fxfile::foldertree {
- struct RequestIdentity{int a,b,c; unsigned long generation;};
- bool normalizedDrivePath(std::wstring const& x){return !x.empty();}
  struct Result{bool complete,limited;std::vector<std::wstring> names;};
  Result enumerateFixedChildren(std::wstring const& path,std::atomic_bool const& c){
-  attempts.push_back(path);return {!c.load()&&path!=failing,false,{}};
+  attempts.push_back(path);return {!c.load()&&path!=failing,workerLimit,returnedNames};
  }
- bool childPath(std::wstring const&,std::wstring const&,std::wstring&){return false;}
 }
 struct Status {std::wstring& value; void Text(wchar_t const* text){value=text;}};
 struct NavigationSidebar {
- struct Owner{int side=0,tab=1,route=1;};
+ struct Owner{int side=0;std::size_t tab=1;std::uint64_t route=1;};
  bool valid=true;
  bool mClosing=false,mTreePending=false;
  unsigned long mTreeGeneration=1;
@@ -189,5 +189,23 @@ int main(){
         "consecutive failed queued launches do not strand the next sibling");
   launchFailures=0;
  }
+ auto resultStatus=[&](std::wstring const& path,std::vector<std::wstring> names,
+                       bool limited,std::size_t nodes,std::wstring const& expected,const char* label){
+  failing.clear();returnedNames=std::move(names);workerLimit=limited;
+  NavigationSidebar bar;TreeViewNode node;bar.mTreeNodes={{node,path}};
+  bar.OnTreeExpanding({}, {node});drain();
+  check(bar.status==expected&&bar.mTreeNodes.size()==nodes&&!node.HasUnrealizedChildren(),label);
+ };
+ std::wstring depth=L"C:\\Root";
+ for(int i=1;i<12;++i)depth+=L"\\A";
+ resultStatus(depth,{L"nested"},false,1,L"표시 제한에 도달했습니다. 하위 폴더를 표시할 수 없습니다.",
+              "depth cap cannot look like an unexplained blank");
+ std::wstring longParent=L"C:\\"+std::wstring(255,L'a')+L"\\"+std::wstring(255,L'b')+
+     L"\\"+std::wstring(255,L'c')+L"\\"+std::wstring(249,L'd');
+ resultStatus(longParent,{L"ok",L"too-long-for-the-tree"},false,2,
+              L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.","one clipped path keeps the valid sibling and reports limitation");
+ resultStatus(L"C:\\Root",{},false,1,L"하위 폴더가 없습니다.","truly empty folder preserves empty status");
+ resultStatus(L"C:\\Root",{L"shown"},true,2,L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.",
+              "worker bound still reports partial list");
  return fails?1:0;
 }

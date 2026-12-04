@@ -269,9 +269,15 @@ bool NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
       self->StartWaitingTreeLoad();
       return;
      }
+     bool limited=result.limited;
+     bool displayed=false;
      for(auto const& leaf:result.names){
       std::wstring child;
-      if(!fxfile::foldertree::childPath(path,leaf,child))continue;
+      if(!fxfile::foldertree::childPath(path,leaf,child)){
+       limited=true;
+       continue;
+      }
+      displayed=true;
       TreeViewNode next;
       next.Content(winrt::box_value(hstring(leaf)));
       next.HasUnrealizedChildren(true);
@@ -280,8 +286,9 @@ bool NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
      }
      parent.HasUnrealizedChildren(false);
      self->FolderTreeStatus().Text(
-      result.limited?L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.":
-      result.names.empty()?L"하위 폴더가 없습니다.":L"");
+      limited?(displayed?L"표시 제한에 도달했습니다. 일부 폴더만 표시합니다.":
+                         L"표시 제한에 도달했습니다. 하위 폴더를 표시할 수 없습니다."):
+      displayed?L"":L"하위 폴더가 없습니다.");
      self->StartWaitingTreeLoad();
     }
    });
