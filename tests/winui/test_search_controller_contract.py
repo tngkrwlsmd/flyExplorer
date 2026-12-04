@@ -532,6 +532,75 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);",
                       main)
 
+    def test_changing_panes_releases_running_search_controls(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        activate = src("app/winui/MainWindow.xaml.cpp").split(
+            "void MainWindow::ActivatePane(int side)", 1)[1].split(
+            "        const auto& nav=Current();", 1)[0]
+        code = r"""
+#include <iostream>
+#include <string>
+namespace fxfile::explorerui {enum class Command{ActivatePane};}
+enum class Visibility { Visible, Collapsed };
+struct Panel {
+ ::Visibility value=::Visibility::Visible;
+ auto Visibility()const{return value;}
+};
+struct Button { bool value; bool IsEnabled()const{return value;} void IsEnabled(bool v){value=v;} };
+struct Label { std::wstring value=L"original"; void Text(const wchar_t* text){value=text;} };
+struct MainWindow {
+ struct Tab { struct Model { int activePane=0; } model; } tab;
+ auto& ActiveWindowTab(){return tab;}
+ struct Ops { int invalidations=0; void invalidateRenameOwnerOnNavigation(){++invalidations;} } mFileOperations;
+ struct Search { int invalidations=0; void invalidate(){++invalidations;} } mSearchController;
+ struct Work { bool allow=true; struct Result { bool accepted; };
+  Result dispatch(fxfile::explorerui::Command,int){return {allow};} } mWorkspace;
+ Panel panel; Button run{true},cancel{false}; Label count,scope;
+ void CancelTextPreview(){}
+ auto& SearchPanel(){return panel;}
+ auto& SearchRunButton(){return run;}
+ auto& SearchCancelButton(){return cancel;}
+ auto& SearchCountText(){return count;}
+ auto& SearchActiveScopeText(){return scope;}
+ void ActivatePane(int side);
+};
+void MainWindow::ActivatePane(int side)
+""" + activate + r"""
+}
+int main(){
+ int failures=0;
+ auto check=[&](bool ok,const char* name){
+  if(!ok){std::cerr<<name<<'\n';++failures;}
+ };
+ auto busy=[](MainWindow& w){w.run.value=false;w.cancel.value=true;};
+ MainWindow switched;busy(switched);switched.ActivatePane(1);
+ check(switched.mSearchController.invalidations==1&&switched.run.value&&!switched.cancel.value&&
+       switched.count.value!=L"original"&&switched.scope.value!=L"original","running visible search");
+ MainWindow same;busy(same);same.ActivatePane(0);
+ check(same.mSearchController.invalidations==0&&!same.run.value&&same.cancel.value&&
+       same.scope.value==L"original","unchanged pane must keep its search");
+ MainWindow idle;idle.ActivatePane(1);
+ check(idle.mSearchController.invalidations==1&&idle.run.value&&!idle.cancel.value&&
+       idle.scope.value==L"original","idle panel should not be rewritten");
+ MainWindow hidden;hidden.panel.value=Visibility::Collapsed;busy(hidden);hidden.ActivatePane(1);
+ check(hidden.mSearchController.invalidations==1&&hidden.scope.value==L"original","hidden panel untouched");
+ MainWindow refused;busy(refused);refused.mWorkspace.allow=false;refused.ActivatePane(1);
+ check(refused.mSearchController.invalidations==0&&!refused.run.value&&refused.scope.value==L"original","refused activation");
+ return failures!=0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-pane-controls-") as folder:
+            path = Path(folder)
+            unit, binary = path / "pane.cpp", path / "pane.exe"
+            unit.write_text(code, encoding="utf-8")
+            built = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                                    str(unit), "-o", str(binary)], capture_output=True, text=True, timeout=40)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_search_preset_write_requires_a_successfully_read_model(self):
         compiler=shutil.which("g++")
         if not compiler:

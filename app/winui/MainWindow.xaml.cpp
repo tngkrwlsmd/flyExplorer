@@ -4331,7 +4331,18 @@ namespace winrt::FlyExplorer::implementation
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::ActivatePane,side)
                     .accepted)return;
         if(changed)mFileOperations.invalidateRenameOwnerOnNavigation();
-        mSearchController.invalidate();
+        if(changed){
+            mSearchController.invalidate();
+            // Invalidation suppresses the worker's completion callback.
+            // Release the visible controls here, without changing the draft.
+            if(SearchPanel().Visibility()==Visibility::Visible&&SearchCancelButton().IsEnabled()){
+                SearchRunButton().IsEnabled(true);
+                SearchCancelButton().IsEnabled(false);
+                SearchCountText().Text(L"검색 결과 없음");
+                SearchActiveScopeText().Text(
+                    L"활성 창이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
+            }
+        }
         const auto& nav=Current();
         const auto address=nav.snapshot().parsingName;
         AddressBox().Text(hstring(FriendlyAddress(address)));
