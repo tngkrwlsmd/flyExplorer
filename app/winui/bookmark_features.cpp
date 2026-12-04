@@ -68,9 +68,20 @@ void MainWindow::RefreshBookmarks()
 {
     const auto ownerWindow=ActiveWindowTab().identity;
     const auto ownerPane=ActiveWindowTab().model.activePane;
+    auto children = BookmarkButtonsPanel().Children();
+    hstring focusedPath;
+    if (!mClosing && mBookmarkButtonsWindow == ownerWindow &&
+        mBookmarkButtonsPane == ownerPane) {
+        for (auto const& child : children) {
+            auto button = child.try_as<Button>();
+            if (button && button.FocusState() == FocusState::Keyboard && button.Tag()) {
+                focusedPath = unbox_value<hstring>(button.Tag());
+                break;
+            }
+        }
+    }
     mBookmarkButtonsWindow=ownerWindow;
     mBookmarkButtonsPane=ownerPane;
-    auto children = BookmarkButtonsPanel().Children();
     children.Clear();
     auto const& items = mBookmarks.items();
     if (items.empty()) {
@@ -85,6 +96,7 @@ void MainWindow::RefreshBookmarks()
     }
 
     const auto weak = get_weak();
+    Button focusButton{nullptr};
     for (auto const& item : items) {
         Button button;
         button.Height(28);
@@ -96,6 +108,10 @@ void MainWindow::RefreshBookmarks()
         AutomationProperties::SetName(
             button, hstring(L"북마크 " + item.name));
         const auto target = item.path;
+        auto key = hstring(target);
+        button.Tag(box_value(key));
+        if (!focusedPath.empty() && key == focusedPath)
+            focusButton = button;
         button.Click([weak, target, ownerWindow, ownerPane](IInspectable const& sender,
                                    RoutedEventArgs const&) {
             if (auto ui = weak.get()) {
@@ -113,6 +129,9 @@ void MainWindow::RefreshBookmarks()
         });
         children.Append(button);
     }
+    if (focusButton && !mClosing && ActiveWindowTab().identity == ownerWindow &&
+        ActiveWindowTab().model.activePane == ownerPane)
+        (void)focusButton.Focus(FocusState::Keyboard);
     if(HomeOverviewPanel().Visibility()==Visibility::Visible)
         RefreshHomeOverview();
 }
