@@ -28,7 +28,8 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
     def test_delayed_selection_must_match_active_workspace_and_route(self):
         h=self.handler
         for guard in (
-            "if(mClosing||mPopulatingFileLists)return;",
+            "if(mClosing)return;",
+            "if(mPopulatingFileLists)return;",
             "visible.visibleRoute!=pane.routeIds[pane.active]",
             "visible.visibleTab!=pane.active",
             "ownedPresentation=view.Tag()&&",

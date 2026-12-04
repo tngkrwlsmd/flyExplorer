@@ -4670,7 +4670,8 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnFileSelectionChanged(IInspectable const& sender,
         SelectionChangedEventArgs const& args)
     {
-        if(mClosing||mPopulatingFileLists)return;
+        if(mClosing)return;
+        if(mPopulatingFileLists)return;
         auto view=sender.try_as<ListView>();
         if(!view)return;
         const int side=view==LeftFiles()?0:view==RightFiles()?1:-1;
