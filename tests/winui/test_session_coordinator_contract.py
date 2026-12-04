@@ -56,6 +56,58 @@ class SessionCoordinatorContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),9,result.stdout)
 
+    def test_name_width_from_older_sessions_matches_current_resize_range(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=read(APP/"session_coordinator.cpp")
+        start=source.index("state.fileLists[side].nameColumnWidth=")
+        end=source.index(";",start)+1
+        fixture=r'''
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+struct Restored {
+    struct Pane { std::uint32_t nameColumnWidth; } panes[2];
+};
+struct Current {
+    struct List { double nameColumnWidth{}; } fileLists[2];
+};
+Current apply(Restored const& source) {
+    Current state{};
+    for(int side=0;side<2;++side) {
+        RESTORE_WIDTH
+    }
+    return state;
+}
+int main() {
+    const auto legacy=apply({{{80},{600}}});
+    const auto edge=apply({{{360},{120}}});
+    const auto normal=apply({{{168},{239}}});
+    bool ok=legacy.fileLists[0].nameColumnWidth==120 &&
+            legacy.fileLists[1].nameColumnWidth==360;
+    std::cout << (ok ? "PASS " : "FAIL ") << "legacy_endpoints_normalized\n";
+    const bool current=edge.fileLists[0].nameColumnWidth==360 &&
+                       edge.fileLists[1].nameColumnWidth==120;
+    std::cout << (current ? "PASS " : "FAIL ") << "current_endpoints_preserved\n";
+    const bool independent=normal.fileLists[0].nameColumnWidth==168 &&
+                           normal.fileLists[1].nameColumnWidth==239;
+    std::cout << (independent ? "PASS " : "FAIL ") << "valid_pane_widths_independent\n";
+    return !(ok && current && independent);
+}
+'''.replace("RESTORE_WIDTH",source[start:end])
+        with tempfile.TemporaryDirectory(prefix="fly-session-name-width-") as tmp:
+            root=Path(tmp)
+            cpp=root/"probe.cpp"
+            cpp.write_text(fixture,encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20",str(cpp),"-o",str(exe)],
+                                  text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),3,result.stdout)
+
     def test_main_window_no_longer_owns_session_generation_state(self):
         header=read(APP/"MainWindow.xaml.h")
         self.assertIn("SessionCoordinator mSessionCoordinator",header)

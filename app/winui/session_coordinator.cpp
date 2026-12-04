@@ -262,8 +262,11 @@ bool SessionCoordinator::load(
                         state.fileLists[side].viewMode=
                             static_cast<fxfile::previewlist::FileViewMode>(
                                 source.panes[side].view);
+                        // Keep the legacy session format readable, but
+                        // restore an editable width in today's control range.
                         state.fileLists[side].nameColumnWidth=
-                            source.panes[side].nameColumnWidth;
+                            (std::clamp)(static_cast<double>(
+                                source.panes[side].nameColumnWidth),120.0,360.0);
                         state.fileLists[side].showSelectionCheckboxes=
                             source.panes[side].showSelectionCheckboxes;
                         state.fileLists[side].compactRows=
