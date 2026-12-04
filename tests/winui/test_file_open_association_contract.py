@@ -172,6 +172,27 @@ class OpenWithFileAssociationContract(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS "), 12)
 
+    def test_default_open_resolves_the_file_from_the_live_presentation(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = WINDOW.read_text(encoding="utf-8-sig")
+        start = source.index("    void MainWindow::OpenSelectedFolder(int side)")
+        end = source.index("        if(!indexed->isFolder()){", start)
+        fixture = Path(__file__).with_name("native_open_with_row_identity.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-default-open-row-") as folder:
+            tmp = Path(folder)
+            (tmp / "default-open-preflight.inc").write_text(
+                source[start:end] + " requestedPath=indexed->parsingName; }", encoding="utf-8")
+            exe = tmp / "probe.exe"
+            result = subprocess.run([compiler, "-std=c++20", "-DFLY_TEST_DEFAULT_OPEN",
+                                     "-I", str(tmp), str(fixture), "-o", str(exe)], text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 17)
+
     def test_single_selected_file_scoped_to_window_tab(self):
         app=(ROOT/"app"/"winui"/"m22_transfers.cpp").read_text(encoding="utf-8-sig")
         method=app.split("void MainWindow::OpenSelectedWith(int side){",1)[1].split(

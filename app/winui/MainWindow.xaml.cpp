@@ -5540,10 +5540,31 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OpenSelectedFolder(int side)
     {
-        if(mClosing||side<0||side>1)return;
+        if(mClosing||mPopulatingFileLists||side<0||side>1)return;
         const auto identity=ActiveWindowTab().identity;
         if(side==1&&!ActiveWindowTab().model.split)return;
         auto view=side==0?LeftFiles():RightFiles();
+        const auto currentRoute=[&]() -> std::uint64_t {
+            auto const& state=ActiveWindowTab();
+            if(mClosing||mPopulatingFileLists||state.identity!=identity||
+               (side==1&&!state.model.split))return 0;
+            auto const& pane=state.model.panes[side];
+            auto const& shown=state.fileLists[side];
+            const auto tab=pane.active;
+            if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
+               tab>=pane.pending.size()||pane.pending[tab]||
+               shown.visibleTab!=tab||shown.visibleRoute!=pane.routeIds[tab]||
+               shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return 0;
+            try{
+                const auto owner=view.Tag();
+                if(!owner||winrt::unbox_value<std::uint64_t>(owner)!=identity)return 0;
+            }catch(...){return 0;}
+            return pane.routeIds[tab];
+        };
+        const auto route=currentRoute();
+        if(!route)return;
+        const auto tab=ActiveWindowTab().model.panes[side].active;
+        const auto folder=ActiveWindowTab().fileLists[side].renderedFolder;
         const auto picked=view.SelectedItem();
         if(!picked)return;
         std::uint32_t currentIndex=0;
@@ -5557,11 +5578,24 @@ namespace winrt::FlyExplorer::implementation
            ActiveWindowTab().model.activePane!=side||
            view.SelectedItem()!=picked||
            !view.Items().IndexOf(picked,currentIndex))return;
-        const auto logical=winrt::unbox_value<std::uint64_t>(row.Tag());
+        if(currentRoute()!=route||ActiveWindowTab().model.panes[side].active!=tab||
+           ActiveWindowTab().fileLists[side].renderedFolder!=folder)return;
+        std::uint64_t logical{};
+        try{logical=winrt::unbox_value<std::uint64_t>(row.Tag());}
+        catch(...){return;}
         auto& session=Current();
         auto const* indexed=session.indexedItem(
             static_cast<std::size_t>(logical));
         if(!indexed)return;
+        // Resolve the selected row by its rendered identity, not only the
+        // logical model slot which a refresh may reuse for another file.
+        auto const& shown=ActiveWindowTab().fileLists[side];
+        const auto rendered=std::find(shown.renderedLogical.begin(),
+                                      shown.renderedLogical.end(),logical);
+        if(rendered==shown.renderedLogical.end())return;
+        const auto position=static_cast<std::size_t>(rendered-shown.renderedLogical.begin());
+        if(position>=shown.renderedPaths.size()||
+           shown.renderedPaths[position]!=indexed->parsingName)return;
         if(!indexed->isFolder()){
             if(mClosing||mFileOperations.busy()||view.SelectedItems().Size()!=1)return;
             if(!indexed->isFileSystem()||indexed->parsingName.empty()){
