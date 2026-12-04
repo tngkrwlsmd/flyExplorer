@@ -35,7 +35,8 @@ def _select_combo_item(combo, expected_pid, name, eventually):
             pattern.Collapse()
 
 
-def _scroll_to_owned(name, element, scroll, expected_pid, eventually):
+def _scroll_to_owned(name, element, scroll, expected_pid, eventually, *,
+                     vertical_viewport=None):
     # Only scroll this test-owned flyExplorer SearchPanel. Do not resize
     # another window, change global settings or bypass real GUI controls.
     positions=iter(range(100,-1,-10))
@@ -45,7 +46,15 @@ def _scroll_to_owned(name, element, scroll, expected_pid, eventually):
         nonlocal settle
         candidate=element(name)
         if candidate.exists(timeout=.15) and candidate.is_visible():
-            return _owned(candidate.wrapper_object(), expected_pid)
+            control=_owned(candidate.wrapper_object(), expected_pid)
+            if vertical_viewport is None:
+                return control
+            box=control.rectangle()
+            viewport=vertical_viewport()
+            # A clipped UIA rectangle can be visible but too short to
+            # measure the actual list height. Require both vertical edges.
+            if viewport.top < box.top < box.bottom < viewport.bottom:
+                return control
         if settle:
             settle-=1
             return None
@@ -95,6 +104,12 @@ def run(*, win, element, expected_pid, eventually, left, right, owned):
     def scroll_to(name):
         return _scroll_to_owned(name, element, scroll, expected_pid, eventually)
 
+    def result_height():
+        matches=_scroll_to_owned(
+            "SearchMatches",element,scroll,expected_pid,eventually,
+            vertical_viewport=lambda: owned_element("SearchPanel").rectangle())
+        return matches.rectangle().height()
+
     def results():
         return [row for row in scroll_to("SearchMatches").descendants(
             control_type="ListItem") if "readme.txt" in row.window_text()]
@@ -106,14 +121,14 @@ def run(*, win, element, expected_pid, eventually, left, right, owned):
     _owned(results()[0], expected_pid).iface_selection_item.Select()
     eventually(lambda: scroll_to("SearchLocateButton").is_enabled(),
                "SA02 selected result is not actionable", 7)
-    baseline = scroll_to("SearchMatches").rectangle().height()
+    baseline = result_height()
     label = scroll_to("SearchResultsSizeButton")
     assert "결과 펼치기" in scroll_to("SearchResultsSizeButton").window_text(), scroll_to("SearchResultsSizeButton").window_text()
     assert baseline > 0 and baseline <= 155, baseline
 
     label.iface_invoke.Invoke()
     expanded = eventually(
-        lambda: (height if (height := scroll_to("SearchMatches").rectangle().height())
+        lambda: (height if (height := result_height())
                  >= baseline + 55 else False),
         "SA02 result viewport did not expand", 8)
     assert expanded <= 270, (baseline, expanded)
@@ -125,7 +140,7 @@ def run(*, win, element, expected_pid, eventually, left, right, owned):
 
     label = scroll_to("SearchResultsSizeButton")
     label.iface_invoke.Invoke()
-    eventually(lambda: scroll_to("SearchMatches").rectangle().height()
+    eventually(lambda: result_height()
                <= baseline + 15 and "결과 펼치기" in scroll_to("SearchResultsSizeButton").window_text(),
                "SA02 viewport did not collapse", 8)
     assert len(results()) == 1

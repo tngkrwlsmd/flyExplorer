@@ -126,6 +126,37 @@ class SearchUsabilityGuiContract(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError,"not owned"):
             _scroll_to_owned(*args)
 
+
+    def test_height_probe_rejects_a_clipped_owned_list(self):
+        from test_sa_search_usability_gui import _scroll_to_owned
+
+        pid=41
+        panel_rect=SimpleNamespace(top=20,bottom=220)
+        bounds=SimpleNamespace(top=125,bottom=270)
+        control=SimpleNamespace(element_info=SimpleNamespace(process_id=pid),
+                                rectangle=lambda: bounds)
+        def set_percent(_horizontal, _vertical):
+            bounds.top,bounds.bottom=30,190
+        scroll=SimpleNamespace(SetScrollPercent=Mock(side_effect=set_percent))
+        peer=SimpleNamespace(exists=lambda **_: True,is_visible=lambda: True,
+                             wrapper_object=lambda: control)
+        def eventually(probe,label,_):
+            for i in range(12):
+                result=probe()
+                if result:
+                    return result
+            raise AssertionError(label)
+        result=_scroll_to_owned("SearchMatches",lambda _: peer,scroll,pid,eventually,
+                                vertical_viewport=lambda: panel_rect)
+        self.assertIs(result,control)
+        self.assertEqual(result.rectangle().bottom-result.rectangle().top,160)
+        scroll.SetScrollPercent.assert_called_once_with(-1,100)
+        bounds.top,bounds.bottom=125,270
+        scroll.SetScrollPercent.side_effect=None
+        with self.assertRaisesRegex(AssertionError,"unreachable"):
+            _scroll_to_owned("SearchMatches",lambda _: peer,scroll,pid,eventually,
+                             vertical_viewport=lambda: panel_rect)
+
     def test_search_only_does_not_use_global_input(self):
         gui = ast.parse(src("tests/winui/test_sa_search_usability_gui.py"))
         forbidden = {"focus", "set_focus", "click_input", "type_keys",
