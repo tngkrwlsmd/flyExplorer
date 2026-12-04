@@ -500,6 +500,7 @@ namespace winrt::FlyExplorer::implementation
         std::uint64_t mDetailColumnPointerWindowIdentity=0;
         std::size_t mDetailColumnPointerPaneTab=0;
         std::uint32_t mDetailColumnPointerId=0;
+        std::uint64_t mBackgroundContextMenuGeneration=0;
         LONG mDetailColumnPointerLastScreenX=0;
         Microsoft::UI::Dispatching::DispatcherQueueTimer mDetailColumnDragTimer{nullptr};
         // L08: native cursor correction only while the owned window is

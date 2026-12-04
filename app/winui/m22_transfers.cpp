@@ -454,19 +454,23 @@ void MainWindow::ShowAppBackgroundContextMenu(
  const int sortMode=state.fileLists[side].sortMode;
  const bool grouping=state.fileLists[side].groupByType;
  const int groupMode=static_cast<int>(state.fileLists[side].groupMode);
+ // The previous flyout can still deliver an event on the same folder.
+ const auto menuGeneration=++mBackgroundContextMenuGeneration;
  auto weak=get_weak();
  auto focusNameEditAfterClose=std::make_shared<bool>(false);
  // Share the same route/WindowTab guard for ordinary commands and checked
  // view/sort items. A delayed menu click cannot change a different pane.
- auto guarded=[weak,side,identity,tab,route,
+ auto guarded=[weak,side,identity,tab,route,menuGeneration,
                sourceShellFolder,sourceFilesystemFolder](
      std::function<void(MainWindow&)> action){
-  return [weak,side,identity,tab,route,
+  return [weak,side,identity,tab,route,menuGeneration,
           sourceShellFolder,sourceFilesystemFolder,
           action=std::move(action)](IInspectable const&,
                                    RoutedEventArgs const&){
    auto ui=weak.get();
-   if(!ui||ui->mClosing||ui->mFileOperations.busy()||
+   if(!ui||ui->mClosing||
+      ui->mBackgroundContextMenuGeneration!=menuGeneration||
+      ui->mFileOperations.busy()||
       ui->mFileOperations.pendingConfirmationToken())return;
    const auto& state=ui->ActiveWindowTab();
    if(state.identity!=identity||state.model.activePane!=side)return;
@@ -598,11 +602,12 @@ void MainWindow::ShowAppBackgroundContextMenu(
        ui.BeginFileNameCommand(fxfile::filecommand::Kind::CreateMarkdownFile);
       }));
  menu.Items().Append(create);
- menu.Closed([weak,focusNameEditAfterClose](
+ menu.Closed([weak,menuGeneration,focusNameEditAfterClose](
      IInspectable const&,IInspectable const&){
   if(!std::exchange(*focusNameEditAfterClose,false))return;
   auto ui=weak.get();
-  if(!ui)return;
+  if(!ui||ui->mClosing||
+     ui->mBackgroundContextMenuGeneration!=menuGeneration)return;
   auto box=ui->FileNameBox();
   if(box.Opacity()<0.5||!box.IsTabStop()||!ui->ToolbarView().IsLoaded())return;
   ui->ToolbarView().UpdateLayout();

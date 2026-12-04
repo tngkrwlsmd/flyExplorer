@@ -181,6 +181,95 @@ class ContextContract(unittest.TestCase):
   self.assertLess(callback.index("if(actualSelection!=*expectedSelection)return;"),
                   callback.index("if(code==0)"))
 
+ def test_superseded_background_menu_cannot_execute_current_folder_action(self):
+  compiler=shutil.which("g++")
+  if not compiler:
+   self.skipTest("host C++ compiler unavailable")
+  app=src("app/winui/m22_transfers.cpp")
+  menu=app.split("void MainWindow::ShowAppBackgroundContextMenu(",1)[1].split(
+      "void MainWindow::OnFileRightTapped(",1)[0]
+  guard=menu[menu.index(" auto guarded="):menu.index(" auto make=")]
+  self.assertLess(menu.index("menuGeneration=++mBackgroundContextMenuGeneration"),
+                  menu.index("auto guarded="))
+  close=menu.split("menu.Closed(",1)[1]
+  self.assertLess(close.index("mBackgroundContextMenuGeneration!=menuGeneration"),
+                  close.index("box.Focus("))
+  fixture=r'''
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <iostream>
+#include <string>
+#include <utility>
+struct IInspectable {};
+struct RoutedEventArgs {};
+struct Session {
+    std::wstring parsingName=L"owned-a";
+    auto const& snapshot() const { return *this; }
+};
+struct MainWindow {
+    bool mClosing{};
+    std::uint64_t mBackgroundContextMenuGeneration{};
+    int applied{}, warnings{};
+    struct Operations {
+        bool busy() const { return false; }
+        int pendingConfirmationToken() const { return 0; }
+    } mFileOperations;
+    struct Pane {
+        std::size_t active{};
+        std::array<Session,1> tabs{};
+        std::array<int,1> routeIds{3};
+        std::array<bool,1> pending{};
+        std::array<std::wstring,1> filesystemPaths{L"owned-a"};
+    };
+    struct Window {
+        int identity=4;
+        struct Model { int activePane{}; std::array<Pane,2> panes{}; } model;
+    } window;
+    auto const& ActiveWindowTab() const { return window; }
+    struct Notice { int& warnings; void Text(wchar_t const*) { ++warnings; } };
+    Notice StatusText() { return {warnings}; }
+    auto make() {
+        struct Weak { MainWindow* ptr; auto get() const { return ptr; } };
+        Weak weak{this};
+        const int side=0,identity=4,route=3;
+        const std::size_t tab=0;
+        const std::wstring sourceShellFolder=L"owned-a",sourceFilesystemFolder=L"owned-a";
+        [[maybe_unused]] const auto menuGeneration=++mBackgroundContextMenuGeneration;
+        GUARD
+        return guarded([](MainWindow& ui){ ++ui.applied; });
+    }
+};
+int main() {
+    MainWindow ui;
+    auto old=ui.make();
+    auto live=ui.make();
+    old({},{});
+    bool stale=ui.applied==0 && ui.warnings==0;
+    ui.applied=0;
+    live({},{});
+    bool current=ui.applied==1;
+    ui.window.model.panes[0].tabs[0].parsingName=L"owned-b";
+    live({},{});
+    bool folder=ui.applied==1 && ui.warnings==1;
+    std::cout << (stale?"PASS ":"FAIL ") << "superseded_menu_is_inert\n"
+              << (current?"PASS ":"FAIL ") << "current_menu_still_executes\n"
+              << (folder?"PASS ":"FAIL ") << "changed_folder_still_rejected\n";
+    return !(stale && current && folder);
+}
+'''.replace("GUARD",guard)
+  with tempfile.TemporaryDirectory(prefix="fly-background-menu-") as tmp:
+   root=Path(tmp)
+   cpp=root/"probe.cpp"
+   cpp.write_text(fixture,encoding="utf-8")
+   exe=root/"probe.exe"
+   result=subprocess.run([compiler,"-std=c++20",str(cpp),"-o",str(exe)],
+                         text=True,capture_output=True,timeout=45)
+   self.assertEqual(result.returncode,0,result.stderr)
+   result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   self.assertEqual(result.stdout.count("PASS "),3,result.stdout)
+
  def test_folder_background_menu_reuses_all_toolbar_modes(self):
   app=src("app/winui/m22_transfers.cpp")
   header=src("app/winui/MainWindow.xaml.h")
