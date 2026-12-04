@@ -4510,6 +4510,7 @@ namespace winrt::FlyExplorer::implementation
         if(mBookmarkButtonsWindow!=active.identity||
            mBookmarkButtonsPane!=active.model.activePane)
             RefreshBookmarks();
+        UpdateSearchLocateAvailability();
         const bool left=active.model.activePane==0;
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
             NewTabButton(),left?L"왼쪽 패널에 새 폴더 탭 만들기":

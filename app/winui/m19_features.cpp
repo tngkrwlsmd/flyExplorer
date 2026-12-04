@@ -1143,9 +1143,12 @@ std::wstring MainWindow::SelectedSearchMatchPath(){
        mSearchResultPaths[static_cast<std::size_t>(index)])return {};
     return mSearchResultPaths[static_cast<std::size_t>(index)];
 }
+void MainWindow::UpdateSearchLocateAvailability(){
+    SearchLocateButton().IsEnabled(!SelectedSearchMatchPath().empty());
+}
 void MainWindow::OnSearchMatchSelectionChanged(
     IInspectable const&,SelectionChangedEventArgs const&){
-    SearchLocateButton().IsEnabled(!SelectedSearchMatchPath().empty());
+    UpdateSearchLocateAvailability();
 }
 void MainWindow::OnLocateSearchMatch(
     IInspectable const&,RoutedEventArgs const&){

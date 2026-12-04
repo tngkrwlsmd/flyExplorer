@@ -687,6 +687,69 @@ int main(){
             run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+
+    def test_locate_button_rechecks_result_owner_without_selection_event(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=src("app/winui/MainWindow.xaml.cpp")
+        chrome=main.split("void MainWindow::UpdateActivePaneChrome()",1)[1].split(
+            "        const bool left=",1)[0]
+        features=src("app/winui/m19_features.cpp")
+        selection_start=features.index("void MainWindow::OnSearchMatchSelectionChanged(")
+        helper_start=features.rfind("void MainWindow::UpdateSearchLocateAvailability()",0,
+                                    selection_start)
+        projection_start=selection_start if helper_start<0 else helper_start
+        projection=features[projection_start:features.index(
+            "void MainWindow::OnLocateSearchMatch(")]
+        fixture=r"""
+#include <cassert>
+#include <string>
+struct IInspectable {};
+struct SelectionChangedEventArgs {};
+struct Button { bool enabled=true; void IsEnabled(bool value){enabled=value;} };
+struct MainWindow {
+ struct Tab { int identity=1; struct {int activePane=0;} model; } tab;
+ int mBookmarkButtonsWindow=1,mBookmarkButtonsPane=0;
+ bool live=true;
+ Button locate;
+ Tab& ActiveWindowTab(){return tab;}
+ void RefreshBookmarks(){}
+ Button& SearchLocateButton(){return locate;}
+ std::wstring SelectedSearchMatchPath(){return live?L"one":L"";}
+ void UpdateActivePaneChrome();
+ void UpdateSearchLocateAvailability();
+ void OnSearchMatchSelectionChanged(IInspectable const&,SelectionChangedEventArgs const&);
+};
+""" + projection + "void MainWindow::UpdateActivePaneChrome()" + chrome + r"""
+}
+int main(){
+ MainWindow window;
+ window.OnSearchMatchSelectionChanged({},{});
+ assert(window.locate.enabled);
+ window.live=false; // Selection is retained for an inactive search owner.
+ window.tab.model.activePane=1;
+ window.UpdateActivePaneChrome();
+ assert(!window.locate.enabled);
+ window.live=true;
+ window.tab.model.activePane=0;
+ window.UpdateActivePaneChrome();
+ assert(window.locate.enabled);
+ window.live=false;
+ window.OnSearchMatchSelectionChanged({},{});
+ assert(!window.locate.enabled);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-locate-owner-") as folder:
+            path=Path(folder)
+            source,exe=path/"probe.cpp",path/"probe.exe"
+            source.write_text(fixture,encoding="utf-8")
+            result=subprocess.run([compiler,"-std=c++20",str(source),"-o",str(exe)],
+                                  text=True,capture_output=True,timeout=40)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
     def test_changing_panes_releases_running_search_controls(self):
         compiler = shutil.which("g++")
         if not compiler:

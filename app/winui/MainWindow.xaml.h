@@ -581,6 +581,7 @@ namespace winrt::FlyExplorer::implementation
         using SearchController=fxfile::previewsearch::SearchController;
         SearchController::Context SearchContext();
         std::wstring SelectedSearchMatchPath();
+        void UpdateSearchLocateAvailability();
         void RefreshRecentSearchOptions();
         void ResetInterruptedSearchPresentation(const wchar_t* reason);
         void CloseSearchPanel();
