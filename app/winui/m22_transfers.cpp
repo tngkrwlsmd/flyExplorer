@@ -615,19 +615,41 @@ void MainWindow::ShowAppBackgroundContextMenu(
 void MainWindow::OnFileRightTapped(
  IInspectable const& sender,Microsoft::UI::Xaml::Input::RightTappedRoutedEventArgs const& args){
  auto list=sender.try_as<ListView>();
- if(!list)return;
+ if(mClosing||mPopulatingFileLists||!list)return;
  const int side=list==LeftFiles()?0:list==RightFiles()?1:-1;
  if(side<0)return;
+ const auto& workspace=ActiveWindowTab();
+ if(side==1&&!workspace.model.split)return;
+ const auto& pane=workspace.model.panes[side];
+ const auto tab=pane.active;
+ const auto& shown=workspace.fileLists[side];
+ if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+    tab>=pane.routeIds.size()||pane.pending[tab]||
+    shown.visibleTab!=tab||shown.visibleRoute!=pane.routeIds[tab]||
+    shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return;
+ try{
+  if(!list.Tag()||unbox_value<std::uint64_t>(list.Tag())!=workspace.identity)return;
+ }catch(...){return;}
+
+ // A handled-events-too route may still deliver input for an old row.
+ // Establish membership before it can activate a pane or clear selection.
+ ListViewItem clicked{nullptr};
+ auto current=args.OriginalSource().try_as<DependencyObject>();
+ while(current&&current!=list){
+  if(auto row=current.try_as<ListViewItem>();row&&!clicked)clicked=row;
+  // Do not interpret an event from a nested or foreign list as background.
+  if(current.try_as<ListView>())return;
+  current=Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(current);
+ }
+ if(!current)return;
+ if(clicked){
+  std::uint32_t index=0;
+  if(!clicked.Tag()||!list.Items().IndexOf(clicked,index))return;
+ }
  // Switching panes must refresh navigation/search context; a same-pane
  // context menu must not cancel an unrelated in-flight search.
  if(ActiveWindowTab().model.activePane!=side)ActivatePane(side);
 
- ListViewItem clicked{nullptr};
- auto current=args.OriginalSource().try_as<DependencyObject>();
- while(current){
-  if(auto row=current.try_as<ListViewItem>()){clicked=row;break;}
-  current=Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(current);
- }
  if(!clicked){
   list.SelectedItems().Clear();
   args.Handled(true);

@@ -1,9 +1,31 @@
 """External Shell menu: own process, path checks, explicit user-only verbs."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 R=Path(__file__).resolve().parents[2]
 def src(path):return (R/path).read_text(encoding="utf-8")
 class ContextContract(unittest.TestCase):
+ def test_right_tap_cannot_change_selection_or_pane_for_a_stale_row(self):
+  compiler=shutil.which("g++")
+  if not compiler:
+   self.skipTest("host C++ compiler unavailable")
+  app=src("app/winui/m22_transfers.cpp")
+  start=app.index("void MainWindow::OnFileRightTapped(")
+  end=app.index("void MainWindow::UpdateSort(",start)
+  fixture=Path(__file__).with_name("native_context_row_owner.cpp")
+  with tempfile.TemporaryDirectory(prefix="fly-context-owner-") as tmp:
+   root=Path(tmp)
+   (root/"context-row-owner.inc").write_text(app[start:end],encoding="utf-8")
+   executable=root/"probe.exe"
+   build=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                         "-o",str(executable)],capture_output=True,text=True,timeout=45)
+   self.assertEqual(build.returncode,0,build.stderr)
+   result=subprocess.run([str(executable)],capture_output=True,text=True,timeout=10)
+   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   self.assertEqual(result.stdout.count("PASS "),12)
+
  def test_third_party_menu_is_a_disposable_process_only(self):
   helper=src("app/winui/helper/FlyShellIsolationHelper.cpp")
   app=src("app/winui/m22_transfers.cpp")

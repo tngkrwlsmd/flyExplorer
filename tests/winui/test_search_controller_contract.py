@@ -512,8 +512,10 @@ class SearchControllerContracts(unittest.TestCase):
         guard="if(ActiveWindowTab().model.activePane!=side)ActivatePane(side);"
         self.assertIn(guard,right_tap)
         self.assertEqual(right_tap.count("ActivatePane(side);"),1)
+        self.assertLess(right_tap.index("list.Items().IndexOf(clicked,index)"),
+                        right_tap.index(guard))
         self.assertLess(right_tap.index(guard),
-                        right_tap.index("ListViewItem clicked{nullptr};"))
+                        right_tap.index("list.SelectedItems().Clear();"))
         # Same-pane context menus must retain selection and background
         # menu presentation; opposite-pane right-click still activates it.
         self.assertIn("if(!clicked.IsSelected())",right_tap)
