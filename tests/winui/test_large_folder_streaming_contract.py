@@ -11,6 +11,32 @@ def read(path):
     return (ROOT/path).read_text(encoding="utf-8-sig")
 
 class LargeFolderStreamingContracts(unittest.TestCase):
+    def test_background_page_still_settles_without_overwriting_the_active_status(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("app/winui/MainWindow.xaml.cpp")
+        queue=main[main.index("    bool MainWindow::QueueNextFolderPage("):
+                   main.index("    void MainWindow::UpdateWatch(")]
+        start=main.index("        const bool historyStatusOwner=")
+        marker=main.rfind("        // Completion.active refers",0,start)
+        if marker>=0 and start-marker<450:
+            start=marker
+        terminal=main[start:main.index(
+            "        if(completed.kind==Kind::Applied&&completed.active&&",start)]
+        fixture=Path(__file__).with_name("native_folder_page_status.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-page-status-") as tmp:
+            root=Path(tmp)
+            (root/"folder-page-queue.inc").write_text(queue,encoding="utf-8")
+            (root/"folder-page-terminal.inc").write_text(terminal,encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),16)
+
     def test_global_stream_queues_before_rebuilding_rows_but_settles_failures(self):
         main=read("app/winui/MainWindow.xaml.cpp")
         extended=main[main.index("if(completed.kind==Kind::Extended){"):

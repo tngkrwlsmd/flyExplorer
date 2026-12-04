@@ -1,0 +1,116 @@
+// Compile production paging and terminal UI branches; no Shell or XAML calls.
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <iostream>
+#include <string>
+#include <vector>
+namespace fxfile {
+ namespace isolation {
+ constexpr int kMaxCompleteModelEntries=20000,kMaxBrowseEntries=100000;
+ }
+ namespace previewmetadata {constexpr int kMaxIndexedMetadataEntries=25000;}
+ namespace shellnav {constexpr int kResidentWindowEntries=2048;}
+ namespace previewnav {struct ShellNavigationController {
+  enum class PageDirection {Forward,Backward};
+ };}
+}
+enum class Kind {Failed,Rejected,Extended};
+enum class Action {Back,Forward,Up,Continue,Open};
+using Direction=fxfile::previewnav::ShellNavigationController::PageDirection;
+struct Completed {
+ Kind kind;Action action=Action::Continue;int side=0;
+ bool active=true,timedOut=false,networkRequest=false;
+ Direction pageDirection=Direction::Forward;
+};
+struct Snapshot {
+ std::size_t baseOffset{},nextOffset=3;
+ bool truncated=true;
+ std::vector<int> children{1,2,3};
+ std::size_t residentEndOffset() const {return baseOffset+children.size();}
+};
+struct Session {
+ Snapshot contents;
+ Snapshot const& snapshot() const {return contents;}
+ std::size_t trimResidentFront(std::size_t){return 0;}
+ void trimResidentBack(std::size_t){}
+};
+struct Pane {unsigned active{};std::vector<Session> tabs{Session{}};std::vector<int> pending{0};};
+struct State {
+ bool streamToComplete{},fullModelLimitReached{},indexToComplete{},indexedNameProjection{},
+      indexedNameSort{},indexedMetadataSort{};
+ int sortMode{};std::size_t visibleCount=160;std::wstring filenameFilter;
+};
+struct Window {struct Model {int activePane{};std::array<Pane,2> panes;} model;std::array<State,2> fileLists;};
+struct Server {
+ int result=1,calls{};
+ int submitPreviousPage(Window::Model&,int){++calls;return result;}
+ int submitNextPage(Window::Model&,int,std::size_t){++calls;return result;}
+};
+struct MainWindow {
+ Window w;
+ Server server;
+ Server* mShellNavigation=&server;
+ int fills{},metadata{};
+ std::wstring status=L"current";
+ Window& ActiveWindowTab(){return w;}
+ struct TextBox {
+  std::wstring* value{};
+  std::wstring Text() const{return *value;}
+  void Text(wchar_t const* s) const{if(value)*value=s;}
+ };
+ TextBox StatusText(){return {&status};}
+ TextBox LeftNameFilterBox(){return {&w.fileLists[0].filenameFilter};}
+ TextBox RightNameFilterBox(){return {&w.fileLists[1].filenameFilter};}
+ MainWindow* fileBar(){return this;}
+ void SetSortIndex(int){}
+ void UpdateSortPresentation(int){}
+ void FillFiles(int){++fills;}
+ void UpdateSelectionChrome(){}
+ void UpdateFooterSummary(){}
+ void UpdateNavigationChrome(){}
+ void ClearFileDetails(int){}
+ void ScheduleFileMetadata(int){++metadata;}
+ void ScheduleFileDetails(int){}
+ bool QueueNextFolderPage(int,bool);
+ void Apply(Completed completed){
+  const bool continuation=completed.action==Action::Continue;
+  const bool staleSearchPresentation=false;
+  auto continueRestore=[]{};
+  auto abandonIndexedMetadataPaging=[](int){};
+#include "folder-page-terminal.inc"
+ }
+};
+#include "folder-page-queue.inc"
+int main(){
+ int failed=0;
+ for(int k=0;k<16;++k){
+  MainWindow w;
+  const bool visible=k%2==0;
+  w.w.model.activePane=visible?0:1;
+  bool ok=false;
+  if(k<8){
+   const bool back=k>=4;
+   const bool accepted=k%4<2;
+   w.w.model.panes[0].tabs[0].contents.baseOffset=back?2:0;
+   w.server.result=accepted;
+   ok=w.QueueNextFolderPage(0,back)==accepted&&w.server.calls==1&&
+      (w.status!=L"current")==visible;
+  }else if(k<14){
+   const auto kind=k<10?Kind::Extended:k<12?Kind::Failed:Kind::Rejected;
+   w.Apply({kind});
+   ok=w.fills==1&&(w.status!=L"current")==visible;
+  }else if(k==14){
+   // A rejected result for an inactive folder tab must not announce a
+   // generic navigation failure, even in the currently selected pane.
+   w.Apply({Kind::Rejected,Action::Continue,0,false});
+   ok=w.fills==0&&w.status==L"current";
+  }else{
+   w.Apply({Kind::Rejected,Action::Open,1,true});
+   ok=w.fills==0&&w.status!=L"current";
+  }
+  failed+=!ok;
+  std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
+ }
+ return failed?1:0;
+}

@@ -1803,9 +1803,10 @@ namespace winrt::FlyExplorer::implementation
                     FillFiles(side);
                     UpdateSelectionChrome();
                     if(side==ActiveWindowTab().model.activePane)UpdateFooterSummary();
-                    StatusText().Text(
-                        L"이름 인덱스는 100,000개, 로컬 메타데이터 인덱스는 "
-                        L"25,000개까지 지원합니다. 순차 탐색은 유지됩니다.");
+                    if(side==ActiveWindowTab().model.activePane)
+                        StatusText().Text(
+                            L"이름 인덱스는 100,000개, 로컬 메타데이터 인덱스는 "
+                            L"25,000개까지 지원합니다. 순차 탐색은 유지됩니다.");
                 }else{
                     state.sortMode=0;
                     if(!state.filenameFilter.empty()){
@@ -1819,9 +1820,10 @@ namespace winrt::FlyExplorer::implementation
                     FillFiles(side);
                     UpdateSelectionChrome();
                     if(side==ActiveWindowTab().model.activePane)UpdateFooterSummary();
-                    StatusText().Text(
-                        L"유형/크기/날짜 전역 정렬은 현재 최대 20,000개 항목까지 지원합니다. "
-                        L"이름 정렬/필터는 인덱스 경로를 사용하세요.");
+                    if(side==ActiveWindowTab().model.activePane)
+                        StatusText().Text(
+                            L"유형/크기/날짜 전역 정렬은 현재 최대 20,000개 항목까지 지원합니다. "
+                            L"이름 정렬/필터는 인덱스 경로를 사용하세요.");
                 }
                 return false;
             }
@@ -1832,13 +1834,15 @@ namespace winrt::FlyExplorer::implementation
                 ActiveWindowTab().model,side);
             if(id){
                 if(side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
-                StatusText().Text(
-                    L"정확한 정렬을 위해 이전 폴더 항목을 다시 불러오는 중입니다.");
+                if(side==ActiveWindowTab().model.activePane)
+                    StatusText().Text(
+                        L"정확한 정렬을 위해 이전 폴더 항목을 다시 불러오는 중입니다.");
                 return true;
             }
             state.streamToComplete=false;
-            StatusText().Text(
-                L"전체 폴더 모델을 복원할 수 없습니다. 현재 항목은 유지됩니다.");
+            if(side==ActiveWindowTab().model.activePane)
+                StatusText().Text(
+                    L"전체 폴더 모델을 복원할 수 없습니다. 현재 항목은 유지됩니다.");
             return false;
         }
         const bool hasForward=
@@ -1862,18 +1866,21 @@ namespace winrt::FlyExplorer::implementation
         const auto id=mShellNavigation->submitNextPage(
             ActiveWindowTab().model,side,ceiling);
         if(id){
-            if(side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
-            StatusText().Text(completeFolder?
-                (state.indexToComplete?
-                    L"전체 이름 인덱스를 완성하는 중입니다.":
-                    L"정확한 정렬을 위해 남은 폴더 항목을 불러오는 중입니다."):
-                L"폴더의 다음 항목 페이지를 불러오는 중입니다.");
+            if(side==ActiveWindowTab().model.activePane){
+                UpdateNavigationChrome();
+                StatusText().Text(completeFolder?
+                    (state.indexToComplete?
+                        L"전체 이름 인덱스를 완성하는 중입니다.":
+                        L"정확한 정렬을 위해 남은 폴더 항목을 불러오는 중입니다."):
+                    L"폴더의 다음 항목 페이지를 불러오는 중입니다.");
+            }
             return true;
         }
         state.streamToComplete=false;
         state.indexToComplete=false;
-        StatusText().Text(
-            L"이 폴더의 추가 항목을 더 불러올 수 없습니다. 현재 항목은 유지됩니다.");
+        if(side==ActiveWindowTab().model.activePane)
+            StatusText().Text(
+                L"이 폴더의 추가 항목을 더 불러올 수 없습니다. 현재 항목은 유지됩니다.");
         return false;
     }
     void MainWindow::UpdateWatch(int side,bool force)
@@ -2042,6 +2049,10 @@ namespace winrt::FlyExplorer::implementation
             continueRestore();
             return;
         }
+        // Completion.active refers to the folder tab within its own pane.
+        // A background pane can still settle data, but not the shared status.
+        const bool pageStatusOwner=completed.active&&
+            completed.side==ActiveWindowTab().model.activePane;
         const bool historyStatusOwner=
             (completed.action!=Action::Back&&completed.action!=Action::Forward&&
              completed.action!=Action::Up)||
@@ -2058,8 +2069,9 @@ namespace winrt::FlyExplorer::implementation
                     pane.tabs[pane.active].snapshot().children.size());
                 FillFiles(completed.side);
                 UpdateFooterSummary();
-                StatusText().Text(
-                    L"추가 폴더 항목을 불러오지 못했습니다. 이미 불러온 항목은 유지됩니다.");
+                if(pageStatusOwner)
+                    StatusText().Text(
+                        L"추가 폴더 항목을 불러오지 못했습니다. 이미 불러온 항목은 유지됩니다.");
                 return;
             }
             if(completed.active&&!staleSearchPresentation&&historyStatusOwner){
@@ -2091,10 +2103,12 @@ namespace winrt::FlyExplorer::implementation
                 state.indexToComplete=false;
                 FillFiles(completed.side);
                 UpdateFooterSummary();
-                StatusText().Text(
-                    L"폴더 상태가 바뀌어 추가 페이지를 무시했습니다. 새로 고침 후 다시 시도하세요.");
+                if(pageStatusOwner)
+                    StatusText().Text(
+                        L"폴더 상태가 바뀌어 추가 페이지를 무시했습니다. 새로 고침 후 다시 시도하세요.");
                 return;
             }
+            if(continuation)return; // An inactive folder tab has no page status.
             if(!staleSearchPresentation&&historyStatusOwner)
                 StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
             if(completed.active)UpdateNavigationChrome();
@@ -2169,12 +2183,13 @@ namespace winrt::FlyExplorer::implementation
                 FillFiles(completed.side);
                 UpdateSelectionChrome();
                 UpdateFooterSummary();
-                StatusText().Text(
-                    completed.pageDirection==PageDirection::Backward?
-                    L"폴더의 이전 항목 창을 불러왔습니다.":
-                    snapshot.truncated?
-                    L"폴더의 다음 항목 페이지를 불러왔습니다.":
-                    L"폴더의 현재 스트리밍 항목을 불러왔습니다.");
+                if(pageStatusOwner)
+                    StatusText().Text(
+                        completed.pageDirection==PageDirection::Backward?
+                        L"폴더의 이전 항목 창을 불러왔습니다.":
+                        snapshot.truncated?
+                        L"폴더의 다음 항목 페이지를 불러왔습니다.":
+                        L"폴더의 현재 스트리밍 항목을 불러왔습니다.");
             }
             return;
         }
@@ -3012,8 +3027,9 @@ namespace winrt::FlyExplorer::implementation
         state.streamToComplete=false;
         const auto id=mShellNavigation->submitPreviousPage(
             ActiveWindowTab().model,side);
+        if(side!=ActiveWindowTab().model.activePane)return;
         if(id){
-            if(side==ActiveWindowTab().model.activePane)UpdateNavigationChrome();
+            UpdateNavigationChrome();
             StatusText().Text(L"폴더의 이전 항목 창을 불러오는 중입니다.");
         }else
             StatusText().Text(L"이전 항목 창을 불러올 수 없습니다.");
