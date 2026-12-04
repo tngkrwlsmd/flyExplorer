@@ -55,21 +55,21 @@ void MainWindow::OnFileInfoViewportSizeChanged(
         button.StartBringIntoView();
 }
 
+void MainWindow::SyncTextPreviewToggle() {
+    const auto& state=ActiveWindowTab();
+    const auto label=state.fileInfoPaneVisible&&state.textPreviewEnabled?
+        L"텍스트 미리보기 끄기":L"텍스트 미리보기 켜기";
+    TextPreviewToggleButton().Content(winrt::box_value(label));
+    Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
+        TextPreviewToggleButton(),label);
+}
+
 void MainWindow::OnToggleTextPreview(
     IInspectable const&,RoutedEventArgs const&) {
-    if(mClosing||!ActiveWindowTab().fileInfoPaneVisible)return;
-    mTextPreviewEnabled=!mTextPreviewEnabled;
-    TextPreviewToggleButton().Content(winrt::box_value(
-        mTextPreviewEnabled?L"텍스트 미리보기 끄기":L"텍스트 미리보기 켜기"));
-    Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
-        TextPreviewToggleButton(),
-        mTextPreviewEnabled?L"텍스트 미리보기 끄기":L"텍스트 미리보기 켜기");
-    if(!mTextPreviewEnabled){
-        CancelTextPreview();
-        TextPreviewBody().Text(L"");
-        TextPreviewStatus().Text(L"텍스트 미리보기는 꺼져 있습니다.");
-        return;
-    }
+    auto& state=ActiveWindowTab();
+    if(mClosing||!state.fileInfoPaneVisible)return;
+    state.textPreviewEnabled=!state.textPreviewEnabled;
+    SyncTextPreviewToggle();
     QueueTextPreview();
 }
 
@@ -79,10 +79,13 @@ void MainWindow::QueueTextPreview() {
     CancelTextPreview();
     if(mClosing)return;
     TextPreviewBody().Text(L"");
-    if(!mTextPreviewEnabled||!ActiveWindowTab().fileInfoPaneVisible)return;
+    auto const& state=ActiveWindowTab();
+    if(!state.textPreviewEnabled||!state.fileInfoPaneVisible){
+        TextPreviewStatus().Text(L"텍스트 미리보기는 꺼져 있습니다.");
+        return;
+    }
     TextPreviewStatus().Text(L"텍스트 파일 한 개를 선택하세요.");
     auto const windowIndex=mWorkspace.activeIndex();
-    auto const& state=ActiveWindowTab();
     const int side=state.model.activePane;
     if(side<0||side>1||(side==1&&!state.model.split))return;
     auto const& pane=state.model.panes[side];
@@ -158,7 +161,7 @@ void MainWindow::QueueTextPreview() {
         },
         [weak](fxfile::previewctrl::PreviewController::Completion result) {
             auto ui=weak.get();
-            if(!ui||ui->mClosing||!ui->mTextPreviewEnabled||
+            if(!ui||ui->mClosing||!ui->ActiveWindowTab().textPreviewEnabled||
                !ui->mTextPreviewController.accepts(result.ticket))return;
             auto const& key=result.ticket.key;
             if(ui->mWorkspace.activeIndex()+1!=key.window||

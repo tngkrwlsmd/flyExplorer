@@ -4496,13 +4496,8 @@ namespace winrt::FlyExplorer::implementation
         auto& state=ActiveWindowTab();
         state.fileInfoPaneVisible=!state.fileInfoPaneVisible;
         if(!state.fileInfoPaneVisible){
-            mTextPreviewEnabled=false;
+            state.textPreviewEnabled=false;
             CancelTextPreview();
-            TextPreviewBody().Text(L"");
-            TextPreviewStatus().Text(L"텍스트 미리보기는 기본적으로 꺼져 있습니다.");
-            TextPreviewToggleButton().Content(winrt::box_value(L"텍스트 미리보기 켜기"));
-            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
-                TextPreviewToggleButton(),L"텍스트 미리보기 켜기");
         }
         ApplyFileInfoPaneLayout();
         // The host Width is unchanged when the Details column expands.
@@ -4525,6 +4520,7 @@ namespace winrt::FlyExplorer::implementation
         FileInfoPane().Visibility(visible?Visibility::Visible:Visibility::Collapsed);
         FileInfoColumn().Width(GridLength{visible?260.0:0.0,GridUnitType::Pixel});
         fileBar()->SetFileInfoPaneState(visible);
+        SyncTextPreviewToggle();
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
             FileInfoToggleButton(),visible?
                 L"선택 항목 상세 정보 닫기":L"선택 항목 상세 정보 열기");

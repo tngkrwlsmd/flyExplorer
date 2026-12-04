@@ -301,7 +301,7 @@ namespace winrt::FlyExplorer::implementation
         fxfile::previewmetadata::FileMetadataController mFileMetadata{};
         fxfile::previewdetail::FileDetailController mFileDetails{};
         fxfile::previewctrl::PreviewController mTextPreviewController{};
-        bool mTextPreviewEnabled=false;
+        void SyncTextPreviewToggle();
         void QueueTextPreview();
         void CancelTextPreview() noexcept;
         void ScheduleFileMetadata(int side,bool force=false);

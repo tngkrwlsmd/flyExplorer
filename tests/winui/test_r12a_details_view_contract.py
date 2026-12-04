@@ -207,9 +207,9 @@ class R12aDetailsViewEntry(unittest.TestCase):
         self.assertNotIn("ViewTextPreviewAccessItem",xaml)
         self.assertNotIn("OpenPreviewFromViewMenu()",main)
         self.assertNotIn("OpenPreviewFromViewMenu()",preview)
-        self.assertIn("mTextPreviewEnabled=!mTextPreviewEnabled",preview)
+        self.assertIn("state.textPreviewEnabled=!state.textPreviewEnabled",preview)
         self.assertIn("if(!state.fileInfoPaneVisible){",main)
-        self.assertIn("mTextPreviewEnabled=false;",main)
+        self.assertIn("state.textPreviewEnabled=false;",main)
         self.assertIn("ApplyFileInfoPaneLayout();",main)
 
 if __name__=="__main__":

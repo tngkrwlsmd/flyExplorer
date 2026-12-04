@@ -1,5 +1,8 @@
 """F03: opt-in text UI bridge remains bounded and fails closed on stale panes."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -11,7 +14,45 @@ CONTROLLER=(APP/"preview_controller.cpp").read_text(encoding="utf-8")
 HEADER=(APP/"MainWindow.xaml.h").read_text(encoding="utf-8")
 XAML=(APP/"MainWindow.xaml").read_text(encoding="utf-8")
 
+def consent_excerpts(router, main, state):
+    local="bool textPreviewEnabled=false;" in state
+    toggle=router.index("void MainWindow::OnToggleTextPreview(")
+    actions=router[router.index("void MainWindow::SyncTextPreviewToggle(") if local else toggle:
+                   router.index("    auto const windowIndex=",toggle)]
+    actions+="    ++starts;\n}\n"
+    close=main.split("void MainWindow::OnToggleFileInfoPane(",1)[1].split(
+        "        ApplyFileInfoPaneLayout();",1)[0]
+    close=close.split("        if(!state.fileInfoPaneVisible){",1)[1].rsplit("        }",1)[0]
+    layout=main.split("void MainWindow::ApplyFileInfoPaneLayout()",1)[1].split(
+        "void MainWindow::UpdateFileInfoPane()",1)[0]
+    return local,{"actions":actions,"close":close,
+                  "layout":"SyncTextPreviewToggle();" if "SyncTextPreviewToggle();" in layout else "",
+                  "state":next((line for line in state.splitlines()
+                                if "bool textPreviewEnabled=false;" in line),"")}
+
+
 class F03WinUIControllerContract(unittest.TestCase):
+    def test_preview_never_inherits_consent_from_another_window_tab(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        state=(APP/"window_tab_state.h").read_text(encoding="utf-8")
+        local,excerpts=consent_excerpts(ROUTER,MAIN,state)
+        fixture=Path(__file__).with_name("native_preview_tab_consent.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-preview-consent-") as folder:
+            tmp=Path(folder)
+            for part,code in excerpts.items():
+                (tmp/f"preview-consent-{part}.inc").write_text(code,encoding="utf-8")
+            exe=tmp/"probe.exe"
+            args=[compiler,"-std=c++20","-I",str(tmp),str(fixture),"-o",str(exe)]
+            if local:
+                args.insert(1,"-DLOCAL_CONSENT")
+            result=subprocess.run(args,text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),7,result.stdout)
+
     def test_live_row_is_required_before_read_and_before_display(self):
         preview=(APP / "m24_preview.cpp").read_text(encoding="utf-8-sig")
         queue=preview.split("void MainWindow::QueueTextPreview()",1)[1]
@@ -25,12 +66,13 @@ class F03WinUIControllerContract(unittest.TestCase):
                         details.index("selected.Tag()"))
 
     def test_no_implicit_reads_in_existing_details_pane(self):
-        self.assertIn('mTextPreviewEnabled=false',HEADER)
+        self.assertIn('bool textPreviewEnabled=false',(APP/"window_tab_state.h").read_text(encoding="utf-8"))
+        self.assertNotIn('mTextPreviewEnabled',HEADER)
         self.assertIn('Click="OnToggleTextPreview"',XAML)
         self.assertIn('TextPreviewStatus',XAML)
         self.assertIn('TextPreviewBody',XAML)
-        self.assertIn('if(!mTextPreviewEnabled||!ActiveWindowTab().fileInfoPaneVisible)return;',ROUTER)
-        self.assertIn('mTextPreviewEnabled=!mTextPreviewEnabled',ROUTER)
+        self.assertIn('if(!state.textPreviewEnabled||!state.fileInfoPaneVisible){',ROUTER)
+        self.assertIn('state.textPreviewEnabled=!state.textPreviewEnabled',ROUTER)
         self.assertIn('QueueTextPreview();',MAIN)
         self.assertIn('mTextPreviewController.prepareForClose();',MAIN)
         self.assertIn('CancelTextPreview();',MAIN)
@@ -101,7 +143,7 @@ class F03WinUIControllerContract(unittest.TestCase):
         shortcut=ROUTER.split('void MainWindow::OnRevealTextPreview(',1)[1].split(
             'void MainWindow::OnToggleTextPreview(',1)[0]
         for forbidden in ('QueueTextPreview(', 'OnToggleTextPreview(',
-                          'mTextPreviewEnabled=', 'TextPreviewBody().Text(',
+                          'textPreviewEnabled=', 'TextPreviewBody().Text(',
                           'previewsupervisor::run(', 'GetFileAttributesExW('):
             self.assertNotIn(forbidden,shortcut)
         gui=(ROOT/"tests/winui/test_f03_preview_reveal_gui.py").read_text(
@@ -122,7 +164,7 @@ class F03WinUIControllerContract(unittest.TestCase):
         self.assertIn('FocusState()!=FocusState::Unfocused',handler)
         self.assertIn('button.StartBringIntoView();',handler)
         for forbidden in ('QueueTextPreview(', 'OnToggleTextPreview(',
-                          'mTextPreviewEnabled=', 'button.Focus(', 'ReadFile('):
+                          'textPreviewEnabled=', 'button.Focus(', 'ReadFile('):
             self.assertNotIn(forbidden,handler)
 
     def test_build_and_xaml_structure(self):

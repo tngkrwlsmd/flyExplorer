@@ -144,7 +144,7 @@ class ShortcutSemanticsContract(unittest.TestCase):
                         command.index("OnRevealTextPreview(nullptr,nullptr)"))
         self.assertEqual(command.count("UpdateLayout()"), 1)
         for token in ("TryEnqueue(", "std::thread", "QueueTextPreview(",
-                      "mTextPreviewEnabled=", "Sleep("):
+                      "textPreviewEnabled=", "Sleep("):
             self.assertNotIn(token, command)
 
     def test_f11_uses_window_state_and_ignores_held_key_repeats(self):
@@ -197,13 +197,13 @@ class ShortcutSemanticsContract(unittest.TestCase):
                       "view.Focus(Microsoft::UI::Xaml::FocusState::Keyboard)",
                       "args.Handled(true)"):
             self.assertIn(token, handler)
-        for forbidden in ("OnToggleTextPreview(", "mTextPreviewEnabled=",
+        for forbidden in ("OnToggleTextPreview(", "textPreviewEnabled=",
                           "QueueTextPreview(", "ReadFile(", "PersistPreferences("):
             self.assertNotIn(forbidden, handler)
         close = window.split("void MainWindow::OnToggleFileInfoPane(", 1)[1].split(
             "void MainWindow::ApplyFileInfoPaneLayout()", 1
         )[0]
-        self.assertIn("if(!state.fileInfoPaneVisible){ mTextPreviewEnabled=false; CancelTextPreview();", close)
+        self.assertIn("if(!state.fileInfoPaneVisible){ state.textPreviewEnabled=false; CancelTextPreview();", close)
 
     def test_ctrl_wheel_steps_existing_hovered_pane_view_owner(self):
         window = compact(WINDOW.read_text(encoding="utf-8"))
