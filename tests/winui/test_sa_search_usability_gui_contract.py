@@ -93,6 +93,39 @@ class SearchUsabilityGuiContract(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "not owned"):
             _owned(window, 42)
 
+
+    def test_owned_scroll_waits_for_its_layout_before_probing_next_position(self):
+        from test_sa_search_usability_gui import _scroll_to_owned
+
+        pid=41
+        frame={"requested":0,"current":0}
+        def set_percent(horizontal,percent):
+            self.assertEqual(horizontal,-1)
+            frame["requested"]=percent
+
+        scroll=SimpleNamespace(SetScrollPercent=Mock(side_effect=set_percent))
+        control=SimpleNamespace(element_info=SimpleNamespace(process_id=pid))
+        def element(name):
+            self.assertEqual(name,"SearchLocateButton")
+            return SimpleNamespace(
+                exists=lambda **kw: frame["current"]==100,
+                is_visible=lambda: frame["current"]==100,
+                wrapper_object=lambda: control)
+        def eventually(check, message, _timeout):
+            for _ in range(24):
+                result=check()
+                if result:
+                    return result
+                frame["current"]=frame["requested"]
+            raise AssertionError(message)
+
+        args=("SearchLocateButton",element,scroll,pid,eventually)
+        self.assertIs(_scroll_to_owned(*args),control)
+        scroll.SetScrollPercent.assert_called_once_with(-1,100)
+        control.element_info.process_id=42
+        with self.assertRaisesRegex(AssertionError,"not owned"):
+            _scroll_to_owned(*args)
+
     def test_search_only_does_not_use_global_input(self):
         gui = ast.parse(src("tests/winui/test_sa_search_usability_gui.py"))
         forbidden = {"focus", "set_focus", "click_input", "type_keys",

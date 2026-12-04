@@ -35,6 +35,31 @@ def _select_combo_item(combo, expected_pid, name, eventually):
             pattern.Collapse()
 
 
+def _scroll_to_owned(name, element, scroll, expected_pid, eventually):
+    # Only scroll this test-owned flyExplorer SearchPanel. Do not resize
+    # another window, change global settings or bypass real GUI controls.
+    positions=iter(range(100,-1,-10))
+    settle=0
+
+    def probe():
+        nonlocal settle
+        candidate=element(name)
+        if candidate.exists(timeout=.15) and candidate.is_visible():
+            return _owned(candidate.wrapper_object(), expected_pid)
+        if settle:
+            settle-=1
+            return None
+        percent=next(positions,None)
+        if percent is not None:
+            scroll.SetScrollPercent(-1, percent)
+            # ScrollPattern returns before the layout and UIA tree are ready.
+            # Re-resolve this control across bounded polls before moving away.
+            settle=1
+        return None
+
+    return eventually(probe,"SA control is unreachable after owned panel scroll: "+name,8)
+
+
 def run(*, win, element, expected_pid, eventually, left, right, owned):
     left, right = Path(left), Path(right)
     assert left.is_relative_to(owned) and right.is_relative_to(owned)
@@ -68,14 +93,7 @@ def run(*, win, element, expected_pid, eventually, left, right, owned):
     assert scroll.CurrentVerticallyScrollable, "SA search panel has no vertical scrollbar"
 
     def scroll_to(name):
-        # Only scroll this test-owned flyExplorer SearchPanel. Do not resize
-        # another window, change global settings or bypass real GUI controls.
-        for percent in (100, 80, 60, 40, 20, 0):
-            scroll.SetScrollPercent(-1, percent)
-            candidate = element(name)
-            if candidate.exists(timeout=.2) and candidate.is_visible():
-                return _owned(candidate.wrapper_object(), expected_pid)
-        raise AssertionError("SA control is unreachable after owned panel scroll: " + name)
+        return _scroll_to_owned(name, element, scroll, expected_pid, eventually)
 
     def results():
         return [row for row in scroll_to("SearchMatches").descendants(
