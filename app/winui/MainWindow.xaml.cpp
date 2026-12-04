@@ -4501,6 +4501,7 @@ namespace winrt::FlyExplorer::implementation
         UpdateSelectionChrome();
         UpdateFooterSummary();
         Title(L"flyExplorer · "+hstring(WindowTabLabel(ActiveWindowTab())));
+        if(changed)RefreshWindowTabs();
         QueueTextPreview();
     }
     void MainWindow::UpdateActivePaneChrome()
