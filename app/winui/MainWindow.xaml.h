@@ -445,6 +445,8 @@ namespace winrt::FlyExplorer::implementation
         bool mPopulatingBookmarks=false;
         bool mBookmarkStoreLoaded=false;
         bool EnsureBookmarkStoreWritable();
+        IInspectable mBookmarkEditorItem{nullptr};
+        bool BookmarkEditorMatchesSelection(int selected);
         void InitializeBookmarks();
         bool OpenBookmarkFolder(std::wstring const& path);
         void RefreshBookmarks();

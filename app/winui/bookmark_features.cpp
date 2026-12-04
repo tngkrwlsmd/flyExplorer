@@ -121,6 +121,7 @@ void MainWindow::RefreshBookmarkManager(int selected)
     } guard(mPopulatingBookmarks);
 
     auto comboItems = BookmarkManagerBox().Items();
+    mBookmarkEditorItem = nullptr;
     comboItems.Clear();
     for (auto const& item : mBookmarks.items()) {
         ComboBoxItem row;
@@ -140,6 +141,7 @@ void MainWindow::RefreshBookmarkManager(int selected)
         static_cast<std::size_t>(selected) >= mBookmarks.items().size())
         selected = 0;
     BookmarkManagerBox().SelectedIndex(selected);
+    mBookmarkEditorItem = BookmarkManagerBox().SelectedItem();
     auto const& item = mBookmarks.items()[static_cast<std::size_t>(selected)];
     BookmarkNameEdit().Text(hstring(item.name));
     BookmarkSelectedPathText().Text(hstring(item.path));
@@ -206,19 +208,39 @@ void MainWindow::OnToggleBookmarks(
 }
 
 void MainWindow::OnBookmarkSelectionChanged(
-    IInspectable const&, SelectionChangedEventArgs const&)
+    IInspectable const&, SelectionChangedEventArgs const& args)
 {
-    if (mPopulatingBookmarks) return;
-    const int selected = BookmarkManagerBox().SelectedIndex();
+    if (mClosing || mPopulatingBookmarks) return;
+    const auto box = BookmarkManagerBox();
+    const int selected = box.SelectedIndex();
+    const auto rows = box.Items();
     if (selected < 0 ||
-        static_cast<std::size_t>(selected) >= mBookmarks.items().size()) {
-        BookmarkNameEdit().Text(L"");
-        BookmarkSelectedPathText().Text(L"선택한 북마크가 없습니다.");
-        return;
-    }
+        static_cast<std::size_t>(selected) >= mBookmarks.items().size() ||
+        static_cast<std::uint32_t>(selected) >= rows.Size()) return;
+
+    const auto current = box.SelectedItem();
+    const auto added = args.AddedItems();
+    if (!current || current != rows.GetAt(static_cast<std::uint32_t>(selected)) ||
+        added.Size() != 1 || added.GetAt(0) != current ||
+        current == mBookmarkEditorItem) return;
+
+    mBookmarkEditorItem = current;
     auto const& item = mBookmarks.items()[static_cast<std::size_t>(selected)];
     BookmarkNameEdit().Text(hstring(item.name));
     BookmarkSelectedPathText().Text(hstring(item.path));
+}
+
+bool MainWindow::BookmarkEditorMatchesSelection(int selected)
+{
+    if (mClosing || mPopulatingBookmarks || selected < 0 ||
+        static_cast<std::size_t>(selected) >= mBookmarks.items().size()) return false;
+
+    const auto box = BookmarkManagerBox();
+    const auto rows = box.Items();
+    const auto current = box.SelectedItem();
+    const auto index = static_cast<std::uint32_t>(selected);
+    return index < rows.Size() && current && current == rows.GetAt(index) &&
+        current == mBookmarkEditorItem;
 }
 
 void MainWindow::OnRenameBookmark(
@@ -226,8 +248,8 @@ void MainWindow::OnRenameBookmark(
 {
     if (!EnsureBookmarkStoreWritable()) return;
     const int selected = BookmarkManagerBox().SelectedIndex();
-    if (selected < 0) {
-        StatusText().Text(L"이름을 바꿀 북마크를 선택하세요.");
+    if (!BookmarkEditorMatchesSelection(selected)) {
+        StatusText().Text(L"이름을 바꿀 북마크를 확인하고 다시 시도하세요.");
         return;
     }
     auto backup = mBookmarks;
@@ -254,8 +276,8 @@ void MainWindow::OnDeleteBookmark(
 {
     if (!EnsureBookmarkStoreWritable()) return;
     const int selected = BookmarkManagerBox().SelectedIndex();
-    if (selected < 0) {
-        StatusText().Text(L"삭제할 북마크를 선택하세요.");
+    if (!BookmarkEditorMatchesSelection(selected)) {
+        StatusText().Text(L"삭제할 북마크를 확인하고 다시 시도하세요.");
         return;
     }
     auto backup = mBookmarks;

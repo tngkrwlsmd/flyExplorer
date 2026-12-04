@@ -14,12 +14,12 @@ def read(path):
 def recovery_handlers(source):
     slices=(("void MainWindow::InitializeBookmarks()", "bool MainWindow::OpenBookmarkFolder("),
             ("void MainWindow::OnAddBookmark(", "void MainWindow::OnToggleBookmarks("),
-            ("void MainWindow::OnRenameBookmark(", "} // namespace winrt::"))
+            ("void MainWindow::OnBookmarkSelectionChanged(", "} // namespace winrt::"))
     return "\n".join(source[source.index(a):source.index(b,source.index(a))] for a,b in slices)
 
 
 class BookmarkContracts(unittest.TestCase):
-    def test_repaired_store_is_reloaded_before_any_bookmark_mutation(self):
+    def test_bookmark_mutations_require_recovered_store_and_current_editor(self):
         compiler=shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
@@ -35,7 +35,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),8,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),16,result.stdout)
 
     def test_native_store_is_built_into_product(self):
         project = read(APP / "flyExplorer.project-template.xml")
