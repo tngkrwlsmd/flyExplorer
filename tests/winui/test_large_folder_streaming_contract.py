@@ -11,6 +11,25 @@ def read(path):
     return (ROOT/path).read_text(encoding="utf-8-sig")
 
 class LargeFolderStreamingContracts(unittest.TestCase):
+    def test_footer_does_not_mistake_indexed_prefix_for_complete_folder(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("app/winui/MainWindow.xaml.cpp")
+        start=main.index("    void MainWindow::UpdateFooterSummary()")
+        end=main.index("    void MainWindow::QueueSelectionPresentationUpdate()",start)
+        fixture=Path(__file__).with_name("native_footer_folder_count.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-footer-count-") as tmp:
+            root=Path(tmp)
+            (root/"footer-count.inc").write_text(main[start:end],encoding="utf-8")
+            exe=root/"probe.exe"
+            result=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                   "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),10)
+
     def test_background_page_still_settles_without_overwriting_the_active_status(self):
         compiler=shutil.which("g++")
         if not compiler:
@@ -133,7 +152,6 @@ class LargeFolderStreamingContracts(unittest.TestCase):
         self.assertIn("session.indexedFrontier()==snapshot.nextOffset",main)
         self.assertIn("state.indexedNameSort=state.sortMode<=1",main)
         self.assertIn("const bool indexedComplete=",main)
-        self.assertIn("if(indexedComplete)incomplete=false",main)
         self.assertIn("bool indexedNameSort=false",state)
         self.assertIn("bool indexedMetadataSort=false",state)
         self.assertIn("kMaxIndexedMetadataEntries",main)

@@ -4673,12 +4673,12 @@ namespace winrt::FlyExplorer::implementation
         bool incomplete=snapshot.truncated;
         if(state.visibleRoute==pane.routeIds[pane.active]&&state.visibleTab==pane.active){
             const auto& session=pane.tabs[pane.active];
+            // The index can cover every loaded entry without covering the folder.
             const bool indexedComplete=
-                state.indexedNameProjection&&!state.indexToComplete&&
-                session.indexedFrontier()==snapshot.nextOffset;
+                !snapshot.truncated&&state.indexedNameProjection&&
+                !state.indexToComplete&&session.indexedFrontier()==snapshot.nextOffset;
             if(state.filenameFilter.empty()){
                 count=snapshot.nextOffset;
-                if(indexedComplete)incomplete=false;
             }else{
                 count=state.matchedFilterCount;
                 incomplete=indexedComplete?false:
