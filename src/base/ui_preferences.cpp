@@ -26,28 +26,38 @@ std::string text3(Theme theme,int view,int address,int search){
 }
 }
 std::wstring privatePath(){auto dir=directory();return dir.empty()?L"":dir+L"\\ui-preferences-v1.txt";}
-bool load(Preferences& out) noexcept{
+namespace {
+enum class ReadState { Missing, Valid, Unreadable };
+ReadState readPreferences(std::wstring const& path, Preferences& out){
  out=Preferences{};
- const auto path=privatePath();if(path.empty())return false;
+ if(path.empty())return ReadState::Unreadable;
  HANDLE h=::CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
- if(h==INVALID_HANDLE_VALUE)return false;
- LARGE_INTEGER length{};if(!::GetFileSizeEx(h,&length)||length.QuadPart<24||length.QuadPart>512){::CloseHandle(h);return false;}
+ if(h==INVALID_HANDLE_VALUE){
+  const auto error=::GetLastError();
+  return error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND?
+      ReadState::Missing:ReadState::Unreadable;
+ }
+ LARGE_INTEGER length{};if(!::GetFileSizeEx(h,&length)||length.QuadPart<24||length.QuadPart>512){::CloseHandle(h);return ReadState::Unreadable;}
  char bytes[513]{};DWORD read=0;const bool ok=::ReadFile(h,bytes,static_cast<DWORD>(length.QuadPart),&read,nullptr)!=FALSE;::CloseHandle(h);
- if(!ok||read!=length.QuadPart)return false;std::string data(bytes,read);
+ if(!ok||read!=length.QuadPart)return ReadState::Unreadable;std::string data(bytes,read);
  const std::array<Theme,3> themes{{Theme::System,Theme::Light,Theme::Dark}};
- for(auto theme:themes){if(data==legacyText(theme)){out.theme=theme;out.defaultViewMode=0;return true;}}
+ for(auto theme:themes){if(data==legacyText(theme)){out.theme=theme;out.defaultViewMode=0;return ReadState::Valid;}}
  for(auto theme:themes)for(int view=0;view<8;++view){
-  if(data==text(theme,view)){out.theme=theme;out.defaultViewMode=view;return true;}
+  if(data==text(theme,view)){out.theme=theme;out.defaultViewMode=view;return ReadState::Valid;}
   for(int address=0;address<kFocusShortcutCount;++address)
    for(int search=0;search<kFocusShortcutCount;++search){
    if(!validFocusShortcuts(address,search))continue;
    if(data==text3(theme,view,address,search)){
     out.theme=theme;out.defaultViewMode=view;
-    out.addressShortcut=address;out.searchShortcut=search;return true;
+    out.addressShortcut=address;out.searchShortcut=search;return ReadState::Valid;
    }
   }
  }
- return false;
+ return ReadState::Unreadable;
+}
+}
+bool load(Preferences& out) noexcept{
+ return readPreferences(privatePath(),out)==ReadState::Valid;
 }
 bool save(Preferences const& pref) noexcept {
  if(pref.language!=L"ko-KR"||pref.defaultViewMode<0||pref.defaultViewMode>7)return false;
@@ -62,7 +72,17 @@ bool save(Preferences const& pref) noexcept {
  const auto body=text3(pref.theme,pref.defaultViewMode,pref.addressShortcut,pref.searchShortcut);DWORD written=0;
  bool good=::WriteFile(h,body.data(),static_cast<DWORD>(body.size()),&written,nullptr)!=FALSE&&written==body.size();
  if(good)good=::FlushFileBuffers(h)!=FALSE;if(!::CloseHandle(h))good=false;
- if(good){auto dest=privatePath();good=::MoveFileExW(temporary,dest.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=FALSE;}
+ if(good){
+  const auto dest=dir+L"\\ui-preferences-v1.txt";
+  Preferences previous;
+  const auto existing=readPreferences(dest,previous);
+  // A failed read is not equivalent to a missing file. Never replace it.
+  if(existing==ReadState::Unreadable)good=false;
+  else if(existing==ReadState::Missing)
+   good=::MoveFileExW(temporary,dest.c_str(),MOVEFILE_WRITE_THROUGH)!=FALSE;
+  else
+   good=::MoveFileExW(temporary,dest.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=FALSE;
+ }
  if(!good)::DeleteFileW(temporary);return good;
 }
 }

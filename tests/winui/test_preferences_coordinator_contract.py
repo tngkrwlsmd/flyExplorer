@@ -1,5 +1,8 @@
 """Preferences coordinator ownership and async persistence contracts."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 R=Path(__file__).resolve().parents[2]
@@ -51,6 +54,23 @@ class PreferencesCoordinatorContract(unittest.TestCase):
         self.assertIn("text3(pref.theme,pref.defaultViewMode",writer)
         self.assertNotIn('expected=b"schema=2',harness)
         self.assertNotIn('light_expected=b"schema=2',harness)
+
+    def test_preferences_save_does_not_replace_an_unreadable_profile(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        base=R/"src/base"
+        fixture=Path(__file__).with_name("ui_preferences_save_fixture")
+        with tempfile.TemporaryDirectory(prefix="fly-preferences-save-") as tmp:
+            exe=Path(tmp)/"probe.exe"
+            build=subprocess.run(
+                [compiler,"-std=c++20","-I",str(fixture),"-I",str(base),
+                 str(base/"ui_preferences.cpp"),str(fixture/"probe.cpp"),"-o",str(exe)],
+                text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),6)
 
     def test_private_preferences_store_is_korean_default_atomic_and_legacy_isolated(self):
         body=(R/"src/base/ui_preferences.cpp").read_text(encoding="utf-8-sig")
