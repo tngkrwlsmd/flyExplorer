@@ -502,6 +502,12 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
    StatusText().Text(L"이 파일 작업은 일반 파일 또는 폴더만 지원합니다.");
    return;
   }
+  if(!fxfile::nameedit::sameRenderedSource(
+      ActiveWindowTab().fileLists[side],pane.tabs[tab].snapshot().parsingName,
+      logical,indexed->parsingName)){
+   StatusText().Text(L"목록이 변경됐습니다. 작업할 파일 또는 폴더를 다시 선택하세요.");
+   return;
+  }
   renameFolder=indexed->isFolder();
   renameSource=indexed->parsingName;
   try{initial=std::filesystem::path(
@@ -621,7 +627,10 @@ void MainWindow::ExecuteFileCommand(fxfile::filecommand::Kind kind){
      }
      // Selection can change while the filename box holds keyboard focus.
      // Never rename an unrelated new selection using the old edit text.
-     if(!fxfile::nameedit::sameRenameSource(
+     if(!fxfile::nameedit::sameRenderedSource(
+         ActiveWindowTab().fileLists[side],pane.tabs[tab].snapshot().parsingName,
+         logical,indexed->parsingName)||
+        !fxfile::nameedit::sameRenameSource(
          mPendingNameEdit->source,indexed->parsingName)){
          mPendingNameEdit.reset();
          fileBar()->EndNameEdit();

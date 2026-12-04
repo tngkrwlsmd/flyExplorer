@@ -1,5 +1,8 @@
 """Source-level contract for F2 rename selection without changing filesystem operations."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -46,6 +49,26 @@ class RenameSelectionContract(unittest.TestCase):
         self.assertIn("hstring const& initial,bool isFolder", header)
         self.assertNotIn("std::filesystem::path(initial).extension()", commands)
 
+    def test_file_name_edit_rejects_a_reused_logical_id(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        header=ROOT/"src/base/name_edit_guard.h"
+        has_guard="bool sameRenderedSource(" in header.read_text(encoding="utf-8")
+        fixture=Path(__file__).with_name("native_name_edit_rendered_path.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-name-edit-rendered-") as tmp:
+            root=Path(tmp)
+            (root/"name-edit-rendered.inc").write_text(
+                f"#define FLY_HAS_RENDERED_NAME_GUARD {int(has_guard)}\n"
+                f'#include "{header.as_posix()}"\n',encoding="utf-8")
+            exe=root/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                  "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),8)
+
     def test_name_command_resolves_selected_index_only_in_the_live_list(self):
         commands=(APP / "m21_commands.cpp").read_text(encoding="utf-8-sig")
         guard, remainder=commands.split("bool MainWindow::IsCurrentFileListSelection(",1)[1].split(
@@ -61,6 +84,12 @@ class RenameSelectionContract(unittest.TestCase):
         for body in (start,submit):
             check=body.index("if(!IsCurrentFileListSelection(side,view,picked))")
             self.assertLess(check,body.index("pane.tabs[tab].indexedItem("))
+            self.assertLess(body.index("pane.tabs[tab].indexedItem("),
+                            body.index("fxfile::nameedit::sameRenderedSource("))
+        self.assertLess(start.index("fxfile::nameedit::sameRenderedSource("),
+                        start.index("renameSource=indexed->parsingName;"))
+        self.assertLess(submit.index("fxfile::nameedit::sameRenderedSource("),
+                        submit.index("request.source=mPendingNameEdit->source;"))
         rejected=submit.split("if(!IsCurrentFileListSelection(side,view,picked)){",1)[1].split(
             "const auto row=",1)[0]
         self.assertLess(rejected.index("fileBar()->EndNameEdit();"),rejected.index("return;"))
