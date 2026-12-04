@@ -1,0 +1,92 @@
+// Real window mutation handlers, with simulated access recovery and no disk I/O.
+#include <functional>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+using IInspectable=int;
+using RoutedEventArgs=int;
+namespace fxfile::searchpresets {
+enum class MutationResult{Applied,Duplicate,Full,Invalid};
+struct Preset{std::wstring name;};
+}
+namespace fxfile::preview {
+enum class SearchQueryValidation{Valid,Invalid};
+SearchQueryValidation validateSearchQuery(fxfile::searchpresets::Preset const& p){
+    return p.name.empty()?SearchQueryValidation::Invalid:SearchQueryValidation::Valid;
+}
+}
+auto queryFromPreset(fxfile::searchpresets::Preset const& p){return p;}
+
+struct MainWindow {
+    using Preset=fxfile::searchpresets::Preset;
+    using Result=fxfile::searchpresets::MutationResult;
+    struct Disk {bool readable=false;int writes=0;std::vector<Preset> items{{L"existing"}};} disk;
+    struct Store {
+        Disk* disk;
+        std::vector<Preset> values;
+        bool load(){if(!disk->readable)return false;values=disk->items;return true;}
+        bool save(){if(!disk->readable)return false;++disk->writes;disk->items=values;return true;}
+        auto const& items()const{return values;}
+        Result add(Preset p){values.push_back(std::move(p));return Result::Applied;}
+        Result update(std::size_t i,Preset p){
+            if(i>=values.size())return Result::Invalid;
+            values[i]=std::move(p);return Result::Applied;
+        }
+        bool erase(std::size_t i){
+            if(i>=values.size())return false;
+            values.erase(values.begin()+i);return true;
+        }
+    } mSearchPresets{&disk};
+    struct Box{
+        int index=-1;
+        std::wstring text;
+        void Text(wchar_t const* value){text=value;}
+        int SelectedIndex()const{return index;}
+    } box,status;
+    bool mClosing=false,mPopulatingSearchPresets=false,mSearchPresetStoreLoaded=false;
+    bool EnsureSearchPresetStoreWritable();
+    void InitializeSearchPresets();
+    void OnSaveSearchPreset(IInspectable const&,RoutedEventArgs const&);
+    void OnDeleteSearchPreset(IInspectable const&,RoutedEventArgs const&);
+    Box& SearchPresetBox(){return box;}
+    Box& StatusText(){return status;}
+    Preset SearchPresetFromUi(){return {box.text};}
+    void RefreshSearchPresetManager(int index,bool selectFirst=true){
+        const auto& items=mSearchPresets.items();
+        box.index=items.empty()||(!selectFirst&&index<0)?-1:index<0?0:index;
+        box.text=box.index>=0?items.at(static_cast<std::size_t>(box.index)).name:L"";
+    }
+};
+
+#include "search-preset-mutations.inc"
+
+int main(){
+    int failures=0;
+    for(int i=0;i<7;++i){
+        MainWindow w;
+        if(i==3||i==4)w.disk.readable=true;
+        w.InitializeSearchPresets();
+        if(i!=2)w.disk.readable=true;
+        if(i==5)w.mClosing=true;
+        if(i==6)w.mPopulatingSearchPresets=true;
+        w.box.text=L"new";
+        if(i==1||i==4)w.OnDeleteSearchPreset(0,0);else w.OnSaveSearchPreset(0,0);
+        const auto& disk=w.disk;
+        const auto unchanged=disk.writes==0&&disk.items.size()==1&&disk.items[0].name==L"existing";
+        bool ok=false;
+        if(i==0||i==1){
+            ok=unchanged&&w.mSearchPresets.items().size()==1&&w.box.index==-1&&w.box.text.empty();
+            if(i==0){
+                w.box.text=L"new";
+                w.OnSaveSearchPreset(0,0);
+                ok=ok&&disk.writes==1&&disk.items.size()==2&&disk.items[0].name==L"existing"&&disk.items[1].name==L"new";
+            }
+        }else if(i==3)ok=disk.writes==1&&disk.items.size()==1&&disk.items[0].name==L"new";
+        else if(i==4)ok=disk.writes==1&&disk.items.empty();
+        else ok=unchanged&&w.mSearchPresets.items().empty();
+        std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failures+=!ok;
+    }
+    return failures?1:0;
+}

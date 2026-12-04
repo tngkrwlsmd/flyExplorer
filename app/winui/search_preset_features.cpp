@@ -37,11 +37,29 @@ fxfile::preview::SearchQuery queryFromPreset(
 
 void MainWindow::InitializeSearchPresets()
 {
-    const bool loaded=mSearchPresets.load();
+    mSearchPresetStoreLoaded=mSearchPresets.load();
     RefreshSearchPresetManager(-1);
-    if(!loaded)
+    if(!mSearchPresetStoreLoaded)
         StatusText().Text(
             L"저장된 검색 조건 파일이 손상되어 기존 조건을 불러오지 않았습니다.");
+}
+
+bool MainWindow::EnsureSearchPresetStoreWritable()
+{
+    if(mClosing||mPopulatingSearchPresets)return false;
+    if(mSearchPresetStoreLoaded)return true;
+
+    // A repaired file can pass save() validation even though the UI never
+    // loaded its contents. Reload it before permitting another edit.
+    mSearchPresetStoreLoaded=mSearchPresets.load();
+    if(!mSearchPresetStoreLoaded){
+        StatusText().Text(L"기존 검색 조건을 읽을 수 없어 변경하지 않았습니다.");
+        return false;
+    }
+
+    RefreshSearchPresetManager(-1,false);
+    StatusText().Text(L"기존 검색 조건을 다시 불러왔습니다. 대상을 확인하고 다시 시도하세요.");
+    return false;
 }
 
 fxfile::searchpresets::Preset MainWindow::SearchPresetFromUi()
@@ -82,7 +100,7 @@ void MainWindow::ApplySearchPresetToUi(
     SearchTargetBox().SelectedIndex((std::clamp)(p.kind,0,2));
 }
 
-void MainWindow::RefreshSearchPresetManager(int selected)
+void MainWindow::RefreshSearchPresetManager(int selected,bool selectFirst)
 {
     struct Guard final{
         bool& value;
@@ -97,7 +115,7 @@ void MainWindow::RefreshSearchPresetManager(int selected)
         item.Content(box_value(hstring(p.name)));
         rows.Append(item);
     }
-    if(mSearchPresets.items().empty()){
+    if(mSearchPresets.items().empty()||(!selectFirst&&selected<0)){
         SearchPresetBox().SelectedIndex(-1);
         SearchPresetNameBox().Text(L"");
         return;
@@ -143,6 +161,7 @@ void MainWindow::OnNewSearchPreset(
 void MainWindow::OnSaveSearchPreset(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(!EnsureSearchPresetStoreWritable())return;
     auto value=SearchPresetFromUi();
     const auto validation=fxfile::preview::validateSearchQuery(
         queryFromPreset(value));
@@ -198,6 +217,7 @@ void MainWindow::OnApplySearchPreset(
 void MainWindow::OnDeleteSearchPreset(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(!EnsureSearchPresetStoreWritable())return;
     const int selected=SearchPresetBox().SelectedIndex();
     if(selected<0){
         StatusText().Text(L"삭제할 검색 조건 세트를 선택하세요.");

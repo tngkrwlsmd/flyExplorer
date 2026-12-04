@@ -532,6 +532,33 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("if(ActiveWindowTab().model.activePane!=1)ActivatePane(1);",
                       main)
 
+    def test_search_preset_write_requires_a_successfully_read_model(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=src("app/winui/search_preset_features.cpp")
+
+        def section(start,end):
+            index=code.index(start)
+            return code[index:code.index(end,index)]
+
+        handlers=section("void MainWindow::InitializeSearchPresets(",
+                         "fxfile::searchpresets::Preset MainWindow::SearchPresetFromUi(")
+        handlers+=section("void MainWindow::OnSaveSearchPreset(",
+                          "void MainWindow::OnApplySearchPreset(")
+        handlers+=section("void MainWindow::OnDeleteSearchPreset(","} // namespace winrt::")
+        fixture=Path(__file__).with_name("native_search_preset_store_mutation.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-search-preset-mutation-") as tmp:
+            root=Path(tmp)
+            (root/"search-preset-mutations.inc").write_text(handlers,encoding="utf-8")
+            exe=root/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),
+                                  "-o",str(exe)],text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),7)
+
     def test_stale_preset_selection_event_cannot_apply_the_current_index(self):
         compiler = shutil.which("g++")
         if not compiler:
