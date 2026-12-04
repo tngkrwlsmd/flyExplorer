@@ -1,3 +1,128 @@
+# 2026-12-04 — 현재 개발 목표·작업 대기열 (후속 개발의 진입점)
+
+**기준:** 공개 `main` `fb1c32746c4e3143754ea8301188197ffeca63e5`에서 저장소의 현행 코드, 최근 커밋, [개발 현황](CURRENT_STATUS.md), [아키텍처](ARCHITECTURE.md), [Explorer 요구사항](EXPLORER_PARITY_REQUIREMENTS.md), [2026-11-11 감사](REPOSITORY_REVIEW_20261111.md)를 대조해 작성한 계획이다. 이전 대화 없이도 다음 작업을 선정할 수 있도록 실제 구현·검증의 경계와 완료 기준을 정리했다. 아래 날짜별 기록은 해당 시점의 이력이며 이 대기열보다 우선하지 않는다. 전체 소스의 모든 함수에 대한 전수 검사나 신규 Windows 실기 검증을 수행한 것은 아니다.
+
+## 제품 방향 및 작업 상태 판정
+
+- 개인용 Windows 11 파일 관리자. WinUI 3/C++/WinRT, 듀얼 패널 및 WindowTab→좌우 Pane→PaneTab 구조를 유지한다. Windows Shell의 공개 기능을 재사용한다. 전체 Explorer 복제나 공개 배포는 목표가 아니다.
+- `P0`은 사용자 데이터·작업 대상·운영 안전, `P1`은 재현 가능한 결함과 의미 있는 안정성 검증, `P2`는 측정된 성능/사용성, `P3`는 별도 선택이 필요한 기능, `P4`는 유지보수다. 순위는 작업 필요성이지 결함 확정 판정이나 실행 승인 자체가 아니다.
+- **수정**: 현행 코드/문서에서 문제를 확인해 수정할 수 있는 단위. **확인**: 구현은 있으며 아직 수용되지 않은 경계만 검토한다. **조건부**: 재현 증거·필요성·안전한 환경을 확보할 때만 실행한다. **결정**: 정책·기능 확장의 선택/승인이 선행되어야 한다. **완료(한정)**: 해당 소스·환경·사례의 증거로 수용했으며 동일 사례를 반복하지 않는다. 미검증은 제품 결함이 아니다.
+- 아래 `Bxx` ID는 이 대기열의 작업 묶음이다. 기존 G/R/EP/PX/M/F/SA 번호는 원래 의미와 증거를 유지하며 서로 다른 항목을 덮어쓰지 않는다. 하나의 묶음에서 한 동작과 실제 의존성만 선정한다.
+
+## 완료 상태로 보존할 기준선 (재구현 금지)
+
+| 분야 | 현재 확인된 구현·수용 범위 | 재개 시 주의 |
+| --- | --- | --- |
+| 브랜치 | `60a64e46`에서 11월 7일의 검색/최근 파일/실패 증거 수집 작업 세 개를 통합했다. 원격 비기본 브랜치 세 개는 삭제되어 기준 조회 시 `main`만 남았다. | 이전 브랜치 비교·미통합·정리 보류 문장은 당시 이력이다. 다시 병합하거나 작업 브랜치를 생성하지 않는다. |
+| 공통 제품 | `cb923da7`의 [전체 통합 GUI #44872332369](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/44872332369), [Dark #44873215288](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/44873215288), [Light #44873428640](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/44873428640)에서 실제 화면 26개(96 DPI, 소유 창 1160×680 한정)를 수용했다. | 이 증거가 최신 커밋 전체의 Release·GUI·픽셀 PASS라는 뜻은 아니다. 바뀐 부분만 근거를 갱신한다. |
+| 탐색/탭/목록 | 기본 탐색, 2단계 탭, 8종 보기(R03), 정렬/분류, 필터, 주요 단축키, 탭 X, 상세/미리보기 창 진입(R12/R48) 한정 수용. `9710a0b7` Ctrl+A 소유권, `354dc7d3` 부분 로드 수의 `+` 유지, `8f842c65` 목록 재구성 시 현재 행만 선택 복원 등의 코드·회귀 추가. | 최신 수정의 Windows 실기 수용은 별도 증거를 확인한다. 기존 동일 사례를 신규 기능으로 재등록하지 않는다. |
+| 검색/주소 | 현재/하위 폴더, 직접/Windows 인덱스, 조건·취소·검색 결과 원본 위치, SA01~SA03 안내/결과 펼치기/추천 없음 구현. 주소 편집 중 F5·Ctrl+R 보호, 잘못된 새 검색의 오래된 응답 차단, 홈→빠른 검색, ‘내 PC’ 범위 보호는 [최근 현황](CURRENT_STATUS.md)에서 실제 실행 범위를 확인할 수 있다. | 캐시 밖 자동완성·추가 검색 공급자는 현재 지원 한계 또는 선택 후보이지 기존 오류가 아니다. |
+| 파일 열기/최근 활동 | 기본 앱 부재 실제 GUI [#47243244841](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47243244841), 최근 활동 지연 완료·기록 삭제 우선권 [#47245886783](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47245886783), 파일 목록 기본 열기·연결 프로그램의 지연 응답 [#47291441899](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47291441899) 한정 수용. `d1d7f976` 반영. | 등록된 앱이 실제로 실행되지 않는 환경은 미검증. 성공한 동의 기록과 새로운 화면 안내를 구분한다. |
+| 클립보드/파일 작업 | 경로 텍스트 복사 구현. `1e8cab20`, `45c88eda`, `2eef2311`, `fb1c3274`에서 표시 행/상한/갱신 중 차단/메뉴를 연 시점의 표시 경로 일치 검사를 보강했다. 로컬 동일 앱 Copy·충돌 Skip/Cancel/Keep Both는 [M23 한정 수용](M23_ACCEPTANCE_BOUNDARY.md)을 재사용한다. | 실제 전역 클립보드 시험은 별도 승인. Move·반대 충돌 유형·실제 탭 전환 등은 정의된 미수용 범위다. |
+| 개인 설정/세션 | v4 PaneTab 정렬과 v1~v3 읽기 호환. 수동 세션 저장본 없음, 잘린 v4 저장본, 복원 요청 교체 중 중단/늦은 응답 차단 구현 및 [12월 검증 기록](CURRENT_STATUS.md). | Pane별 보기/열 너비와 PaneTab별 정렬을 혼동하지 않는다. 영속 탭별 보기 확장은 별도 제품 선택이다. |
+| R07 복원 | [#42366071785](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/42366071785)의 소유 정상 Rename→private 복원, [#47104358038](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47104358038)·[#47105842825](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/47105842825)의 정상 복원 및 완료 등록 거절 시 보존 확인. | 일반 사용자 Undo/Redo·Ctrl+Z·사용자 파일 복원은 미연결. 일반/시험 Release 산출물 격리 보강이 이후 들어갔으므로 정확한 새 증거 없이 과거 미수용을 그대로 반복하지 않는다. |
+| Explorer 위임 | 속성(R01), 배경 그룹(R02), 보기 8종(R03), 선택 항목 하나 바로 가기(R04), Terminal(R05), 압축 위임(R08), 메뉴 단축키(R11), 세부 정보(R12)를 각 기록 범위에서 수용했다. | 공유 OS 시트 실제 실행·취소는 별도 경계. 자체 ZIP 엔진 제거는 의도된 결정이다. |
+
+## 앞으로 진행할 작업
+
+**작업 선택 순서:** 최신 `main`과 진행 중 작업을 먼저 조회한다. 가장 높은 우선순위의 확인된 문제 또는 미수용 변경에서 독립적인 한 단위를 선택한다. 안전한 실행이 불가능한 조건부 항목은 근거와 재개 조건을 남기고 독립적인 다음 단위로 이동한다. 아래 표의 각 행은 범위 전체를 한 번에 구현/시험하라는 뜻이 아니다. 새 사용자 요청의 범위가 명확하면 그 범위를 우선한다.
+
+### P0 — 사용자 데이터·파일 작업·운영 안전
+
+| ID · 상태 | 작업 및 시작 지점 | 최소 완료 기준 / 한계 |
+| --- | --- | --- |
+| B01 · 수정 (문서) | README 및 `.agent-policy/PROJECT.md`의 오래된 Remote Shell 대상·저장소명과 브랜치/작업 인계의 현재·이력 혼재. `docs/operations/windows-runner-retirement.md`, 제어 저장소의 최신 AGENTS/`docs/TARGETS.md`/실제 워크플로 대조. | 현재 승인된 경로·고유 요청 계약과 정형 `target=windows-vm`을 구별하고 오래된 운영 명령을 수정한다. 히스토리성 증거는 지우지 않는다. 문서 정적 확인만. |
+| B02 · 확인 (M21/M23) | 복사·이동·삭제/이름 변경·새 항목 생성: 원본 변경/삭제, 대상 경로 교체, 파일/폴더 충돌, 확인창 동안 창/탭/패널/route 변경, 늦은 충돌 및 종료. `app/winui/file_operation_controller.cpp`, `m22_transfers.cpp`, `src/base/shell_transfer_core.cpp`, `file_command_core.cpp`; `tests/winui/test_transfer_confirmation_identity_contract.py`, [M23](M23_ACCEPTANCE_BOUNDARY.md). | 기존 소유 Copy의 성공을 재사용. 실제 새 위험 한 개를 선정해 실행 직전 원래 대상·취소·부분 완료·실제 파일 ID/바이트/경로 보존을 검사. 반대 유형 충돌/Move/실제 탭 전환은 별도 시나리오. 무단 덮어쓰기·재시도·전체 조합 반복 금지. |
+| B03 · 결정 (중단 파일 복구) | 강제 종료로 남을 수 있는 `.flyExplorer-copy-*.partial`. `src/base/shell_transfer_core.cpp::inspectStageFile`, [STAGED_COPY_RECOVERY](STAGED_COPY_RECOVERY.md). 현재 정확한 파일 신원 검사만 존재, 영속 복구 영수증/복구 UI 없음. | 채택 시 먼저 versioned private 영수증·flush·작업 생존 여부·볼륨/파일 ID·재분석점/하드링크·경합 검사와 실패 시 보존 정책을 설계한다. 소유 fixture의 강제 종료/재시작에서 증명 전 실제 파일 정리·자동 삭제·일괄 glob 탐색 금지. |
+| B04 · 확인 (R07) | private Rename 복원: 창 종료/탭·패널/route 전환, 실패한 native 복원, 큐 등록 거절 `Post=false`, 일반 Release 진단 표식 격리. `src/base/file_command_core.cpp`, `app/winui/file_operation_controller.cpp`, `m22_transfers.cpp`, `tests/winui/test_r07_*`, `test_owned_r07_restore_runtime_gui.py`; [R07 내부 계약](R07_UNDO_RECEIPT_POLICY_20261103.md). | 이미 수용된 정상/등록 거절 및 이후 일반 Release 격리 코드를 대조한다. 아직 확인되지 않은 하나의 시나리오에서 단회 완료·busy 해제·파일 무결성·현재 화면 보호를 확인. 개인 파일/사용자 명령 연결은 B20 결정 전까지 금지. |
+| B05 · 확인 (저장 무결성) | 세션 v4·환경 설정·북마크·검색/필터 프리셋의 손상, 읽기 실패, 저장/삭제 동시 요청, 교체된 편집기. `app/winui/session_coordinator.cpp`, `preferences_coordinator.cpp`, `bookmark_features.cpp`, `search_preset_features.cpp`, `filter_rule_features.cpp`, `src/base/ui_session.cpp`, `ui_preferences.cpp`. | 최신 읽기 실패/재읽기 보호 커밋과 실제 저장본 검사를 재사용. 한 저장소에서 실패 원인을 구분하고 기존 유효한 파일·사용자 편집·새 작업의 안내를 보존. 영속화 정책/스키마 변경은 별도 결정. |
+
+### P1 — 기존 기능 안정성 및 실제 검증 공백
+
+| ID · 상태 | 작업 및 시작 지점 | 최소 완료 기준 / 한계 |
+| --- | --- | --- |
+| B06 · 조건부 (O01) | 등록된 기본 앱 실행 불가의 실제 Windows 동작. `app/winui/file_open_controller.h`, `m22_transfers.cpp`, `m19_features.cpp`, `tests/winui/test_file_open_association_contract.py`, `test_file_open_no_association_gui.py`. | 기본 앱 없음은 이미 실제 확인했으므로 재시험하지 않는다. 등록된 앱 실행 실패를 OS 연결 설정 변경 없이 소유 fixture에서 유도할 안전한 조건을 확인할 때만 실행. 안내·원본·현재 화면·다음 요청 정상성 검사. |
+| B07 · 조건부 (G01) | 과거 초기 좌측 Shell 탐색 `0x8007006D` 간헐 장애. `src/base/shell_isolated_supervisor.cpp`, `app/winui/shell_navigation_controller.cpp`, `helper/FlyShellIsolationHelper.cpp`(app/winui 아래), `tests/winui/gui_failure_evidence.py`, [ERROR_HISTORY](ERROR_HISTORY.md). | 새 실패 증거가 생기면 정확한 SHA/종료 코드/IPC 응답/DispatcherQueue UI 완료 중 최초 실패 경계를 분리한다. 정상 시작 반복을 해결 근거로 삼지 않는다. 현재 원인 미확정. |
+| B08 · 확인 (EP01/EP03) | 뒤로/앞으로/상위·주소 입력 및 후보·새 폴더 탭·가상 위치, 이전 버튼 이벤트와 연속 입력. `app/winui/MainWindow.xaml.cpp`, `shell_navigation_controller.cpp`, `window_workspace_controller.cpp`; `tests/winui/test_address_cached_tabs_contract.py`, `test_px12_address_chrome_gui.py`. | 현행 소유권/실패 안내/주소 편집 초안 보존을 대조. 미수용 경계 한 개에서 마지막 정상 주소·목록·히스토리/포커스 및 새 작업 안내가 유지되는지 검증. 캐시 외 탐색은 B24. |
+| B09 · 확인 (watcher/F5) | 폴더 이동·탭 재사용·좌우 패널 숨김/복구·가상 위치에서 이전 watcher 구독, 변경 신호 연속 발생, 등록 실패·재연결·수동 F5 동시 실행·창 종료. `app/winui/shell_navigation_controller.cpp`, `MainWindow.xaml.cpp`, `src/base/shell_namespace_watcher.cpp`, `tests/winui/test_directory_watch_refresh_contract.py`. | `f041a7f6`의 연속 변경 갱신 보강부터 확인. 실제 현재 handler/model을 쓰는 합성 watcher 시험으로 stale 구독 차단·필요 재갱신·불필요 중복 방지·최종 주소/선택 보존 확인. 선택 알고리즘/파일 작업/검색을 동시에 수정하지 않는다. |
+| B10 · 확인 (EP04/PX10) | 파일·폴더·다중/범위 선택, Ctrl/Shift/Ctrl+A·전체 선택 해제/반전, 정렬/필터/그룹/가상화 이후 선택·스크롤·포커스, 빈/합성/선택 불가 행. `app/winui/MainWindow.xaml.cpp`, `file_list_state.h`, `tests/winui/test_px10_selection_owner_contract.py`, `native_selection_restoration_rows.cpp`, `test_px10_selection_projection_gui.py`. | `9710a0b7`, `8f842c65` 등 최신 수정 재사용. 선택 (경로/ID)·포커스·푸터 개수가 같은 실제 화면을 참조하는 검증만 추가. 입력란 Ctrl+A가 파일 목록을 건드리지 않아야 한다. |
+| B11 · 확인 (EP02/EP03) | WindowTab/PaneTab 식별자 변경·닫기·최소 1개·패널 표시 및 분할 비율, 이전 메뉴·키 반복·지연 이벤트·탭 복원. `app/winui/window_workspace_controller.cpp`, `MainWindow.xaml.cpp`, `workspace_restore_coordinator.cpp`, `m23_session.cpp`. | 기존 v4 PaneTab 정렬/Pane 보기, 정상 복원 및 탭 X 수용을 재사용. 미수용 동작에서 다른 탭 상태가 바뀌지 않고 올바른 화면과 소유권만 갱신되는지 검증. 탭별 보기 정책 변경은 B22. |
+| B12 · 확인 (EP05/EP11) | 파일 행 Enter·더블클릭·가운데 클릭·우클릭/속성·연결 프로그램, 확인 대기/창 종료·이전 컨텍스트 메뉴와 드래그. `app/winui/MainWindow.xaml.cpp`, `m22_transfers.cpp`, `m23_drag.cpp`, `tests/winui/test_file_open_association_contract.py`, `test_outbound_drag_contract.py`. | `3d249b47`, `d1d7f976`, `f6af1a91`, `fcd7c219` 등의 보호 코드 및 관련 회귀를 먼저 대조. 실제 표시 행·선택 ID·메뉴/포인터/목적지·탭이 일치할 때만 동작하는 새 사례를 검증. |
+| B13 · 확인 (경로 복사/클립보드) | Ctrl+Shift+C/메뉴의 경로 텍스트 복사, 파일·폴더/다중 선택·공백·한글·인용 및 구분 형식, 가상/빈 행 제외, 늦은 행/갱신 및 제출 실패. `app/winui/m22_transfers.cpp::CopySelectedToWindowsClipboard`, `src/base/shell_clipboard_core.cpp`, `tests/winui/test_copy_paths_contract.py`. | `1e8cab20`, `45c88eda`, `2eef2311`, `fb1c3274`의 표시 행·상한·갱신 중 차단·메뉴 생성 시 표시 경로 일치 보호를 재사용. 모의 API/실제 코드 계약으로 실패 안내와 다음 정상 요청 보호를 확인. 실제 전역 클립보드 사용은 별도 승인. Ctrl+C/X/V 파일 전송 자체 또는 외부 Explorer 상호운용은 필요한 별도 단위로 분리. |
+| B14 · 확인 (M19/EP08) | 검색 및 이름 필터: 새 조건·취소·이탈·범위·파일 이름/내용/확장자/수정일·부분 결과·원본 위치·프리셋·스크롤. `app/winui/m19_search.cpp`, `m19_features.cpp`, `search_controller.cpp`, `search_preset_features.cpp`, `tests/winui/test_search_scope_contract.py`, `test_px06_search_cancel_gui.py`. | 12월의 실제 취소/잘못된 정규식/내 PC/원본 위치 보호를 대조하고 현재 남은 하나의 동작에서 최신 결과만 보여주는지·상한·실패 안내·선택 유효성 검증. 색인 실패를 다른 방식으로 자동 우회하지 않는다. |
+| B15 · 확인 (F03/F16) | 미리보기·세부 정보·썸네일: 선택 변경·동의가 다른 탭에 전파·창 종료·지원하지 않는 문서·손상·큰 파일·메타데이터 갱신. `app/winui/m24_preview.cpp`, `preview_controller.cpp`, `file_detail_controller.cpp`, `file_metadata_controller.cpp`, `src/base/file_preview_safe_open.cpp`, `file_preview_supervisor.cpp`, `tests/winui/native_preview_late_events.cpp`, `native_preview_tab_consent.cpp`. | 최근 선택/창 수명 보호와 안전한 읽기·크기/시간 상한 유지. 선택 변경 시 이전 화면이 오염되지 않고 worker 정리·오류 안내가 맞는지 필요한 한 사례만 확인. 새 파일 형식 지원은 B25. |
+| B16 · 확인 (R06) | 기존 단일 일반 로컬 파일의 Windows 공유 시트 및 Explorer 위임 경계. `app/winui/m22_transfers.cpp`, [R06b](R06B_DIRECT_SHARE_20261103.md), `tests/winui/test_r06b_direct_share_contract.py`, `test_r06_share_menu_gui.py`. | 동작 변경 필요성/승인 범위가 있을 때 공유 시트의 실제 열기·취소·원래 선택 보호·실패 시 위임을 따로 확인. 앱 메뉴 표시만으로 OS 공유 시트 성공을 주장하지 않는다. 실제 외부 전송 금지. |
+| B17 · 확인 (V7) | 세션 복원 실패/잘린 파일·없는 폴더·요청 교체·새 탐색·창 종료·다음 탭 진행. `app/winui/session_coordinator.cpp`, `workspace_restore_coordinator.cpp`, `m23_session.cpp`, `tests/winui/test_session_coordinator_contract.py`. | 최근 수동 복원 없음/잘린 v4/교체 모의 검사와 이전 전체 GUI 증거 재사용. 아직 미확인한 복원 실패/경합 하나의 기존 세션 파일·열린 폴더 보존 및 다음 작업 정상성을 검증. B05는 저장본 자체 무결성, B17은 적용 수명에 한정. |
+
+### P2 — 성능·사용성 (기존 동작 유지)
+
+| ID · 상태 | 작업 및 시작 지점 | 최소 완료 기준 / 한계 |
+| --- | --- | --- |
+| B18 · 조건부 (G08/EP13/PX13) | 대량 폴더 최초 표시·추가 페이지·부분 항목 수·정렬/그룹/이름 필터·스크롤·썸네일·검색 취소·캐시/IPC 비용. `app/winui/MainWindow.xaml.cpp`, `file_list_state.h`, `file_metadata_controller.cpp`, `file_detail_controller.cpp`, `m19_search.cpp`, `src/base/shell_isolated_supervisor.cpp`, `tests/winui/benchmark_app_folder.py`, `benchmark_filtered_folder_gui.py`, `test_large_folder_streaming_contract.py`. | `354dc7d3`의 부분 표시 보강과 기존 8k/필터 실측을 보존. 실제 새 병목 증거가 있으면 같은 로컬 소유 fixture/정확한 바이너리에서 첫 표시·입력 지연·메모리·취소 시간 중 관련 지표를 전후 비교하고 목표를 사전 설정. 2만 모델/2.5만 색인/1천 검색 결과 상한을 임의로 올리지 않는다. |
+| B19 · 조건부 (EP14/PX15) | 좁은 창·듀얼 패널, 긴 이름/경로, 메뉴/입력란/검색 결과 가시성, active/선택/포커스/hover/disabled, 빈·오류·진행 화면, 단축키/사용자 안내 일치. `app/winui/MainWindow.xaml`, `FileToolbar.xaml`, [UI_VISUAL_RETEST](UI_VISUAL_RETEST.md), `tests/winui/test_px15_search_layout_gui.py`, `test_px15_search_horizontal_gui.py`. | 이전 26장 검토를 재사용. 실제 변경 또는 중요한 재현 공백 한 화면만 이전/이후 동일 환경에서 GUI와 픽셀을 각각 판정. excluded 고배율/고대비 시험으로 확대 금지. |
+
+### P3 — 정책 결정·안전 검증 선행 신규 기능 후보
+
+아래는 우선순위가 낮은 미지원/확장 후보이며 자동으로 구현할 확정 기능이 아니다. 별도 결정이 필요한 후보를 B01~B19의 완료 조건으로 만들지 않는다.
+
+| ID · 상태 | 구현 후보 및 기존 경계 | 채택 시 첫 완료 기준 |
+| --- | --- | --- |
+| B20 · 결정 (R07) | 사용자용 Undo/Redo·Ctrl+Z. B04 private Rename 복원만 존재. | B04와 필요한 안전 근거를 충족하고 단일 이름 변경의 지원/충돌/만료/실패/중복/재실행 정책부터 결정. 복사·이동·다시 실행·영속 이력은 이후 독립 확장. 자동 복원 금지. |
+| B21 · 결정 | B03의 명시적 중단 복구 UI/작업 기록. | B03의 파일 신원과 영속 영수증 안전 근거를 충족한 뒤 사용자 선택과 복구 불가 안내를 구현할지 결정. |
+| B22 · 결정 (EP02/PX11/F14) | 폴더 탭별 보기·열 너비/표시 설정 및 폴더 보기 재시작 복원. 현재 정렬은 PaneTab별, 보기/열은 Pane별, F14는 세션 내 기억. `app/winui/folder_view_controller.h`, `window_workspace_controller.cpp`, `src/base/ui_session.cpp`. | 소유권·저장 스키마·v1~v4 호환/이전 정책·충돌 우선순위를 먼저 승인받고 한 항목부터 검증. |
+| B23 · 결정 | 폴더/창 탭을 별도 창으로 분리. `app/winui/window_workspace_controller.cpp`, `session_coordinator.cpp`. | 창 간 작업 소유권·이관/취소·세션/프로필 연계 및 실제 닫기/독립 작업 구분부터 설계. |
+| B24 · 결정 (SA05/SA06) | 캐시 외 경로 자동완성, 검색 조건 추천·확장 및 가상 Shell/제공자 범위 확대. `app/winui/MainWindow.xaml.cpp`, `m19_search.cpp`, `search_controller.cpp`. | 공개 API·지원 로컬/가상 범위·읽기/시간/개수 제한·취소·오래된 요청 거부를 정한 후 한 기능 채택. 전체 디스크/네트워크/계정 자동 조회 금지. |
+| B25 · 결정 (EP12) | PDF·추가 문서 미리보기와 메타데이터. 현재 안전한 옵트인 텍스트/이미지 범위. `src/base/file_preview_*`, `app/winui/m24_preview.cpp`. | 공개 API·의존성/라이선스·격리·손상/큰 파일·취소 정책부터 평가. 임의 Shell 확장 DLL을 앱 안에 로드하지 않는다. |
+| B26 · 결정 (R09/F07) | 파일 즐겨찾기·폴더 북마크 순서/표시 개선·최근 활동의 영속 저장. `app/winui/bookmark_features.cpp`, `recent_activity_controller.h`, `m19_features.cpp`. | 저장 범위·삭제·보존 기간·개인정보 동의와 상한을 결정하고 기존 앱 소유 북마크/옵트인 세션 기록을 유지. OS 탐색기 기록 자동 연계 금지. |
+| B27 · 결정 (PX17/R04/EP11) | 추가 안전한 새 파일 템플릿/빈 배경의 바로 가기 마법사. | 이미 지원하는 새 폴더·.txt/.md·선택 항목 바로 가기 엔진 재사용. 새 확장자/포맷·충돌·취소·무덮어쓰기 증명. 전체 Shell New 확장 복제 금지. |
+| B28 · 결정 (R06/R08/R10) | 필요한 공유 진입점, 압축 위임 안내, 설치 프로그램별 명령. | B16과 기존 Windows Explorer 위임 범위부터 확인. 실제 외부 전송/계정·장치 변경은 별도 승인. 자체 압축 엔진을 다시 구현하지 않는다. |
+| B29 · 결정 (EP15/F12/F15/F17/F18) | 사용자 지정 사진 갤러리 및 클라우드 상태·공급자별 기능/AI 후보. | 실제 개인 사용 가치·기능 제공 환경·공개 API·취소/데이터 접근·개인정보/의존성 검토. 사진·클라우드 계정 자동 검색/업로드/다운로드 금지. 필요성이 없으면 채택하지 않는다. |
+
+### P4 — 코드·검증·문서 유지보수
+
+| ID · 상태 | 작업 및 시작 지점 | 최소 완료 기준 / 한계 |
+| --- | --- | --- |
+| B30 · 조건부 (구조) | MainWindow의 반복 상태 소유/수명 오류에서 책임 경계를 개선. [ARCHITECTURE](ARCHITECTURE.md)의 기존 Workspace/Session/Navigation/FileOperation/Search/Detail/Preferences/Restore 컨트롤러를 우선 사용한다. | 실제 중복 책임 또는 실패의 근거가 있는 한 동작만 추출. 동작/데이터/스키마 불변 유지. 인터페이스·팩토리의 대규모 증가 또는 파일 분할만으로 구조 개선을 주장하지 않는다. |
+| B31 · 조건부 (검증/보안) | 검증 도구의 UIA 행·포커스·오류 표식·증거 수집, 실제 의존성과 공급망/패키지 출처 관리. `tools/winui/run_checks.py`, `tests/winui/gui_failure_evidence.py`, `requirements-gui.txt`, `app/winui/NuGet.Config`, `packaging/provenance.py`. | 최근 완료된 71개 열거/정렬 회귀와 준비 실패 이력을 보존. 구체적인 실패나 보안 경고가 확인될 때만 관련 단위 검증. 최신 활성 보안 경고/실제 설치 의존성은 이번 검토에서 미조회이며 취약점 존재 또는 부재를 단정하지 않는다. |
+| B32 · 조건부 (개인 설치/런타임) | 개인용 빌드·실행/설치 패키지의 소스/바이너리·전체 sibling runtime 일치, 설치/삭제 안전성. `README`, `fly.bat`, `packaging/provenance.py`, [VERIFICATION_PROFILE](VERIFICATION_PROFILE.md). | 실제 개인 설치 또는 패키지 요청 시에만 최신 정확한 Release와 provenance, 설치 대상/복구 및 기존 사용자 파일 보호를 확인. 공개 배포·일반 PC 전체 설정 변경은 제외. |
+
+### 작업 소진 시 최종 확인 (기존 지침 유지)
+
+실행 가능한 독립 작업이 없다고 판단하면 완료 선언 전에 AGENTS.md의 실제 Windows 11 Explorer 재대조 게이트를 적용한다. 승인된 Windows VM의 동일 소유 fixture/환경에서 최신 앱과 실제 Explorer를 직접 비교하고, 새로 확인된 차이만 Bxx 또는 새 ID로 등록한다. 기존 수용 범위·고유 듀얼 패널/탭·제외 항목을 유지한다. 별도 승인이나 환경이 없으면 구체적인 미관측 범위와 차단 조건을 기록한다. 문서 비교만으로 실기 비교를 완료했다고 하지 않는다.
+
+## 다음 개발자가 따라야 할 절차
+
+1. **최신 상태 체크포인트:** GitHub `main` 정확한 SHA, 최근 10개 이상 커밋, 비기본 브랜치, 최근 중앙 Windows CI 상태/대기·실행 작업, [CURRENT_STATUS](CURRENT_STATUS.md) 최신 절을 대조한다. PR·chatgpt-codex-connector는 사용하지 않는다. 기준 SHA보다 main이 진행했으면 최신 코드를 우선하며 다른 작업의 변경을 덮지 않는다.
+2. **작업 등록:** Bxx/기존 ID, 사용자 증상이나 검증 공백, 정확한 파일·메서드·수용 기준/제외 범위, 관련 진행 작업의 중복 여부를 기록한다. 구현되어 있고 수용된 경우 새 결함으로 올리지 않는다. 요청된 범위의 한 단위를 선택한다.
+3. **검사부터:** 관련 기존 소스 계약/호스트 C++ 모의 및 Windows 수용 증거를 확인한다. 실제 제품 handler/model을 사용한 재현을 우선하며 원인이 확인되면 기존 컨트롤러/정책을 보존하는 최소 변경을 한다. 증상·원인·수정 효과·미검증을 구분한다.
+4. **필요한 검증만:** `git diff --check`, 영향 소스/계약·필요한 네이티브 검사부터 수행한다. 실제 Windows Release/GUI/픽셀·OS 전역 부작용은 사용자가 승인한 정확한 범위와 [AGENT_EFFICIENCY](AGENT_EFFICIENCY.md), [UI_VISUAL_RETEST](UI_VISUAL_RETEST.md)를 따른다. 동일 성공·전체 빌드/GUI를 관성적으로 반복하지 않는다. 중앙 실행 전 최신 `personal-control-plane`의 AGENTS·TARGETS·실제 워크플로·요청 계약/runner 상태·lease 확인은 필수다.
+5. **수용과 반영:** 변경 전후 코드·정확한 SHA·검사 결과·남은 위험·사용자 데이터/설정 보존을 기록한다. 허용 범위에서 비강제 `main` 직접 반영, 원격 재조회, 소유 작업/브랜치 정리. 테스트만 통과한 결과를 제품 전체·Windows GUI·실제 픽셀 PASS로 표현하지 않는다.
+6. **후속 갱신:** [CURRENT_STATUS](CURRENT_STATUS.md)에 정확한 완료 근거를 추가하고 이 대기열 해당 Bxx의 남은 경계를 정정한다. 새 결함이 없고 한정 수용이 끝났으면 완료 기준선으로 옮긴다. 미완료가 중요하면 구체적인 다음 행동과 막힌 조건을 남긴다. 성공한 단위를 과거 계획에서 다시 끌어오지 않는다.
+
+### 검증 기록 양식 (각 개발 단위의 종료 시 사용)
+
+| 필드 | 기록할 내용 |
+| --- | --- |
+| 과제 식별 | Bxx 및 기존 ID, 실제 증상/확인 경계, 변경 목적 |
+| 기준/반영 | 시작 main SHA, 수정 파일, 반영 SHA/트리와 범위 |
+| 근거 | 재현 명령/fixture, 관측 결과, 원인 분류, 수정 전후 비교 |
+| 검증 상태 | 소스·네이티브·Release·GUI·시각 각각 PASS/FAIL/NOT TESTED/BLOCKED, 실제 수행한 것만 |
+| 실제 안전 | 파일/설정 보존·정상 종료·소유 정리, 해당할 때만 정확한 증거 |
+| 다음 | 미완료 항목 하나와 재개 조건; 완료된 동일 사례 반복 금지 |
+
+## 제외 및 별도 승인 경계 (변경 없음)
+
+- G03 실제 125/150/200% OS DPI, G04 고대비/Narrator, G05 실제 USB/SMB/UNC/매핑 드라이브 시험은 USER-EXCLUDED, G07 실제 한국어 IME는 중단. 자동 재개·일정화하지 않는다.
+- PR 전면 금지. chatgpt-codex-connector 명시 승인 없이 사용 금지. 공개 배포·스토어·서명은 개인용 방향에서 제외이며 태그도 별도 요청 없이 생성하지 않는다.
+- 사용자 파일/실제 휴지통/전역 클립보드/OS 연결 설정 변경, 외부 공유·전송·클라우드 계정/개인 기록 영속화, 사용자용 Undo/Redo/복원/자동 임시 파일 삭제는 개별 결정과 안전 근거가 필요하다. 기존 일반 개발 승인으로 확대하지 않는다.
+- 본 대기열 작성은 문서 변경뿐이다. 새 빌드/GUI/픽셀/보안 실행을 하지 않았다. 위 기준선 및 최근 중앙 성공은 정확한 해당 소스/시험 범위에서만 사용한다.
+
+---
+
+# 이전 날짜별 개발 계획 및 검증 이력 (보존)
+
+이하의 과거 우선순위, 당시 미병합 브랜치, 조건부 PR 허용, 미검증 표기, 이전 실행 방법 등은 역사적 기록이다. 현재 작업 선택은 위 **앞으로 진행할 작업** 및 최신 사용자 지시와 실제 main/검증 결과가 우선한다.
+
 # 2026-12-03 — 검증된 변경과 다음 개발 순서
 
 [최신 검증 현황](CURRENT_STATUS.md)에 실제 Windows 실행과 소스·C++에 그친 범위를 분리했다. 아래 11월 기록은 당시의 이력이다. 검색창 취소·화면 이탈, 빠른 검색, ‘내 PC’ 검색 범위, 주소 편집 중 새로고침, R07의 소유 정상 복원·완료 등록 거절을 다시 미완료로 넣지 않는다.
@@ -120,7 +245,7 @@ R07-23E의 실제 F2 Rename은 세 중앙 실행에서 대상 파일 생성까�
 일반 기능 개발은 사용자 지시로 계속할 수 있지만 데이터·세션 소유권·OS 설정·
 외부 전송 등 중요한 정책을 바꾸는 확장은 별도 결정 경계를 유지한다.
 
-## 앞으로 진행할 작업
+## 당시 진행할 작업 (이력)
 
 **R07-23D 후보 단일 인출 경계 수용 및 R07-23E 다음 작업(2026-11-06):** 정확한 소스 `405972874b47a76c64f64a2b7e8ff9dabca8738c`의 [Windows VM #42100556669](https://github.com/tngkrwlsmd/personal-control-plane/actions/runs/42100556669)에서 관련 계약 **17/17 PASS**, WinUI x64 Release 빌드 PASS, EXE SHA-256 `d6deecc4e1f7268c75701c298bcaa4f5d26bff4328647f2e0b500cd14ace4a3f`, 소유 작업공간 정리 PASS를 확인했다. private WinUI 조합 경계가 현재 owner를 확인한 뒤 컨트롤러에서 후보를 직접 한 번만 인출·이동하므로 호출자가 이미 인출한 후보를 주입·재사용하는 내부 API를 제거했다. 다음 R07-23E는 일반 빌드나 사용자 명령에 테스트 훅을 노출하지 않고, 테스트 소유 WinUI 런타임에서 이 private 경계를 실제 호출해 정상 단회 완료와 창 종료·WindowTab·활성 패널·PaneTab·route 변경 시 알림 폐기를 관측할 최소 실행 경계를 설계·검증한다. 구현 전에 실제 앱 프로세스에서 안전하게 소유 후보를 준비할 방법이 없으면 억지 private handler 호출 대신 그 환경 한계를 기록한다. **Ctrl+Z·Undo/Redo·개인 파일 복원은 활성화하지 않는다.**
 
