@@ -45,7 +45,7 @@ class FolderViewContracts(unittest.TestCase):
                       "fileBar()->SetViewIndex(remembered)"):
             self.assertIn(token,nav)
         self.assertLess(nav.index("mFolderViews.lookup(path,remembered)"),
-                        nav.index("Refresh(activeStatus);"))
+                        nav.index("Refresh(activeStatus,completed.action==Action::Refresh);"))
         self.assertIn("mPreferencesCoordinator.setDefaultViewMode(selection)",
                       src("app/winui/m20_shell.cpp"))
         self.assertNotIn("mPreferencesCoordinator.setDefaultViewMode",

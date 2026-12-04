@@ -19,13 +19,13 @@ class G01ActivePaneStatusContract(unittest.TestCase):
             "if(completed.side==ActiveWindowTab().model.activePane){",
             branch)
         self.assertIn("activeStatus=completed.recovered?", branch)
-        self.assertIn("Refresh(activeStatus);", branch)
+        self.assertIn("Refresh(activeStatus,completed.action==Action::Refresh);", branch)
         self.assertLess(
             branch.index("hstring activeStatus=StatusText().Text();"),
             branch.index("if(completed.side==ActiveWindowTab().model.activePane){"))
         self.assertLess(
             branch.index("if(completed.side==ActiveWindowTab().model.activePane){"),
-            branch.index("Refresh(activeStatus);"))
+            branch.index("Refresh(activeStatus,completed.action==Action::Refresh);"))
         self.assertNotIn("Refresh(completed.recovered?", branch)
 
     def test_watcher_refresh_does_not_overwrite_other_panes_status(self):

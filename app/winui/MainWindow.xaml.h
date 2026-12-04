@@ -489,7 +489,8 @@ namespace winrt::FlyExplorer::implementation
         void UpdateWatch(int side,bool force=false);
         fxfile::shellnav::Session &Current();
         std::filesystem::path HomePath() const;
-        void Refresh(winrt::hstring const& status = L"Ready");
+        void Refresh(winrt::hstring const& status = L"Ready",
+                     bool preserveAddressDraft=false);
         void UpdateNavigationChrome();
         void RefreshTabs(int side);
         bool mColumnControlsReady=false;

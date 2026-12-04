@@ -23,7 +23,7 @@ class G01RecoveredStatusContract(unittest.TestCase):
             "void MainWindow::OnNativeChange(", 1)[0]
         active = segment.split(
             "if(completed.side==ActiveWindowTab().model.activePane){", 1
-        )[1].split("Refresh(activeStatus);", 1)[0]
+        )[1].split("Refresh(activeStatus,completed.action==Action::Refresh);", 1)[0]
         self.assertIn("activeStatus=completed.recovered?", active)
         self.assertIn('L"일시적인 오류 후 재시도하여 폴더를 불러왔습니다."', active)
         self.assertNotIn('L"응답 지연 후 폴더를 불러왔습니다."', active)
@@ -40,7 +40,7 @@ class G01RecoveredStatusContract(unittest.TestCase):
         )
         self.assertLess(
             segment.index("if(completed.side==ActiveWindowTab().model.activePane){"),
-            segment.index("Refresh(activeStatus);"),
+            segment.index("Refresh(activeStatus,completed.action==Action::Refresh);"),
         )
 
 

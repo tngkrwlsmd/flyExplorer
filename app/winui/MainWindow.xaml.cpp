@@ -2272,7 +2272,7 @@ namespace winrt::FlyExplorer::implementation
                     L"폴더 변경 알림을 반영했습니다.":
                     L"폴더를 불러왔습니다.";
             }
-            Refresh(activeStatus);
+            Refresh(activeStatus,completed.action==Action::Refresh);
             reportSearchTargetNotShown();
             // Navigation refresh is asynchronous and can replace the
             // file-operation warning. Reassert it after presenting the
@@ -4310,7 +4310,7 @@ namespace winrt::FlyExplorer::implementation
                              !ILIsEmpty(nav.snapshot().folder.get()));
     }
 
-    void MainWindow::Refresh(hstring const& status)
+    void MainWindow::Refresh(hstring const& status,bool preserveAddressDraft)
     {
         CancelTextPreview();
         ApplyFileInfoPaneLayout();
@@ -4320,7 +4320,14 @@ namespace winrt::FlyExplorer::implementation
         FillFiles(1);
         auto& nav=Current();
         const auto address=nav.snapshot().parsingName;
-        AddressBox().Text(hstring(FriendlyAddress(address)));
+        auto editor=AddressBox();
+        // An accepted Refresh retains its original Shell folder. Rebuilding
+        // the list must not publish that committed address over a live draft.
+        const bool keepDraft=preserveAddressDraft&&editor.Opacity()>0.5&&
+            (editor.FocusState()!=FocusState::Unfocused||
+             (AddressSuggestionPanel().Visibility()==Visibility::Visible&&
+              AddressSuggestionsMatchEdit()));
+        if(!keepDraft)editor.Text(hstring(FriendlyAddress(address)));
         UpdateBreadcrumb(address);
         UpdateNavigationChrome();
         winrt::get_self<winrt::FlyExplorer::implementation::NavigationSidebar>(
