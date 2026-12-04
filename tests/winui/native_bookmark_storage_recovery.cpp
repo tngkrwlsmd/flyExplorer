@@ -22,7 +22,7 @@ using hstring=std::wstring;
 enum class Visibility{Collapsed,Visible};
 namespace fxfile::bookmarks {enum class MutationResult {Applied,Duplicate,Full};}
 using Result=fxfile::bookmarks::MutationResult;
-struct Disk {bool readable=false;std::vector<std::wstring> saved{L"existing"};int writes=0;};
+struct Disk {bool readable=false;std::vector<std::wstring> saved{L"existing"};int writes=0;bool failSave=false;};
 struct Store {
  Disk* disk;
  std::vector<std::wstring> live;
@@ -32,7 +32,7 @@ struct Store {
   return true;
  }
  bool save(){
-  if(!disk->readable)return false;
+  if(!disk->readable||disk->failSave)return false;
   disk->saved=live;
   ++disk->writes;
   return true;
@@ -54,7 +54,11 @@ struct Store {
   live.erase(live.begin()+i);return true;
  }
  struct Import {bool loaded;int added,skipped;};
- Import importLegacy(std::wstring const&){live.push_back(L"imported");return {true,1,0};}
+ Import importLegacy(std::wstring const& source){
+  if(source==L"duplicate")return {true,0,1};
+  if(source==L"unreadable")return {false,0,0};
+  live.push_back(L"imported");return {true,1,0};
+ }
 };
 std::wstring defaultBookmarkName(std::wstring const& path){return path;}
 struct MainWindow {
@@ -79,7 +83,7 @@ struct MainWindow {
   std::wstring Text()const{return value;}
   void Text(std::wstring const& x){value=x;}
   int SelectedIndex()const{return 0;}
- } status,name,path;
+ } status,name,path,importSource;
  struct Panel { ::Visibility value=::Visibility::Visible;
   auto Visibility()const -> ::Visibility{return value;}
  } panel;
@@ -89,15 +93,19 @@ struct MainWindow {
  Combo const& BookmarkManagerBox(){return box;}
  Control& BookmarkNameEdit(){return name;}
  Control& BookmarkSelectedPathText(){return path;}
- Control BookmarkImportPathBox(){return {};}
+ Control& BookmarkImportPathBox(){return importSource;}
  void RefreshBookmarks(){}
- void RefreshBookmarkManager(int){
+ void RefreshBookmarkManager(int selected){
   box.rows.values.clear();mBookmarkEditorItem=nullptr;
   for(auto const& unused:mBookmarks.items()){
    (void)unused;box.rows.values.push_back(std::make_shared<Row>());
   }
-  box.index=box.rows.values.empty()?-1:0;
-  if(box.index>=0){mBookmarkEditorItem=box.SelectedItem();name.value=mBookmarks.live.front();}
+  box.index=box.rows.values.empty()?-1:
+      (selected<0||static_cast<std::size_t>(selected)>=box.rows.values.size()?0:selected);
+  if(box.index>=0){
+   mBookmarkEditorItem=box.SelectedItem();
+   name.value=mBookmarks.live[box.index];path.value=L"path:"+name.value;
+  }
  }
  bool BookmarkEditorMatchesSelection(int);
  void OnBookmarkSelectionChanged(IInspectable const&,SelectionChangedEventArgs const&);
@@ -198,6 +206,33 @@ int main(){
        ui.status.value==L"unchanged");
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
   fails+=!ok;
+ }
+ for(int k=20;k<25;++k){
+  MainWindow ui;
+  ui.disk.readable=true;
+  ui.disk.saved={L"A",L"B"};
+  ui.InitializeBookmarks();
+  ui.box.index=1;
+  if(k!=24)ui.OnBookmarkSelectionChanged({},{{{ui.box.SelectedItem()}}});
+  ui.name.value=L"draft";
+  auto before=ui.box.SelectedItem();
+  if(k==21)ui.importSource.value=L"duplicate";
+  if(k==22)ui.disk.failSave=true;
+  if(k==23)ui.importSource.value=L"unreadable";
+  ui.OnImportBookmarks({},0);
+  bool ok=false;
+  if(k==20||k==24){
+   const int expected=k==20?1:0;
+   ok=ui.box.index==expected&&ui.box.SelectedItem()!=before&&
+      ui.mBookmarkEditorItem==ui.box.SelectedItem()&&
+      ui.path.value==(k==20?L"path:B":L"path:A")&&ui.disk.writes==1&&
+      ui.disk.saved==std::vector<std::wstring>{L"A",L"B",L"imported"};
+  }else{
+   ok=ui.box.index==1&&ui.box.SelectedItem()==before&&ui.name.value==L"draft"&&
+      ui.path.value==L"path:B"&&ui.disk.writes==0&&
+      ui.disk.saved==std::vector<std::wstring>{L"A",L"B"}&&ui.mBookmarks.live==ui.disk.saved;
+  }
+  std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';fails+=!ok;
  }
  return fails?1:0;
 }

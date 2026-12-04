@@ -35,7 +35,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),20,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),25,result.stdout)
 
     def test_native_store_is_built_into_product(self):
         project = read(APP / "flyExplorer.project-template.xml")

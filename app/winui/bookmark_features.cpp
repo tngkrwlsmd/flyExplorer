@@ -311,6 +311,8 @@ void MainWindow::OnImportBookmarks(
         return;
     }
 
+    const int selected = BookmarkManagerBox().SelectedIndex();
+    const bool preserveSelection = BookmarkEditorMatchesSelection(selected);
     auto backup = mBookmarks;
     const auto imported = mBookmarks.importLegacy(source);
     if (!imported.loaded) {
@@ -324,8 +326,12 @@ void MainWindow::OnImportBookmarks(
         return;
     }
 
-    RefreshBookmarks();
-    RefreshBookmarkManager(-1);
+    // Legacy import appends only; the existing selection keeps its index.
+    // A no-op import need not rebuild rows or discard the current draft.
+    if (imported.added) {
+        RefreshBookmarks();
+        RefreshBookmarkManager(preserveSelection ? selected : -1);
+    }
     StatusText().Text(hstring(
         L"기존 북마크 " + std::to_wstring(imported.added) +
         L"개를 가져왔고 " + std::to_wstring(imported.skipped) +
