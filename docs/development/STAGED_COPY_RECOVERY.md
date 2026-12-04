@@ -12,10 +12,12 @@ arbitrary filesystem folders.
 For fixed-drive regular-file Copy with `Collision::Reject`, the helper writes
 `.flyExplorer-copy-{GUID}.partial` into the destination directory. The
 requested filename is published only after a successful full `CopyFileExW`
-and only with a no-replace same-directory `MoveFileExW`. On regular failure
-or cancellation, explicit cleanup compares the volume and file ID from the
-copy's destination handle with the reopened stage, then requests deletion
-using that verified handle. A conflicting name or unverifiable identity
+and a no-replace rename of the verified open stage into the held destination
+directory. The copy records the destination's identity before writing and
+checks that the original directory is still visible before the rename.
+On regular failure or cancellation, explicit cleanup compares the volume
+and file ID from the copy's destination handle with the reopened stage.
+It requests deletion using that verified handle. A conflicting name or unverifiable identity
 leaves the file in place.
 A force-killed process can strand the stage. **The stage filename pattern,
 a GUID, last-modified timestamp or ownership SID alone is not proof of
@@ -27,6 +29,13 @@ exclusive stage ownership.** Never scan and purge matching names.
 하드링크가 생긴 파일을 모두 보존했다. 이번 작업이 만든 임시 파일은 최종 이름이
 뒤늦게 사용 중이어도 해당 파일만 정리했다. 빈 파일과 읽기 전용 파일을 포함해
 수정 전 4/7, 수정 후 7/7이었다. [소스와 Windows 검증 기록](CURRENT_STATUS.md)
+
+## 복사 결과의 최종 이름 확정 검증 (2026-12-04)
+
+복사 뒤 임시 파일이 바뀌거나 하드링크가 생기면 최종 이름 확정을 중단한다.
+테스트에서는 열어 둔 대상 폴더 덕분에 Windows가 상위 폴더 이동을 차단했다.
+최종 이름이 이미 존재하면 덮어쓰지 않는다. 정상 복사와 빈 파일·읽기 전용 파일
+복사를 포함해 수정 전 6/9, 수정 후 9/9였다. [Windows 검증 기록](CURRENT_STATUS.md)
 
 ## Read-only exact-stage identity inspection (2026-10-11)
 

@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <shlobj.h>
+#include <winternl.h>
 #include <wrl/client.h>
 #include <filesystem>
 #include <algorithm>
@@ -573,6 +574,66 @@ void discardOwnedStage(fs::path const& path,StageFileIdentity const& captured) n
                               &fallback,sizeof(fallback));
  }
 }
+bool readStageDirectoryIdentity(HANDLE dir,FILE_ID_INFO& identity) noexcept{
+ BY_HANDLE_FILE_INFORMATION attributes{};
+ return ::GetFileInformationByHandle(dir,&attributes)&&
+        (attributes.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&
+        !(attributes.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)&&
+        ::GetFileInformationByHandleEx(dir,FileIdInfo,&identity,sizeof(identity))&&
+        std::any_of(std::begin(identity.FileId.Identifier),
+                    std::end(identity.FileId.Identifier),
+                    [](unsigned char byte){return byte!=0;});
+}
+bool stageParentStillVisible(fs::path const& path,FILE_ID_INFO const& expected) noexcept{
+ const Handle visible(::CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+      FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+      FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+ FILE_ID_INFO current{};
+ return visible.valid()&&readStageDirectoryIdentity(visible.value,current)&&
+        current.VolumeSerialNumber==expected.VolumeSerialNumber&&
+        std::equal(std::begin(current.FileId.Identifier),
+                   std::end(current.FileId.Identifier),
+                   std::begin(expected.FileId.Identifier));
+}
+DWORD publishOwnedStage(fs::path const& stage,std::wstring const& leaf,
+                        HANDLE parent,FILE_ID_INFO const& parentId,
+                        StagedCopyProgress const& copy){
+ if(!copy.capturedStage)return ERROR_FILE_INVALID;
+ const Handle item(::CreateFileW(stage.c_str(),DELETE|FILE_READ_ATTRIBUTES,
+      FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_WRITE_THROUGH,nullptr));
+ if(!item.valid())return ::GetLastError();
+ StageFileIdentity observed{};
+ if(!readStageIdentity(item.value,observed)||
+    !sameStageFile(copy.stageIdentity,observed)||
+    observed.volumeSerial!=parentId.VolumeSerialNumber)return ERROR_FILE_INVALID;
+
+ // Use the same parent-relative native rename contract as the rename
+ // restore path. Win32 FileRenameInfo does not accept this directory handle.
+ using RenameFn=NTSTATUS(NTAPI*)(HANDLE,PIO_STATUS_BLOCK,PVOID,ULONG,FILE_INFORMATION_CLASS);
+ using ToDosErrorFn=ULONG(WINAPI*)(NTSTATUS);
+ const auto ntdll=::GetModuleHandleW(L"ntdll.dll");
+ const auto rename=ntdll?reinterpret_cast<RenameFn>(
+      ::GetProcAddress(ntdll,"NtSetInformationFile")):nullptr;
+ if(!rename)return ERROR_PROC_NOT_FOUND;
+ const auto bytes=sizeof(FILE_RENAME_INFO)+(leaf.size()+1)*sizeof(wchar_t);
+ std::vector<std::uint64_t> storage((bytes+7u)/8u,0);
+ auto* info=reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+ info->ReplaceIfExists=FALSE;
+ info->RootDirectory=parent;
+ info->FileNameLength=static_cast<DWORD>(leaf.size()*sizeof(wchar_t));
+ std::memcpy(info->FileName,leaf.data(),info->FileNameLength);
+ if(!stageParentStillVisible(stage.parent_path(),parentId))return ERROR_FILE_INVALID;
+ if(canceled(copy.progress))return ERROR_CANCELLED;
+ constexpr auto kFileRenameInformation=static_cast<FILE_INFORMATION_CLASS>(10);
+ IO_STATUS_BLOCK io{};
+ const auto status=rename(item.value,&io,info,static_cast<ULONG>(bytes),kFileRenameInformation);
+ if(status==0&&io.Status==0)return ERROR_SUCCESS;
+ const auto translate=reinterpret_cast<ToDosErrorFn>(
+     ::GetProcAddress(ntdll,"RtlNtStatusToDosError"));
+ const auto error=translate?translate(status!=0?status:io.Status):ERROR_GEN_FAILURE;
+ return error!=ERROR_SUCCESS?error:ERROR_GEN_FAILURE;
+}
 bool stageEligible(Request const& task) noexcept{
  if(task.kind!=Kind::Copy||task.collision!=Collision::Reject||
     task.sourceMode!=SourceMode::Filesystem||
@@ -595,10 +656,21 @@ bool stageEligible(Request const& task) noexcept{
 Report copyStagedFiles(Request const& task,Progress& progress,
                        Report report) noexcept{
  try{
-  const auto dest=fs::path(task.destination);
+  const auto dest=fs::path(task.destination).lexically_normal();
+  const Handle parent(::CreateFileW(dest.c_str(),FILE_READ_ATTRIBUTES|FILE_TRAVERSE,
+       FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
+       FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+  if(!parent.valid()){report.error=::GetLastError();return report;}
+  FILE_ID_INFO parentId{};
+  if(!readStageDirectoryIdentity(parent.value,parentId)){
+   report.error=ERROR_FILE_INVALID;return report;
+  }
   for(std::size_t i=0;i<task.sources.size();++i){
    if(canceled(progress)){
     report.error=ERROR_CANCELLED;report.aborted=true;return report;
+   }
+   if(!stageParentStillVisible(dest,parentId)){
+    report.error=ERROR_FILE_INVALID;return report;
    }
    GUID guid{};
    if(FAILED(::CoCreateGuid(&guid))){
@@ -610,7 +682,8 @@ Report copyStagedFiles(Request const& task,Progress& progress,
    }
    const auto stage=dest/(std::wstring(L".flyExplorer-copy-")+
                           guidText+L".partial");
-   const auto target=dest/fs::path(task.sources[i]).filename();
+   const auto leaf=fs::path(task.sources[i]).filename().native();
+   const auto target=dest/leaf;
    if(stage.native().size()>32000||target.native().size()>32000){
     report.error=ERROR_FILENAME_EXCED_RANGE;return report;
    }
@@ -623,19 +696,14 @@ Report copyStagedFiles(Request const& task,Progress& progress,
    const bool wasCanceled=canceled(progress)||
        copyError==ERROR_REQUEST_ABORTED||
        copyError==ERROR_OPERATION_ABORTED;
-   // Only publish a completed stage and only if cancellation did not
-   // arrive before the atomic same-directory rename.
-   const BOOL published=copied&&!wasCanceled?
-       ::MoveFileExW(stage.c_str(),target.c_str(),MOVEFILE_WRITE_THROUGH):
-       FALSE;
-   const DWORD publishError=published?ERROR_SUCCESS:
-       copied&&!wasCanceled?::GetLastError():copyError;
-   if(!published){
+   const DWORD publishError=wasCanceled?ERROR_CANCELLED:
+       copied?publishOwnedStage(stage,leaf,parent.value,parentId,callback):copyError;
+   if(publishError!=ERROR_SUCCESS){
     if(callback.capturedStage&&copyError!=ERROR_FILE_EXISTS&&
-       copyError!=ERROR_ALREADY_EXISTS)
+       copyError!=ERROR_ALREADY_EXISTS&&stageParentStillVisible(dest,parentId))
      discardOwnedStage(stage,callback.stageIdentity);
-    report.error=wasCanceled?ERROR_CANCELLED:publishError;
-    report.aborted=wasCanceled;
+    report.error=publishError;
+    report.aborted=publishError==ERROR_CANCELLED;
     return report;
    }
    progress.percent.store(static_cast<std::uint32_t>(

@@ -119,7 +119,8 @@ class FileOperationContracts(unittest.TestCase):
         self.assertIn("::GetDriveTypeW(sourceRoot.c_str())!=DRIVE_FIXED", core)
         self.assertIn("::GetDriveTypeW(destRoot.c_str())!=DRIVE_FIXED", core)
         self.assertIn("COPY_FILE_FAIL_IF_EXISTS", core)
-        self.assertIn("::MoveFileExW(stage.c_str(),target.c_str(),MOVEFILE_WRITE_THROUGH)", core)
+        self.assertNotIn("::MoveFileExW(stage.c_str()", core)
+        self.assertIn("copied?publishOwnedStage(stage,leaf,parent.value,parentId,callback):copyError", core)
         self.assertNotIn("::DeleteFileW(stage.c_str())", core)
         self.assertIn("if(canceled(progress))", core)
         self.assertNotIn("MOVEFILE_REPLACE_EXISTING", core)
@@ -171,11 +172,11 @@ class FileOperationContracts(unittest.TestCase):
                         core.index("void discardOwnedStage(")]
         self.assertIn("readStageIdentity(destination,value.stageIdentity)", progress)
         stage = core[core.index("Report copyStagedFiles("):core.index("Report execute(Request")]
-        failure = stage.split("if(!published){", 1)[1]
+        failure = stage.split("if(publishError!=ERROR_SUCCESS){", 1)[1]
         for check in ("callback.capturedStage", "copyError!=ERROR_FILE_EXISTS",
-                      "copyError!=ERROR_ALREADY_EXISTS"):
+                      "copyError!=ERROR_ALREADY_EXISTS", "stageParentStillVisible(dest,parentId)"):
             self.assertLess(failure.index(check), failure.index("discardOwnedStage("))
-        discard = core[core.index("void discardOwnedStage("):core.index("bool stageEligible(")]
+        discard = core[core.index("void discardOwnedStage("):core.index("bool readStageDirectoryIdentity(")]
         self.assertIn("FILE_FLAG_OPEN_REPARSE_POINT", discard)
         self.assertLess(discard.index("readStageIdentity(stage.value,current)"),
                         discard.index("sameStageFile(captured,current)"))
@@ -183,6 +184,22 @@ class FileOperationContracts(unittest.TestCase):
                         discard.index("::SetFileInformationByHandle(stage.value,"))
         self.assertNotIn("::DeleteFileW(", discard)
         self.assertNotIn("::SetFileAttributesW(", discard)
+
+    def test_staged_publish_uses_the_copied_file_and_original_parent(self):
+        core = read("src/base/shell_transfer_core.cpp")
+        publish = core[core.index("DWORD publishOwnedStage("):core.index("bool stageEligible(")]
+        rename = publish.index("rename(item.value,&io,info,")
+        for check in ("if(!copy.capturedStage)", "sameStageFile(copy.stageIdentity,observed)",
+                      "observed.volumeSerial!=parentId.VolumeSerialNumber",
+                      "info->ReplaceIfExists=FALSE;", "info->RootDirectory=parent;",
+                      "stageParentStillVisible(stage.parent_path(),parentId)",
+                      "canceled(copy.progress)"):
+            self.assertLess(publish.index(check), rename)
+        self.assertIn("FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_WRITE_THROUGH", publish)
+        self.assertNotIn("MoveFileExW(", publish)
+        copy = core[core.index("Report copyStagedFiles("):core.index("Report execute(Request")]
+        self.assertLess(copy.index("readStageDirectoryIdentity(parent.value,parentId)"),
+                        copy.index("::CopyFileExW("))
 
     def test_partial_failure_notice_survives_navigation_refresh(self):
         ui = read("app/winui/MainWindow.xaml.cpp")
