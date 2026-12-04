@@ -28,7 +28,7 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
     def test_delayed_selection_must_match_active_workspace_and_route(self):
         h=self.handler
         for guard in (
-            "if(mPopulatingFileLists)return;",
+            "if(mClosing||mPopulatingFileLists)return;",
             "visible.visibleRoute!=pane.routeIds[pane.active]",
             "visible.visibleTab!=pane.active",
             "ownedPresentation=view.Tag()&&",
@@ -136,6 +136,64 @@ int main() {
             self.assertEqual(cc.returncode,0,cc.stderr)
             result = subprocess.run([str(exe)],text=True,capture_output=True,timeout=15)
             self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_selection_presentation_stops_when_window_closes(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        window = read("app/winui/MainWindow.xaml.cpp")
+        queue = window.split("void MainWindow::QueueSelectionPresentationUpdate()", 1)[1].split(
+            "void MainWindow::OnFileSelectionChanged(", 1)[0]
+        event = self.handler.split("    {", 1)[1].split("        auto view=", 1)[0]
+        source = r"""
+#include <functional>
+#include <iostream>
+#include <utility>
+struct Window {
+ bool mClosing=false, mPopulatingFileLists=false, expired=false;
+ int chrome=0, footer=0, enters=0, posts=0;
+ std::function<void()> callback;
+ struct Weak { Window& window; Window* get() const { return window.expired?nullptr:&window; } };
+ Weak get_weak(){return {*this};}
+ Window& DispatcherQueue(){return *this;}
+ void TryEnqueue(std::function<void()> call){++posts;callback=std::move(call);}
+ void UpdateSelectionChrome(){++chrome;}
+ void UpdateFooterSummary(){++footer;}
+ void QueueSelectionPresentationUpdate()
+""" + queue + "void selectionEvent(){\n" + event + r"""
+ ++enters;
+ }
+ void flush(){if(callback)callback();}
+};
+int main(){
+ int failures=0;
+ auto check=[&](bool valid,const char* name){
+  if(!valid){std::cerr<<name<<'\n';++failures;}
+ };
+ Window live;live.selectionEvent();live.QueueSelectionPresentationUpdate();live.flush();
+ check(live.chrome==1&&live.footer==1&&live.posts==1&&live.enters==1,"live selection and refresh");
+ Window pending;pending.QueueSelectionPresentationUpdate();pending.mClosing=true;pending.flush();
+ check(pending.chrome==0&&pending.footer==0,"callback drained after close rendered stale selection");
+ Window closed;closed.mClosing=true;closed.QueueSelectionPresentationUpdate();closed.flush();
+ check(closed.posts==0&&closed.chrome==0&&closed.footer==0,"closed window still queued refresh");
+ closed.selectionEvent();
+ check(closed.enters==0,"late SelectionChanged entered a closed window");
+ Window populating;populating.mPopulatingFileLists=true;populating.selectionEvent();
+ check(populating.enters==0,"populate must still mute reentrant SelectionChanged");
+ Window expired;expired.QueueSelectionPresentationUpdate();expired.expired=true;expired.flush();
+ check(expired.chrome==0&&expired.footer==0,"weak owner check lost");
+ return failures!=0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-selection-close-") as tmp:
+            path = Path(tmp)
+            unit, binary = path / "close.cpp", path / "close.exe"
+            unit.write_text(source, encoding="utf-8")
+            build = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                                    str(unit), "-o", str(binary)], capture_output=True, text=True, timeout=40)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_late_added_item_must_still_be_selected(self):
         compiler = shutil.which("g++")

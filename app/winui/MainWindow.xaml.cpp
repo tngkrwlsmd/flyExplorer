@@ -4657,9 +4657,11 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::QueueSelectionPresentationUpdate()
     {
+        if(mClosing)return;
         const auto weak=get_weak();
         DispatcherQueue().TryEnqueue([weak]{
-            if(auto ui=weak.get()){
+            // A weak owner can still be alive while the window is closing.
+            if(auto ui=weak.get();ui&&!ui->mClosing){
                 ui->UpdateSelectionChrome();
                 ui->UpdateFooterSummary();
             }
@@ -4668,7 +4670,7 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnFileSelectionChanged(IInspectable const& sender,
         SelectionChangedEventArgs const& args)
     {
-        if(mPopulatingFileLists)return;
+        if(mClosing||mPopulatingFileLists)return;
         auto view=sender.try_as<ListView>();
         if(!view)return;
         const int side=view==LeftFiles()?0:view==RightFiles()?1:-1;
