@@ -81,7 +81,7 @@ class Px10SelectionOwnerContracts(unittest.TestCase):
         self.assertLess(tail.index(guard),tail.index("retainedSelectionCount<previousSelectionCount"))
         self.assertLess(tail.index("retainedSelectionCount<previousSelectionCount"),
                         tail.index("UpdateFooterSummary();"))
-        self.assertIn("if(retainedSelectionCount==0)QueueTextPreview();",tail)
+        self.assertIn("if(retainedSelectionCount<=1)QueueTextPreview();",tail)
 
 
     def test_active_rebuild_publishes_reduced_selection_count(self):
@@ -117,7 +117,9 @@ bool exercise(unsigned initial, unsigned retained, int side, bool closing,
 }
 int main() {
     bool ok=true;
-    ok &= exercise(2,1,0,false,1,false,"partial loss kept the old count");
+    ok &= exercise(2,1,0,false,1,true,"single surviving row did not get preview");
+    ok &= exercise(3,2,0,false,2,false,"multiple surviving rows requested preview");
+    ok &= exercise(1,1,0,false,1,false,"unchanged single row requested preview");
     ok &= exercise(2,0,0,false,0,true,"full loss did not clear the count and preview");
     ok &= exercise(2,2,0,false,2,false,"preserved selection changed");
     ok &= exercise(0,0,0,false,0,false,"empty rebuild queued work");

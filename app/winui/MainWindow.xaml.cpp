@@ -4127,7 +4127,7 @@ namespace winrt::FlyExplorer::implementation
         if(!mClosing&&side==ActiveWindowTab().model.activePane&&
            retainedSelectionCount<previousSelectionCount){
             UpdateFooterSummary();
-            if(retainedSelectionCount==0)QueueTextPreview();
+            if(retainedSelectionCount<=1)QueueTextPreview();
         }
     }
     std::wstring MainWindow::WindowTabLabel(
