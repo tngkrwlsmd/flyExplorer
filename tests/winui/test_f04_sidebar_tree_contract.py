@@ -167,7 +167,7 @@ class F04SidebarTreeContracts(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 7)
+            self.assertEqual(result.stdout.count("PASS "), 12)
 
 if __name__=="__main__":
     unittest.main()

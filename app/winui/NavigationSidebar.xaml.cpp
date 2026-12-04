@@ -260,6 +260,7 @@ void NavigationSidebar::BeginTreeLoad(TreeViewNode const& node){
     for(auto const& entry:self->mTreeNodes)
      if(entry.path==path){parent=entry.node;break;}
     if(!parent||!parent.IsExpanded()){
+     self->FolderTreeStatus().Text(L"");
      self->StartWaitingTreeLoad();
      return;
     }
@@ -308,6 +309,7 @@ void NavigationSidebar::OnTreeCollapsed(
   ++mTreeGeneration;
   mTreePending=false;
   mTreeLoadingPath.clear();
+  FolderTreeStatus().Text(L"");
  }
  mTreeWaiting.erase(std::remove_if(mTreeWaiting.begin(),mTreeWaiting.end(),
   [&](TreeViewNode const& waiting){

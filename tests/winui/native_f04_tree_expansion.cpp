@@ -40,7 +40,7 @@ namespace fxfile::foldertree {
  }
  bool childPath(std::wstring const&,std::wstring const&,std::wstring&){return false;}
 }
-struct Status {void Text(wchar_t const*){}};
+struct Status {std::wstring& value; void Text(wchar_t const* text){value=text;}};
 struct NavigationSidebar {
  struct Owner{int side=0,tab=1,route=1;};
  bool valid=true;
@@ -50,10 +50,10 @@ struct NavigationSidebar {
  struct TreeEntry{TreeViewNode node;std::wstring path;};
  std::vector<TreeEntry> mTreeNodes;
  std::vector<TreeViewNode> mTreeWaiting;
- std::wstring mTreeLoadingPath;
+ std::wstring mTreeLoadingPath, status;
  Owner mTreeCurrent(){return {};}
  bool IsCurrentTreeOwner()const{return valid;}
- Status FolderTreeStatus(){return {};}
+ Status FolderTreeStatus(){return {status};}
  Queue DispatcherQueue(){return {};}
  struct Weak{NavigationSidebar* p; auto get()const{return p;}};
  auto get_weak(){return Weak{this};}
@@ -107,6 +107,45 @@ int main(){
   drain();
   check(pending&&attempts==std::vector{path}&&!node.HasUnrealizedChildren(),
         "obsolete collapse does not cancel expanded node");
+ }
+ const std::wstring loading=L"하위 폴더를 확인하고 있습니다.";
+ for(int mode=0;mode<5;++mode){
+  attempts.clear();failing.clear();NavigationSidebar bar;
+  TreeViewNode parent,node,sibling;
+  const std::wstring pp=L"C:\\Root\\A",np=pp+L"\\Child",sp=L"C:\\Root\\B";
+  bar.mTreeNodes={{parent,pp},{node,np},{sibling,sp}};
+  bar.OnTreeExpanding({}, {node});
+  if(mode==3)bar.OnTreeExpanding({}, {sibling});
+  const bool initiallyLoading=bar.status==loading;
+  if(mode==4){
+   auto worker=std::move(work.front());work.pop_front();worker();
+   node.d->open=false; // WinUI changed the visual state before dispatching Collapsed.
+   drain();
+   check(initiallyLoading&&bar.status.empty()&&!bar.mTreePending,
+         "completion cannot leave a collapsed node loading");
+   continue;
+  }
+  auto collapsed=mode==1?parent:mode==2?sibling:node;
+  collapsed.d->open=false;
+  bar.OnTreeCollapsed({}, {collapsed});
+  const auto afterCollapse=bar.status;
+  if(mode==3){
+   auto worker=std::move(work.front());work.pop_front();worker();
+   auto callback=std::move(ui.front());ui.pop_front();callback();
+   const auto nextIsLoading=bar.status==loading&&bar.mTreeLoadingPath==sp;
+   drain();
+   check(initiallyLoading&&afterCollapse.empty()&&nextIsLoading&&
+         bar.status!=loading&&attempts==std::vector{np,sp},
+         "queued sibling publishes its own loading state");
+  }else{
+   drain();
+   if(mode==0)check(initiallyLoading&&afterCollapse.empty()&&bar.status.empty(),
+                    "active collapse clears loading");
+   if(mode==1)check(initiallyLoading&&afterCollapse.empty()&&bar.status.empty(),
+                    "ancestor collapse clears descendant loading");
+   if(mode==2)check(initiallyLoading&&afterCollapse==loading&&bar.status!=loading,
+                    "unrelated collapse preserves active loading");
+  }
  }
  return fails?1:0;
 }
