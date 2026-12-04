@@ -95,6 +95,107 @@ class OutboundDragContract(unittest.TestCase):
         self.assertIn("AllowedOperations(DataPackageOperation::Copy)", row)
         self.assertIn("attachOutboundStorageItems(args,std::move(outboundItems))", row)
 
+    def test_drag_payload_requires_the_current_rendered_row_path(self):
+        source = compact(SOURCE.read_text(encoding="utf-8"))
+        helper = source.split("bool MainWindow::IsCurrentDragSourceRow(", 1)
+        self.assertEqual(len(helper), 2, "no current-row ownership guard for drag starts")
+        checks = helper[1].split("void MainWindow::OnFileDragItemsStarting(", 1)[0]
+        for token in ("mClosing", "mPopulatingFileLists", "!model.split",
+                      "renderedFolder", "view.Items().IndexOf(row", "window.identity",
+                      "visible.visibleRoute", "visible.visibleTab",
+                      "visible.renderedLogical", "visible.renderedPaths[slot]==path"):
+            self.assertIn(token, checks)
+        list_start = source.split("void MainWindow::OnFileDragItemsStarting(",1)[1].split(
+            "void MainWindow::OnFileRowDragStarting(",1)[0]
+        row_start = source.split("void MainWindow::OnFileRowDragStarting(",1)[1].split(
+            "bool MainWindow::CanAcceptFileDrop(",1)[0]
+        for start in (list_start,row_start):
+            self.assertIn("mClosing",start)
+            self.assertIn("!model.split",start)
+            self.assertLess(start.index("IsCurrentDragSourceRow("),start.index("mPrivateDragToken="))
+        self.assertLess(row_start.index("view.Items().IndexOf(row"),row_start.index("if(!rowSelected)"))
+        self.assertLess(row_start.index("IsCurrentDragSourceRow("),row_start.index("outboundItems.push_back("))
+
+    def test_drag_source_guard_uses_own_rows_in_synthetic_list(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        src = SOURCE.read_text(encoding="utf-8")
+        start = src.index("bool MainWindow::IsCurrentDragSourceRow(")
+        end = src.index("void MainWindow::OnFileRowPointerReleased(", start)
+        fixture = r"""
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+namespace winrt {
+ template<class T> T unbox_value(std::uint64_t value){return static_cast<T>(value);}
+}
+using winrt::unbox_value;
+struct ListViewItem { int id=1; explicit operator bool() const{return id!=0;} };
+struct ListView {
+ struct List {int present=1; bool IndexOf(ListViewItem r,std::uint32_t& at) const{
+      at=0;return r.id==present;} } list;
+ std::uint64_t owner=9;
+ explicit operator bool() const{return true;}
+ std::uint64_t Tag() const{return owner;}
+ List const& Items() const{return list;}
+};
+struct Session {
+ struct Snapshot {std::wstring parsingName=L"owned folder";} data;
+ auto const& snapshot()const{return data;}
+};
+struct Pane {
+ std::size_t active=0;
+ std::vector<std::uint64_t> routeIds{7};
+ std::vector<Session> tabs{{}};
+};
+struct Window {
+ struct Model {bool split=true; Pane panes[2];} model;
+ struct Visible {
+  std::size_t visibleTab=0;std::uint64_t visibleRoute=7;
+  std::wstring renderedFolder=L"owned folder";
+  std::vector<std::uint64_t> renderedLogical{2};
+  std::vector<std::wstring> renderedPaths{L"fixture.txt"};
+ } fileLists[2];
+ std::uint64_t identity=9;
+};
+struct MainWindow {
+ bool mClosing=false,mPopulatingFileLists=false;
+ Window window;
+ auto& ActiveWindowTab(){return window;}
+ bool IsCurrentDragSourceRow(int,ListView const&,ListViewItem const&,
+                             std::uint64_t,std::wstring const&);
+};
+"""+src[start:end]+r"""
+int main(){
+ for(int k=0;k<8;++k){
+  MainWindow ui;
+  ListView view;
+  ListViewItem row;
+  int side=0;
+  if(k==1)ui.mClosing=true;
+  if(k==2)ui.mPopulatingFileLists=true;
+  if(k==3)view.owner=8;
+  if(k==4)row.id=2;
+  if(k==5)ui.window.fileLists[0].renderedFolder=L"replaced";
+  if(k==6)ui.window.fileLists[0].renderedPaths={L"other.txt"};
+  if(k==7){side=1;ui.window.model.split=false;}
+  if(ui.IsCurrentDragSourceRow(side,view,row,2,L"fixture.txt")!=(k==0))return k+1;
+ }
+ return 0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-drag-source-") as folder:
+            tmp = Path(folder)
+            unit, exe = tmp / "source.cpp", tmp / "probe.exe"
+            unit.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",str(unit),"-o",str(exe)],
+                                 text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"synthetic drag source case: {run.returncode}")
+
     def test_standard_storage_items_are_built_asynchronously_under_drag_deferral(self):
         source = compact(SOURCE.read_text(encoding="utf-8"))
         helper = source[source.index("fire_and_forget attachOutboundStorageItems"):]

@@ -212,6 +212,10 @@ namespace winrt::FlyExplorer::implementation
         void ChangeFileSelection(bool invert);
         void OnFileSelectionKeyUp(IInspectable const&,
             Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&);
+        bool IsCurrentDragSourceRow(int side,
+            Microsoft::UI::Xaml::Controls::ListView const& view,
+            Microsoft::UI::Xaml::Controls::ListViewItem const& row,
+            std::uint64_t logical,std::wstring const& path);
         void OnFileDragItemsStarting(IInspectable const&,
             Microsoft::UI::Xaml::Controls::DragItemsStartingEventArgs const&);
         void OnFileRowDragStarting(int side,

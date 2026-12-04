@@ -6,6 +6,7 @@
 #include <winrt/Microsoft.UI.Input.h>
 #include <shobjidl.h>
 #include <filesystem>
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <utility>
@@ -169,6 +170,30 @@ fire_and_forget MainWindow::StartFileRowDragAsync(
   StatusText().Text(L"파일 끌기를 시작하지 못했습니다.");
  }
 }
+bool MainWindow::IsCurrentDragSourceRow(
+ int side,ListView const& view,ListViewItem const& row,
+ std::uint64_t logical,std::wstring const& path){
+ if(mClosing||mPopulatingFileLists||side<0||side>1||!view||!row)return false;
+ auto const& window=ActiveWindowTab();
+ auto const& model=window.model;
+ if(side==1&&!model.split)return false;
+ auto const& pane=model.panes[side];
+ const auto tab=pane.active;
+ auto const& visible=window.fileLists[side];
+ if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||!pane.routeIds[tab]||
+    visible.visibleTab!=tab||visible.visibleRoute!=pane.routeIds[tab]||
+    visible.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return false;
+ try{
+  std::uint32_t rowIndex{};
+  if(!view.Tag()||unbox_value<std::uint64_t>(view.Tag())!=window.identity||
+     !view.Items().IndexOf(row,rowIndex))return false;
+  const auto rendered=std::find(
+      visible.renderedLogical.begin(),visible.renderedLogical.end(),logical);
+  if(rendered==visible.renderedLogical.end())return false;
+  const auto slot=static_cast<std::size_t>(rendered-visible.renderedLogical.begin());
+  return slot<visible.renderedPaths.size()&&visible.renderedPaths[slot]==path;
+ }catch(...){return false;}
+}
 void MainWindow::OnFileRowPointerReleased(
  int side,IInspectable const& sender,
  Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& args){
@@ -182,11 +207,15 @@ void MainWindow::OnFileDragItemsStarting(
  IInspectable const& sender,DragItemsStartingEventArgs const& args){
  auto view=sender.try_as<ListView>();
  const int side=view==LeftFiles()?0:view==RightFiles()?1:-1;
- if(side<0||mFileOperations.busy()||args.Items().Size()==0||
+ if(mClosing||mPopulatingFileLists||side<0||mFileOperations.busy()||args.Items().Size()==0||
     args.Items().Size()>fxfile::shelltransfer::kMaxItems){args.Cancel(true);return;}
- auto const& pane=ActiveWindowTab().model.panes[side];
+ auto const& model=ActiveWindowTab().model;
+ if(side==1&&!model.split){args.Cancel(true);return;}
+ auto const& pane=model.panes[side];
  const auto tab=pane.active;
- if(pane.pending[tab]||pane.filesystemPaths[tab].empty()){
+ if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+    tab>=pane.filesystemPaths.size()||tab>=pane.routeIds.size()||
+    pane.pending[tab]||pane.filesystemPaths[tab].empty()){
   args.Cancel(true);return;
  }
  auto const& session=pane.tabs[tab];
@@ -195,10 +224,15 @@ void MainWindow::OnFileDragItemsStarting(
  for(auto const& item:args.Items()){
   auto row=item.try_as<ListViewItem>();
   if(!row||!row.Tag()){args.Cancel(true);return;}
-  const auto logical=unbox_value<std::uint64_t>(row.Tag());
+  std::uint64_t logical=0;
+  try{logical=unbox_value<std::uint64_t>(row.Tag());}
+  catch(...){args.Cancel(true);return;}
   auto const* indexed=session.indexedItem(static_cast<std::size_t>(logical));
   if(!indexed||!indexed->isFileSystem()||
      indexed->parsingName.empty()){args.Cancel(true);return;}
+  if(!IsCurrentDragSourceRow(side,view,row,logical,indexed->parsingName)){
+   args.Cancel(true);return;
+  }
   if(!appendTransferPath(paths,pathUnits,indexed->parsingName)){
    args.Cancel(true);return;
   }
@@ -222,15 +256,21 @@ void MainWindow::OnFileRowDragStarting(
  int side,UIElement const& sender,DragStartingEventArgs const& args){
  ResetFileRowPointerDrag();
  auto row=sender.try_as<ListViewItem>();
- if(!row||!row.Tag()||side<0||side>1||mFileOperations.busy()){
+ if(mClosing||mPopulatingFileLists||!row||!row.Tag()||side<0||side>1||mFileOperations.busy()){
   args.Cancel(true);return;
  }
- auto const& pane=ActiveWindowTab().model.panes[side];
+ auto const& model=ActiveWindowTab().model;
+ if(side==1&&!model.split){args.Cancel(true);return;}
+ auto const& pane=model.panes[side];
  const auto tab=pane.active;
- if(pane.pending[tab]||pane.filesystemPaths[tab].empty()){
+ if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+    tab>=pane.filesystemPaths.size()||tab>=pane.routeIds.size()||
+    pane.pending[tab]||pane.filesystemPaths[tab].empty()){
   args.Cancel(true);return;
  }
  const auto view=side==0?LeftFiles():RightFiles();
+ std::uint32_t currentIndex{};
+ if(!view.Items().IndexOf(row,currentIndex)){args.Cancel(true);return;}
  auto const& session=pane.tabs[tab];
  std::vector<ListViewItem> chosen;
  bool rowSelected=false;
@@ -249,10 +289,15 @@ void MainWindow::OnFileRowDragStarting(
  outboundItems.reserve(chosen.size());
  for(auto const& entry:chosen){
   if(!entry.Tag()){args.Cancel(true);return;}
-  const auto logical=unbox_value<std::uint64_t>(entry.Tag());
+  std::uint64_t logical=0;
+  try{logical=unbox_value<std::uint64_t>(entry.Tag());}
+  catch(...){args.Cancel(true);return;}
   auto const* indexed=session.indexedItem(static_cast<std::size_t>(logical));
   if(!indexed||!indexed->isFileSystem()||
      indexed->parsingName.empty()){
+   args.Cancel(true);return;
+  }
+  if(!IsCurrentDragSourceRow(side,view,entry,logical,indexed->parsingName)){
    args.Cancel(true);return;
   }
   if(!appendTransferPath(paths,pathUnits,indexed->parsingName)){
