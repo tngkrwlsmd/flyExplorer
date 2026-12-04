@@ -274,7 +274,9 @@ bool Store::loadFrom(std::wstring const& path) noexcept
         std::wstring text;
         const std::string utf8(
             reinterpret_cast<char const*>(bytes.data()),bytes.size());
-        if(!utf8ToWide(utf8,text))return false;
+        // Both schemas are written as terminated records. A truncated last
+        // value can still look valid, so reject it before accepting this file.
+        if(!utf8ToWide(utf8,text)||text.empty()||text.back()!=L'\n')return false;
         std::wistringstream lines(text);
         std::wstring line;
         if(!std::getline(lines,line))return false;
