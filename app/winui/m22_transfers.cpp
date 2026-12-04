@@ -742,6 +742,8 @@ void MainWindow::UpdateSort(int selection){
    QueueNextFolderPage(side,true);
   }else if(state.indexedMetadataSort){
    ScheduleFileMetadata(side);
+   // A synchronous rejection already reset this sort and reported why.
+   if(!state.indexedMetadataSort)return;
    if(state.metadataCurrent(
        pane.routeIds[pane.active],pane.active,session.nameIndex().size()))
     StatusText().Text(L"전체 메타데이터 인덱스로 정렬했습니다.");

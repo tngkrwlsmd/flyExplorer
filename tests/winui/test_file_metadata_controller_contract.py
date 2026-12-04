@@ -181,6 +181,111 @@ int main(){
             self.assertLess(branch.index("ui->UpdateFileInfoPane();"),
                             branch.index("ui->StatusText().Text("))
 
+    def test_indexed_start_rejection_preserves_status_ownership(self):
+        main=read("app/winui/MainWindow.xaml.cpp")
+        method=main.split("void MainWindow::ScheduleFileMetadata(",1)[1].split(
+            "void MainWindow::ScheduleFileDetails(",1)[0]
+        reject=method[method.index("if(!started){"):]
+        self.assertIn("if(side!=ActiveWindowTab().model.activePane)return;",reject)
+        self.assertLess(reject.index("FillFiles(side);"),
+                        reject.index("if(side!=ActiveWindowTab().model.activePane)return;"))
+        self.assertLess(reject.index("if(side!=ActiveWindowTab().model.activePane)return;"),
+                        reject.index("StatusText().Text("))
+        transfer=read("app/winui/m22_transfers.cpp")
+        sort=transfer.split("void MainWindow::UpdateSort(",1)[1]
+        branch=sort.split("}else if(state.indexedMetadataSort){",1)[1].split("}else{",1)[0]
+        self.assertLess(branch.index("ScheduleFileMetadata(side);"),
+                        branch.index("if(!state.indexedMetadataSort)return;"))
+        self.assertLess(branch.index("if(!state.indexedMetadataSort)return;"),
+                        branch.index("StatusText().Text("))
+
+    def test_indexed_start_rejection_and_sort_caller_with_mocked_panes(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read("app/winui/MainWindow.xaml.cpp")
+        method=main.split("void MainWindow::ScheduleFileMetadata(",1)[1].split(
+            "void MainWindow::ScheduleFileDetails(",1)[0]
+        reject=method.split("if(!started){",1)[1].rsplit("}",1)[0]
+        transfer=read("app/winui/m22_transfers.cpp")
+        sort=transfer.split("void MainWindow::UpdateSort(",1)[1]
+        caller=sort.split("}else if(state.indexedMetadataSort){",1)[1].split("}else{",1)[0]
+        probe=r"""
+#include <cassert>
+#include <string>
+#include <vector>
+struct Model { int activePane{}; };
+struct Tab { Model model; };
+struct Pane { std::vector<int> routeIds{1}; int active{}; };
+struct Session { std::vector<int> nameIndex() const { return {}; } };
+struct State {
+    bool indexedMetadataSort=true, indexedNameProjection=true, ready=false;
+    int sortMode=4, invalidations=0;
+    void invalidateMetadata() { ++invalidations; }
+    bool metadataCurrent(int, int, std::size_t) const { return ready; }
+};
+struct Host {
+    std::wstring status=L"active notice";
+    int toolbarSort=4, filled=-1;
+    bool startSucceeds=false;
+    Tab tab;
+    State lists[2];
+    const Tab& ActiveWindowTab() const { return tab; }
+    Host* fileBar() { return this; }
+    Host& StatusText() { return *this; }
+    void SetSortIndex(int value) { toolbarSort=value; }
+    void FillFiles(int side) { filled=side; }
+    void Text(wchar_t const* value) { status=value; }
+    void ScheduleFileMetadata(int side, bool indexedMetadata=true) {
+        auto& listState=lists[side];
+        const bool started=startSucceeds;
+        if(!started) {
+#include "start-rejection.inc"
+    }
+    void doIndexedSort(int side) {
+        auto& state=lists[side];
+        Pane pane;
+        Session session;
+#include "sort-caller.inc"
+    }
+};
+int main() {
+    Host bg;
+    bg.ScheduleFileMetadata(1);
+    assert(bg.status==L"active notice" && bg.toolbarSort==4 && bg.filled==1);
+    assert(bg.lists[1].invalidations==1 && bg.lists[1].sortMode==0);
+    assert(!bg.lists[1].indexedMetadataSort && !bg.lists[1].indexedNameProjection);
+    Host fg;
+    fg.doIndexedSort(0);
+    assert(fg.status.find(L"취소했습니다")!=std::wstring::npos && fg.toolbarSort==0);
+    Host ordinary;
+    ordinary.ScheduleFileMetadata(0,false);
+    assert(ordinary.status==L"active notice" && ordinary.filled==-1 &&
+           ordinary.lists[0].invalidations==1);
+    Host waiting;
+    waiting.startSucceeds=true;
+    waiting.doIndexedSort(0);
+    assert(waiting.status.find(L"준비합니다")!=std::wstring::npos);
+    Host ready;
+    ready.startSucceeds=true;
+    ready.lists[0].ready=true;
+    ready.doIndexedSort(0);
+    assert(ready.status.find(L"정렬했습니다")!=std::wstring::npos);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-index-sort-rejection-") as directory:
+            temp=Path(directory)
+            (temp/"start-rejection.inc").write_text(reject,encoding="utf-8")
+            (temp/"sort-caller.inc").write_text(caller,encoding="utf-8")
+            fixture=temp/"probe.cpp"
+            fixture.write_text(probe,encoding="utf-8")
+            exe=temp/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20",str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],cwd=temp,capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+
     def test_metadata_sort_never_silently_falls_back_to_name_order(self):
         main=read("app/winui/MainWindow.xaml.cpp")
         transfers=read("app/winui/m22_transfers.cpp")

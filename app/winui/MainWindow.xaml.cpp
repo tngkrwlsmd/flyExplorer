@@ -2557,8 +2557,10 @@ namespace winrt::FlyExplorer::implementation
                 if(side==ActiveWindowTab().model.activePane)
                     fileBar()->SetSortIndex(0);
                 FillFiles(side);
+                // The failed sort belongs to this list, not the active pane.
+                if(side!=ActiveWindowTab().model.activePane)return;
                 StatusText().Text(
-                    L"메타데이터 인덱스 용량 한도를 초과해 정렬을 취소했습니다.");
+                    L"전체 메타데이터를 준비할 수 없어 정렬을 취소했습니다.");
             }
         }
     }
