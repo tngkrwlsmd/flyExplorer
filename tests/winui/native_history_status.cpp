@@ -1,4 +1,5 @@
 #include <string>
+#include <cstdint>
 #include <algorithm>
 #include <iostream>
 enum class Kind { Failed, Rejected };
@@ -6,6 +7,7 @@ enum class Action { Open, Back, Forward, Up, Continue };
 struct Completion {
  Kind kind; Action action; int side; bool active;
  bool timedOut=false,networkRequest=false;
+ std::uint64_t request=7;
 };
 struct Tab {
  struct Model {
@@ -23,7 +25,7 @@ struct Tab {
 struct Window {
  Tab tab;
  int writes=0;
- int restores=0;
+ int restores=0,previewResumes=0;
  std::wstring status=L"현재 창";
  Tab& ActiveWindowTab(){return tab;}
  Window& StatusText(){return *this;}
@@ -32,6 +34,7 @@ struct Window {
  void UpdateFooterSummary(){}
  void UpdateNavigationChrome(){}
  void ScheduleFileMetadata(int){}
+ void ResumeTextPreviewAfterNavigation(std::uint64_t request){if(request==7)++previewResumes;}
  void complete(Completion completed, bool staleSearchPresentation){
   const bool continuation=completed.action==Action::Continue;
   auto continueRestore=[&]{++restores;};
@@ -44,7 +47,7 @@ int main(){
  auto check=[&](Completion result,bool stale,int writes,char const* name){
   Window w;
   w.complete(result,stale);
-  const bool ok=w.writes==writes&&w.restores==1&&
+  const bool ok=w.writes==writes&&w.restores==1&&w.previewResumes==(result.active&&result.side==1?1:0)&&
    (writes!=0||w.status==L"현재 창");
   std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';
   failed+=!ok;

@@ -35,6 +35,22 @@ void MainWindow::CancelTextPreview() noexcept {
     mTextPreviewController.cancel();
 }
 
+void MainWindow::SuspendTextPreviewForNavigation(std::uint64_t request) {
+    CancelTextPreview();
+    mTextPreviewSuspendedNavigation=0;
+    if(mClosing||!request)return;
+    const auto& state=ActiveWindowTab();
+    if(!state.fileInfoPaneVisible||!state.textPreviewEnabled)return;
+    mTextPreviewSuspendedNavigation=request;
+    TextPreviewBody().Text(L"");
+    TextPreviewStatus().Text(L"폴더 이동이 끝나면 미리보기를 확인합니다.");
+}
+
+void MainWindow::ResumeTextPreviewAfterNavigation(std::uint64_t request) {
+    if(!request||request!=mTextPreviewSuspendedNavigation||mClosing)return;
+    QueueTextPreview();
+}
+
 void MainWindow::OnRevealTextPreview(
     IInspectable const&,RoutedEventArgs const&) {
     if(mClosing||!ActiveWindowTab().fileInfoPaneVisible)return;
@@ -76,6 +92,7 @@ void MainWindow::OnToggleTextPreview(
 }
 
 void MainWindow::QueueTextPreview() {
+    mTextPreviewSuspendedNavigation=0;
     // Only an explicit user click opts in. Never query file contents just
     // because the read-only Details pane is open or a row was highlighted.
     CancelTextPreview();

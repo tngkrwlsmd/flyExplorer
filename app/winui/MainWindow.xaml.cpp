@@ -1746,7 +1746,7 @@ namespace winrt::FlyExplorer::implementation
                 L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         }
         if(id&&side==ActiveWindowTab().model.activePane){
-            CancelTextPreview();
+            SuspendTextPreviewForNavigation(id);
             UpdateNavigationChrome();
         }
         if(id)ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
@@ -1780,7 +1780,7 @@ namespace winrt::FlyExplorer::implementation
                 L"다른 위치로 이동해 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         }
         if(id&&side==ActiveWindowTab().model.activePane){
-            CancelTextPreview();
+            SuspendTextPreviewForNavigation(id);
             UpdateNavigationChrome();
         }
         mNavigationLoadingRequest=id;
@@ -2110,6 +2110,8 @@ namespace winrt::FlyExplorer::implementation
             if(completed.active){
                 UpdateNavigationChrome();
                 if(!continuation)ScheduleFileMetadata(completed.side);
+                if(!continuation&&completed.side==ActiveWindowTab().model.activePane)
+                    ResumeTextPreviewAfterNavigation(completed.request);
             }
             if(ownsLoadingNotice&&completed.active&&!continuation&&
                !acceptedSearchLocate&&completed.side==ActiveWindowTab().model.activePane&&
@@ -2156,6 +2158,7 @@ namespace winrt::FlyExplorer::implementation
             if(completed.active&&!continuation){
                 UpdateNavigationChrome();
                 ScheduleFileMetadata(completed.side);
+                if(pageStatusOwner)ResumeTextPreviewAfterNavigation(completed.request);
             }
             continueRestore();
             return;
@@ -2177,6 +2180,7 @@ namespace winrt::FlyExplorer::implementation
             if(pageStatusOwner&&!staleSearchPresentation)
                 StatusText().Text(L"이전 탐색 결과를 무시했습니다.");
             if(completed.active)UpdateNavigationChrome();
+            if(pageStatusOwner)ResumeTextPreviewAfterNavigation(completed.request);
             continueRestore();
             return;
         }

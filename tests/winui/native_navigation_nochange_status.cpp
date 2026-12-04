@@ -17,11 +17,12 @@ struct Window {
         struct{struct{bool afterRefresh=false;}fileCommandReveal;}fileLists[2];
     } tab;
     std::uint64_t mNavigationLoadingRequest=7;
-    int chrome=0,metadata=0,reveal=0,restore=0;
+    int chrome=0,metadata=0,reveal=0,restore=0,previewResumes=0;
     Tab& ActiveWindowTab(){return tab;}
     TextBlock& StatusText(){return status;}
     void UpdateNavigationChrome(){++chrome;}
     void ScheduleFileMetadata(int){++metadata;}
+    void ResumeTextPreviewAfterNavigation(std::uint64_t request){if(request==7)++previewResumes;}
     void FillFiles(int){++reveal;}
     void UpdateSelectionChrome(){}
     void UpdateFooterSummary(){}
@@ -49,7 +50,8 @@ int main(){
         const bool okStatus=i==0?w.status.text==L"현재 폴더가 이미 열려 있습니다.":
             i==5?w.status.text==L"search result unavailable":w.status.text==initial;
         const bool okTicket=w.mNavigationLoadingRequest==(i==3?7:0);
-        const bool ok=okStatus&&okTicket&&(i==7||w.restore==1);
+        const bool okPreview=w.previewResumes==(i==0||i==4||i==5?1:0);
+        const bool ok=okStatus&&okTicket&&okPreview&&(i==7||w.restore==1);
         std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failures+=!ok;
     }
     return failures?1:0;

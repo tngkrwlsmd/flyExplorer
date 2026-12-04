@@ -541,6 +541,10 @@ class SearchControllerContracts(unittest.TestCase):
             "bool MainWindow::QueueNextFolderPage(", 1)[0]
         queue_path = main.split("std::uint64_t MainWindow::QueuePath(", 1)[1].split(
             "void MainWindow::QueuePidl(", 1)[0]
+        preview = src("app/winui/m24_preview.cpp")
+        helper_start = preview.find("void MainWindow::SuspendTextPreviewForNavigation(")
+        preview_helpers = (preview[helper_start:preview.index("void MainWindow::OnRevealTextPreview", helper_start)]
+                           if helper_start >= 0 else "")
         features = src("app/winui/m19_features.cpp")
         reset = ""
         if "void MainWindow::ResetInterruptedSearchPresentation(" in features:
@@ -583,7 +587,8 @@ struct MainWindow {
  struct Pane {unsigned active=0;std::vector<FolderTab> tabs{{}};std::vector<std::wstring> filesystemPaths{L"C:/owned"};};
  struct Model {int activePane=0;Pane panes[2];};
  struct FileList {struct Reveal{void clear(){}} fileCommandReveal;};
- struct Tab {Model model;std::wstring fileOperationNotice;FileList fileLists[2];} tab;
+ struct Tab {Model model;std::wstring fileOperationNotice;FileList fileLists[2];
+             bool fileInfoPaneVisible=true,textPreviewEnabled=true;} tab;
  auto& ActiveWindowTab(){return tab;}
  struct Nav {
   std::uint64_t id=88;int parsing=0,refresh=0;
@@ -598,8 +603,16 @@ struct MainWindow {
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
  struct Restore{void reset(int){}} mWorkspaceRestore;
  std::uint64_t mNavigationLoadingRequest=0;
- int previewCancels=0;
+ int previewCancels=0,previewRestarts=0;
+ std::uint64_t mTextPreviewSuspendedNavigation=0;
+ Label previewBody,previewStatus;
+ auto& TextPreviewBody(){return previewBody;}
+ auto& TextPreviewStatus(){return previewStatus;}
  void CancelTextPreview(){++previewCancels;}
+ void QueueTextPreview(){++previewRestarts;mTextPreviewSuspendedNavigation=0;}
+ void SuspendTextPreviewForNavigation(std::uint64_t);
+ void ResumeTextPreviewAfterNavigation(std::uint64_t);
+
  void UpdateNavigationChrome(){}
  Panel panel;Button run{false},cancel{true};Label status,count,scope;
  auto& SearchPanel(){return panel;}
@@ -613,7 +626,7 @@ struct MainWindow {
  std::uint64_t QueuePath(int,std::wstring,bool);
  void QueuePidl(int,fxfile::shellnav::Location,NavigationAction);
 };
-""" + invalidation + reset + "std::uint64_t MainWindow::QueuePath(" + queue_path + "void MainWindow::QueuePidl(" + queue + r"""
+""" + invalidation + reset + preview_helpers + "std::uint64_t MainWindow::QueuePath(" + queue_path + "void MainWindow::QueuePidl(" + queue + r"""
 int main(){
  int failures=0;
  auto check=[&](bool ok,const char* name){
@@ -658,6 +671,20 @@ int main(){
  MainWindow right;right.tab.model.activePane=1;right.QueuePidl(1,{true},NavigationAction::Open);
  right.QueuePath(0,L"C:/left",false);
  check(right.previewCancels==1,"active right pane owns preview independent of pane numbering");
+ check(active.previewBody.value.empty()&&typed.previewBody.value.empty()&&same.previewBody.value.empty(),
+       "accepted foreground navigation hides previously rendered text immediately");
+ check(other.previewBody.value==L"original"&&refused.previewBody.value==L"original",
+       "background and rejected navigation preserve the current preview");
+ MainWindow opaque;opaque.tab.textPreviewEnabled=false;opaque.QueuePath(0,L"C:/another",false);
+ check(opaque.previewBody.value==L"original"&&opaque.mTextPreviewSuspendedNavigation==0,
+       "navigation does not opt in");
+ typed.ResumeTextPreviewAfterNavigation(999);
+ check(typed.previewRestarts==0,"an old navigation cannot resume a newer preview");
+ typed.ResumeTextPreviewAfterNavigation(88);
+ typed.ResumeTextPreviewAfterNavigation(88);
+ check(typed.previewRestarts==1,"only the matching navigation resumes, once");
+ opaque.ResumeTextPreviewAfterNavigation(88);
+ check(opaque.previewRestarts==0,"settling a navigation does not opt in");
  auto restore=[&](const MainWindow& w,bool shouldPublish,const char* name){
   check(w.mSessionCoordinator.canPublish(4)==shouldPublish&&
         w.mSessionCoordinator.state.revision.load()==17,name);

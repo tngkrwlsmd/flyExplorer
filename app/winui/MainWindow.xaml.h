@@ -304,6 +304,9 @@ namespace winrt::FlyExplorer::implementation
         void SyncTextPreviewToggle();
         void QueueTextPreview();
         void CancelTextPreview() noexcept;
+        std::uint64_t mTextPreviewSuspendedNavigation=0;
+        void SuspendTextPreviewForNavigation(std::uint64_t request);
+        void ResumeTextPreviewAfterNavigation(std::uint64_t request);
         void ScheduleFileMetadata(int side,bool force=false);
         void ScheduleFileDetails(int side,bool force=false);
         void ClearFileDetails(int side);

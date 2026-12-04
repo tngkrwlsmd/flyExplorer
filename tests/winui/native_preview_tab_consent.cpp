@@ -1,5 +1,6 @@
 // The production consent and queue preflight run with in-memory UI doubles.
 #include <array>
+#include <cstdint>
 #include <iostream>
 #include <string>
 
@@ -33,6 +34,7 @@ struct MainWindow {
  std::array<State,2> tabs;
  int active=0,starts=0,cancels=0;
  bool mClosing=false,mTextPreviewEnabled=false;
+ std::uint64_t mTextPreviewSuspendedNavigation=0;
  Button button;
  TextBox contents,status;
  State& ActiveWindowTab(){return tabs[active];}
@@ -67,9 +69,10 @@ int main(){
   bool ok=w.starts==1&&w.button.label==labelOn&&w.button.accessible==labelOn;
   switch(k){
   case 0:break;
-  case 1:w.contents.value=L"previous";w.ShowTab(1);
+  case 1:w.contents.value=L"previous";w.mTextPreviewSuspendedNavigation=77;w.ShowTab(1);
          ok=ok&&w.starts==1&&w.contents.value.empty()&&
-            w.button.label==labelOff&&w.button.accessible==labelOff;break;
+            w.button.label==labelOff&&w.button.accessible==labelOff&&
+            w.mTextPreviewSuspendedNavigation==0;break;
   case 2:w.ShowTab(1);w.OnToggleTextPreview({},{});
          ok=ok&&w.starts==2&&w.button.label==labelOn;break;
   case 3:w.ShowTab(1);w.ClosePane();w.ShowTab(0);
