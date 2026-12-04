@@ -1901,6 +1901,39 @@ void MainWindow::ChangeFileSelection(bool invert){
  StatusText().Text(invert?L"현재 표시된 항목의 선택을 반전했습니다.":
                           L"파일 선택을 해제했습니다.");
 }
+void MainWindow::PasteFromFileListShortcut(int side){
+ // A file-list chord belongs to the visible list that received it, not
+ // whichever pane happens to stay active if activation is refused.
+ auto ownsProjection=[&]{
+  if(mClosing||mPopulatingFileLists||mFileOperations.pendingConfirmationToken()||
+     side<0||side>1)return false;
+  const auto& window=ActiveWindowTab();
+  if(side==1&&!window.model.split)return false;
+  const auto& pane=window.model.panes[side];
+  const auto& shown=window.fileLists[side];
+  const auto tab=pane.active;
+  if(tab>=pane.tabs.size()||tab>=pane.pending.size()||
+     tab>=pane.routeIds.size()||tab>=pane.filesystemPaths.size()||
+     pane.pending[tab]||!pane.routeIds[tab]||
+     shown.visibleTab!=tab||shown.visibleRoute!=pane.routeIds[tab]||
+     shown.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return false;
+  auto view=side==0?LeftFiles():RightFiles();
+  try{
+   const auto owner=view.Tag();
+   return owner&&unbox_value<std::uint64_t>(owner)==window.identity;
+  }catch(...){return false;}
+ };
+ if(!ownsProjection())return;
+ const auto origin=FileOperationContext(side);
+ if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
+ if(!ownsProjection()||side!=ActiveWindowTab().model.activePane)return;
+ const auto current=FileOperationContext(side);
+ if(origin.windowTabIdentity!=current.windowTabIdentity||
+    origin.tab!=current.tab||origin.route!=current.route||
+    origin.visibleFolder!=current.visibleFolder||
+    origin.visibleShellFolder!=current.visibleShellFolder)return;
+ PasteFromWindowsClipboard();
+}
 void MainWindow::HandleFileShortcut(
  int side,Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args){
  const auto vk=args.Key();
@@ -1959,6 +1992,9 @@ void MainWindow::HandleFileShortcut(
   OnBackClicked(nullptr,nullptr);
   args.Handled(true);return;
  }
+ if(ctrl&&vk==Windows::System::VirtualKey::V){
+  PasteFromFileListShortcut(side);args.Handled(true);return;
+ }
  if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  // Explorer Alt+Enter opens the selected items' canonical, nonmutating
  // Windows Properties verb through the same isolated Shell boundary.
@@ -2004,9 +2040,6 @@ void MainWindow::HandleFileShortcut(
   CopySelectedToWindowsClipboard(
     side,vk==Windows::System::VirtualKey::X);
   args.Handled(true);return;
- }
- if(ctrl&&vk==Windows::System::VirtualKey::V){
-  PasteFromWindowsClipboard();args.Handled(true);return;
  }
  // Explorer Ctrl+D uses the same confirmation and current-pane selection
  // validation as Delete. This route is reached only from a file list.

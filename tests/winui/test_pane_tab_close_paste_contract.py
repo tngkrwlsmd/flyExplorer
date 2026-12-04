@@ -1,5 +1,8 @@
 """Focused source contracts for pane tab closing and paste discoverability."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2] / "app" / "winui"
@@ -146,6 +149,34 @@ class PaneTabClosePasteContract(unittest.TestCase):
         locate = features.split("void MainWindow::OnLocateSearchMatch(", 1)[1].split(
             "void MainWindow::OnSelectSearchRecent(", 1)[0]
         self.assertIn("reveal.tab=mSearchResultContext.tab;", locate)
+
+    def test_keyboard_paste_uses_the_originating_file_list(self):
+        transfer = source("m22_transfers.cpp")
+        start = transfer.index("void MainWindow::HandleFileShortcut(")
+        body = transfer[start:]
+        paste = body.index("vk==Windows::System::VirtualKey::V")
+        ordinary_activation = body.index("if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);")
+        self.assertLess(paste, ordinary_activation)
+        self.assertIn("PasteFromFileListShortcut(side);", body)
+
+    def test_keyboard_paste_destination_in_synthetic_file_lists(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        transfer = source("m22_transfers.cpp")
+        start = transfer.index("void MainWindow::PasteFromFileListShortcut(")
+        end = transfer.index("void MainWindow::HandleFileShortcut(", start)
+        fixture = Path(__file__).with_name("native_file_list_paste.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-paste-destination-") as directory:
+            tmp = Path(directory)
+            (tmp / "file-list-paste.inc").write_text(transfer[start:end], encoding="utf-8")
+            exe = tmp / "probe.exe"
+            build = subprocess.run([compiler, "-std=c++20", "-I", str(tmp), str(fixture),
+                                    "-o", str(exe)], capture_output=True, text=True, timeout=45)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 13)
 
     def test_paste_visible_and_existing_route_preserved(self):
         toolbar = source("FileToolbar.xaml")
