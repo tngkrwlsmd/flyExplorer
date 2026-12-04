@@ -135,9 +135,20 @@ class SearchResultsExpandContract(unittest.TestCase):
         self.assertIn('"restarted WinUI failed to reload two opted-in scopes"',gui)
         self.assertIn('"saved Search v4/content-regex criteria did not apply after restart"',gui)
         self.assertIn('"Search v3/content reloaded preset did not execute"',gui)
-        self.assertIn('owned_scroll.SetScrollPercent(-1, 100)', gui)
-        self.assertIn('clear_button.exists(timeout=2) and clear_button.is_visible()',gui)
-        self.assertIn('recall.read_text(encoding="utf-16").strip()==""',gui)
+        # The clear action uses the shared owned-pointer resolver rather
+        # than a fixed bottom scroll or a potentially clipped UIA button.
+        clear = gui.split("# Win.set_focus() can restore",1)[1].split(
+            'assert str(left).lower()==element("SearchScopeBox")',1)[0]
+        action = 'click_search("SearchClearButton")'
+        persisted = 'recall.read_text(encoding="utf-16").strip()==""'
+        restore_scroll = 'owned_scroll.SetScrollPercent(-1, 0)'
+        scope_visible = 'element("SearchScopeBox").is_visible()'
+        for marker in (action, persisted, restore_scroll, scope_visible):
+            self.assertIn(marker, clear)
+        positions = [clear.index(value) for value in
+                     (action, persisted, restore_scroll, scope_visible)]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("click_input(", clear)
 
     def test_file_panes_retain_minimum_height_with_scrolling(self):
         cpp = source("app/winui/m19_features.cpp")
