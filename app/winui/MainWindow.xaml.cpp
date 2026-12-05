@@ -4409,6 +4409,11 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::SuspendActiveWindowTab()
     {
+        // A shared name editor cannot stay armed across a tab round trip.
+        if(mPendingNameEdit){
+            mPendingNameEdit.reset();
+            fileBar()->EndNameEdit();
+        }
         mFileOperations.invalidateRenameOwnerOnNavigation();
         CancelTextPreview();
         mSearchController.invalidate();
