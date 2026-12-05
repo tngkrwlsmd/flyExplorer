@@ -1756,6 +1756,7 @@ namespace winrt::FlyExplorer::implementation
         for(std::size_t i=0;i<mWorkspace.count();++i)
             for(auto& files:mWorkspace.state(i).fileLists)files.invalidate();
         try{if(mTransferTimer)mTransferTimer.Stop();}catch(...){}
+        try{if(mUserRenameRestoreTimer)mUserRenameRestoreTimer.Stop();}catch(...){}
         TraceG01OwnedClose("WORKSPACE_ROUTES_INVALIDATED");
         if(mShellNavigation)mShellNavigation->shutdown();
         TraceG01OwnedClose("SHELL_NAV_SHUTDOWN_DONE");

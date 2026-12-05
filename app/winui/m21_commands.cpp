@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "MainWindow.xaml.h"
 #include "../../src/base/name_edit_guard.h"
+#include <chrono>
 #include <thread>
 #include <string>
 using namespace winrt;
@@ -162,7 +163,7 @@ fxfile::previewops::FileOperationController::RestoreCallback MainWindow::FileOpe
 }
 fxfile::previewops::FileOperationController::StartStatus
 MainWindow::StartPendingRenameRestoreForCurrentOwner(
- FileOperationController::Context liveContext){
+ FileOperationController::Context liveContext,std::uint64_t expectedTicket){
     // Refuse before consuming the candidate if the visible owner already
     // changed. The controller repeats its own ticket/context checks.
 #if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)
@@ -224,7 +225,7 @@ MainWindow::StartPendingRenameRestoreForCurrentOwner(
     }
     auto post=FileOperationUiPost();
     auto completion=FileOperationRestoreCallback();
-    auto taken=mFileOperations.takeRenameRestoreCandidate(liveContext);
+    auto taken=mFileOperations.takeRenameRestoreCandidate(liveContext,expectedTicket);
     if(!taken){
 #if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)
         traceStartReject("START_CANDIDATE_UNAVAILABLE\n");
@@ -413,6 +414,58 @@ void MainWindow::OnRenameRestoreCompleted(
           fxfile::shellnav::NavigationAction::Refresh);
     }
 #endif
+    if(completion.ticket==mUserRenameRestoreTicket){
+        mUserRenameRestoreTicket=0;
+        if(completion.outcome==Outcome::VerifiedCommitted&&
+           ActiveWindowTab().identity==completion.context.windowTabIdentity){
+            const int side=completion.context.side;
+            auto const& pane=ActiveWindowTab().model.panes[side];
+            QueuePidl(side,fxfile::shellnav::Location(pane.tabs[pane.active].snapshot().folder),
+                      fxfile::shellnav::NavigationAction::Refresh);
+        }
+    }
+}
+void MainWindow::UndoLastFileRename(int side,std::uint64_t expectedTicket){
+ if(mClosing||mPendingNameEdit||!expectedTicket||side<0||side>1)return;
+ const auto& window=ActiveWindowTab();
+ if(window.model.activePane!=side||(side==1&&!window.model.split))return;
+ const auto live=FileOperationContext(side);
+ if(!RestoreCompletionContextCurrent(live)||live.visibleFolder.empty()||
+    mFileOperations.currentRenameRestoreTicket(live)!=expectedTicket)return;
+
+ // Reserve independent chrome recovery BEFORE starting the worker. Its own
+ // completion can be dropped after navigation or DispatcherQueue rejection.
+ try{
+  if(mUserRenameRestoreTimer)mUserRenameRestoreTimer.Stop();
+  auto timer=DispatcherQueue().CreateTimer();
+  timer.Interval(std::chrono::milliseconds(120));
+  timer.IsRepeating(true);
+  auto weak=get_weak();
+  timer.Tick([weak](auto const& sender,auto const&){
+   if(auto ui=weak.get();ui&&ui->mUserRenameRestoreTimer==sender){
+    if(!ui->mClosing&&(ui->mFileOperations.busy()||
+       ui->mFileOperations.pendingConfirmationToken()))return;
+    sender.Stop();
+    ui->mUserRenameRestoreTimer=nullptr;
+    if(!ui->mClosing)ui->SetFileButtonsBusy(false,false);
+   }
+  });
+  mUserRenameRestoreTimer=timer;
+  timer.Start();
+ }catch(...){
+  mUserRenameRestoreTimer=nullptr;
+  return;
+ }
+ const auto status=StartPendingRenameRestoreForCurrentOwner(live,expectedTicket);
+ if(status!=FileOperationController::StartStatus::Started){
+  mUserRenameRestoreTimer.Stop();
+  mUserRenameRestoreTimer=nullptr;
+  StatusText().Text(L"이름 변경 되돌리기를 시작할 수 없습니다.");
+  return;
+ }
+ mUserRenameRestoreTicket=expectedTicket;
+ SetFileButtonsBusy(true,false);
+ StatusText().Text(L"마지막 파일 이름 변경을 되돌리는 중입니다.");
 }
 void MainWindow::OnCreateFolder(
  IInspectable const&,RoutedEventArgs const&){

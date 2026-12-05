@@ -623,6 +623,14 @@ void MainWindow::ShowAppBackgroundContextMenu(
      [side](MainWindow& ui){ui.ShowCurrentFolderProperties(side);}));
  menu.Items().Append(make(L"붙여넣기",L"\uE77F",localFolder,
      [](MainWindow& ui){ui.PasteFromWindowsClipboard();}));
+ const auto renameTicket=localFolder&&!mPendingNameEdit?
+     mFileOperations.currentRenameRestoreTicket(FileOperationContext(side)):0;
+ if(renameTicket){
+  menu.Items().Append(make(L"마지막 파일 이름 변경 되돌리기",L"\uE7A7",true,
+      [side,renameTicket](MainWindow& ui){
+       ui.UndoLastFileRename(side,renameTicket);
+      }));
+ }
  MenuFlyoutSubItem create;
  create.Text(L"새로 만들기");
  create.IsEnabled(localFolder);

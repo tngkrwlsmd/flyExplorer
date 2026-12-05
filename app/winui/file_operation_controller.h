@@ -144,11 +144,14 @@ public:
     CommandDisposition acceptFileCommand(
         FileCommandCompletion const& completion,Context const& liveContext);
 
+    // Read-only menu snapshot; this ticket cannot authorize restoration.
+    std::uint64_t currentRenameRestoreTicket(Context const& liveContext) const noexcept;
+
     // R07-7: retrieve the owner-matched candidate at most once.
     // Removes it under the controller lock; NOT an Undo/restore capability.
     // It is not a filesystem check and does not reserve the original name.
     std::optional<RenameRestoreCandidate> takeRenameRestoreCandidate(
-        Context const& liveContext);
+        Context const& liveContext,std::uint64_t expectedTicket=0);
 
     // R07-14: one last, single-use identity check of the already-taken
     // candidate at the proposed dispatch boundary. Always retires the

@@ -582,13 +582,30 @@ FileOperationController::acceptFileCommand(
     return CommandDisposition::Succeeded;
 }
 
+std::uint64_t FileOperationController::currentRenameRestoreTicket(
+    Context const& liveContext) const noexcept
+{
+    try{
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        if(state_->closing||state_->busy||state_->pending||
+           !state_->renameCandidate||
+           state_->renameCandidate->ticket!=state_->epoch||
+           !sameContext(state_->renameCandidate->context,liveContext))
+            return 0;
+        return state_->renameCandidate->ticket;
+    }catch(...){return 0;}
+}
+
 std::optional<FileOperationController::RenameRestoreCandidate>
 FileOperationController::takeRenameRestoreCandidate(
-    Context const& liveContext)
+    Context const& liveContext,std::uint64_t expectedTicket)
 {
     std::lock_guard<std::mutex> lock(state_->mutex);
     if(state_->closing||state_->busy||state_->pending||
        !state_->renameCandidate)
+        return std::nullopt;
+    // A delayed explicit menu item must not consume a newer candidate.
+    if(expectedTicket&&state_->renameCandidate->ticket!=expectedTicket)
         return std::nullopt;
     if(state_->renameCandidate->ticket==0||
        state_->renameCandidate->ticket!=state_->epoch||

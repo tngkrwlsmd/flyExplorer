@@ -361,18 +361,20 @@ namespace winrt::FlyExplorer::implementation
         using FileOperationController=fxfile::previewops::FileOperationController;
         // R07-21: use the actual WinUI dispatcher, but do not retain a
         // destroyed MainWindow in a detached worker or queued completion.
-        // This Post can also be supplied to the isolated restore boundary;
-        // that boundary is NOT connected to a user Undo command.
+        // This Post also serves the isolated restore boundary.
         FileOperationController::Post FileOperationUiPost();
         // R07-21B: completion reporting is bound to the exact originating
-        // WindowTab, pane, PaneTab, route and visible folder. It remains
-        // disconnected from any user Undo command.
+        // WindowTab, pane, PaneTab, route and visible folder.
         FileOperationController::RestoreCallback FileOperationRestoreCallback();
         // R07-23D: the only WinUI composition boundary consumes the
         // controller-owned candidate itself after checking the live owner.
-        // It remains private and is not a user Undo command.
+        // It remains private; the explicit folder-menu action is separate.
+        void UndoLastFileRename(int side,std::uint64_t expectedTicket);
+        std::uint64_t mUserRenameRestoreTicket=0;
+        Microsoft::UI::Dispatching::DispatcherQueueTimer mUserRenameRestoreTimer{nullptr};
         FileOperationController::StartStatus StartPendingRenameRestoreForCurrentOwner(
-            FileOperationController::Context liveContext);
+            FileOperationController::Context liveContext,
+            std::uint64_t expectedTicket=0);
 #if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)
         // Compiled only into an explicitly requested owned-validation binary.
         // Normal product builds have neither this state nor its environment path.
