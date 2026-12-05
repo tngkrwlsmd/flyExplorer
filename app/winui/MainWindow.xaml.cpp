@@ -2446,7 +2446,15 @@ namespace winrt::FlyExplorer::implementation
             if(ownsAddress&&completed.action==Action::Refresh&&
                !ActiveWindowTab().fileOperationNotice.empty())
                 StatusText().Text(hstring(ActiveWindowTab().fileOperationNotice));
-            UpdateWatch(completed.side,true);
+            // Refresh already synchronized the watcher against the committed
+            // route and path. Retain a local subscription (and its token)
+            // when those did not change, so queued changes are not discarded.
+            auto const& watchPane=ActiveWindowTab().model.panes[completed.side];
+            const bool keepDirectoryWatch=completed.action==Action::Refresh&&
+                !(mOwnedShellNotifyTest&&completed.side==0)&&
+                watchPane.active<watchPane.filesystemPaths.size()&&
+                !watchPane.filesystemPaths[watchPane.active].empty();
+            UpdateWatch(completed.side,!keepDirectoryWatch);
             ScheduleOwnedShellProviderVisualCaptureIfNeeded(completed.side);
         }else RefreshTabs(completed.side);
         continueRestore();
