@@ -38,6 +38,9 @@ def main():
     (fixture/"Nested").mkdir()
     sentinel=fixture/"owned-original.txt"
     sentinel.write_bytes(b"owned-menu-caption-original")
+    if args.csv_only:
+        # Prepare the collision case before the folder watcher starts.
+        (fixture/"owned-duplicate.csv").write_bytes(b"a,b\r\n1,2\r\n")
     env={k:v for k,v in os.environ.items() if not k.startswith("FLY")}
     for key in ("APPDATA","LOCALAPPDATA","USERPROFILE","TEMP","TMP"):
         path=owned/key.lower()
@@ -90,7 +93,7 @@ def main():
             edit=element("FileNameBox")
             original=fixture/"owned-duplicate.csv"
             content=b"a,b\r\n1,2\r\n"
-            original.write_bytes(content)
+            assert original.read_bytes()==content
 
             def item(test):
                 return next((node for top in Desktop(backend="uia").windows(process=app.pid)
