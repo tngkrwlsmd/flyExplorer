@@ -185,6 +185,22 @@ int main(){
                   "unreadable profile during flush remains unchanged");
         readFails=false;
     }
+    {
+        profile=initialProfile;
+        Store reorder,stale,reloaded;
+        const auto reordered="schema=1\r\nB\tC:\\B\r\nA\tC:\\A\r\nC\tC:\\C\r\n";
+        check(reorder.load()&&stale.load()&&!reorder.moveAdjacent(0,-1)&&
+              !reorder.moveAdjacent(2,1)&&!reorder.moveAdjacent(1,0)&&
+              !reorder.moveAdjacent(1,2)&&!reorder.moveAdjacent(3,-1)&&profile==initialProfile,
+              "invalid offsets and edges leave order unchanged");
+        check(reorder.moveAdjacent(0,1)&&reorder.save()&&profile==reordered&&
+              reloaded.load()&&reloaded.items()==reorder.items(),
+              "reordered names and paths survive reload in the same order");
+        check(stale.moveAdjacent(2,-1)&&!stale.save()&&stale.lastSaveConflicted()&&profile==reordered,
+              "stale reorder cannot overwrite the new order");
+        check(reloaded.moveAdjacent(1,-1)&&reloaded.save()&&profile==initialProfile,
+              "exact inverse restores order without changing the format");
+    }
     profile=newerProfile;
     Store exported;
     check(exported.add(L"Export",L"C:\\Example")==MutationResult::Applied&&

@@ -55,6 +55,11 @@ struct Store {
   if(i>=live.size())return false;
   live.erase(live.begin()+i);return true;
  }
+ bool moveAdjacent(std::size_t i,int offset){
+  if(i>=live.size()|| (offset!=-1&&offset!=1)||
+     (offset==-1&&i==0)|| (offset==1&&i+1==live.size())) return false;
+  std::swap(live[i],live[offset==-1?i-1:i+1]);return true;
+ }
  struct Import {bool loaded;int added,skipped;};
  Import importLegacy(std::wstring const& source){
   if(source==L"duplicate")return {true,0,1};
@@ -117,6 +122,9 @@ struct MainWindow {
  void OnRenameBookmark(IInspectable const&,RoutedEventArgs const&);
  void OnDeleteBookmark(IInspectable const&,RoutedEventArgs const&);
  void OnImportBookmarks(IInspectable const&,RoutedEventArgs const&);
+ void OnMoveBookmarkUp(IInspectable const&,RoutedEventArgs const&);
+ void OnMoveBookmarkDown(IInspectable const&,RoutedEventArgs const&);
+ void MoveSelectedBookmark(int offset);
 };
 #include "bookmark-recovery-actions.inc"
 
@@ -253,6 +261,42 @@ int main(){
   const bool ok=blocked&&reloaded;
   std::cout<<(ok?"PASS ":"FAIL ")<<"stale window restores fresh rows without automatically retrying delete"<<'\n';
   fails+=!ok;
+ }
+ for(int k=26;k<34;++k){
+  MainWindow ui;
+  ui.disk.readable=true;
+  ui.disk.saved={L"A",L"B",L"C"};
+  ui.InitializeBookmarks();
+  ui.name.value=L"draft";
+  ui.status.value=L"unchanged";
+  auto first=ui.box.SelectedItem();
+  if(k==27)ui.disk.failSave=true;
+  if(k==28){ui.disk.saved={L"C",L"B",L"A"};ui.mBookmarks.conflict=true;}
+  if(k==29)ui.box.index=1;
+  if(k==30)ui.panel.value=Visibility::Collapsed;
+  if(k==31)ui.mClosing=true;
+  if(k==32)ui.OnMoveBookmarkUp({},0);
+  else ui.OnMoveBookmarkDown({},0);
+  bool ok=ui.name.value==L"draft";
+  if(k==26){
+   ok=ok&&ui.disk.writes==1&&ui.disk.saved==std::vector<std::wstring>{L"B",L"A",L"C"}&&
+      ui.box.index==1&&ui.mBookmarkEditorItem==ui.box.SelectedItem()&&ui.path.value==L"path:A";
+  }else if(k==28){
+   ok=ok&&!ui.mBookmarkStoreLoaded&&ui.disk.writes==0&&
+      ui.disk.saved==std::vector<std::wstring>{L"C",L"B",L"A"}&&
+      ui.mBookmarks.live==std::vector<std::wstring>{L"A",L"B",L"C"};
+  }else if(k==33){
+   // Moving back up preserves the same item, editing draft and persisted order.
+   ui.OnMoveBookmarkUp({},0);
+   ok=ok&&ui.disk.writes==2&&ui.disk.saved==std::vector<std::wstring>{L"A",L"B",L"C"}&&
+      ui.box.index==0&&ui.name.value==L"draft"&&ui.path.value==L"path:A";
+  }else{
+   ok=ok&&ui.disk.writes==0&&ui.mBookmarks.live==ui.disk.saved&&
+      ui.disk.saved==std::vector<std::wstring>{L"A",L"B",L"C"}&&
+      ui.mBookmarkEditorItem==first;
+   if(k==30||k==31)ok=ok&&ui.status.value==L"unchanged";
+  }
+  std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';fails+=!ok;
  }
  return fails?1:0;
 }

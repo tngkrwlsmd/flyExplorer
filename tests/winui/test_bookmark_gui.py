@@ -26,6 +26,7 @@ imported = owned / "가져온폴더"
 for folder in (source, other, imported):
     folder.mkdir(parents=True, exist_ok=True)
 (source / "owned.txt").write_text("bookmark owned", encoding="utf-8")
+(other / "bookmark-other-owned.txt").write_text("second bookmark fixture", encoding="utf-8")
 appdata = owned / "appdata"
 localdata = owned / "localdata"
 tmp = owned / "tmp"
@@ -111,6 +112,10 @@ def titled_button(win, title):
                if x.window_text() in expected]
     return matches[0] if matches else None
 
+def toolbar_order(element):
+    return [x.window_text().removeprefix("북마크 ")
+            for x in element("BookmarkButtonsPanel").descendants(control_type="Button")]
+
 p = None
 hwnd = None
 p2 = None
@@ -139,6 +144,12 @@ try:
     address.type_keys("{ENTER}", set_foreground=True)
     eventually(lambda: str(other).lower() in address.get_value().lower(),
                "navigation away from bookmarked folder failed", 15)
+    eventually(lambda: any("bookmark-other-owned" in row.window_text()
+                           for row in element("LeftFiles").descendants()),
+               "second folder has not populated its actual rows", 15)
+    invoke(element("AddBookmarkButton"))
+    eventually(lambda: titled_button(win, "다른폴더") is not None,
+               "second owned folder bookmark was not added")
     invoke(titled_button(win, "자주 쓰는 폴더"))
     eventually(lambda: str(source).lower() in address.get_value().lower(),
                "bookmark toolbar navigation failed", 15)
@@ -148,7 +159,27 @@ try:
     eventually(lambda: titled_button(win, "가져온 북마크") is not None,
                "legacy bookmark import did not reach toolbar")
 
+    element("BookmarkManagerBox").select(2)
+    eventually(lambda: element("BookmarkNameEdit").get_value() == "가져온 북마크",
+               "reorder target not selected")
+    element("BookmarkNameEdit").set_edit_text("아직 저장하지 않은 초안")
+    invoke(element("BookmarkMoveUpButton"))
+    eventually(lambda: toolbar_order(element) ==
+               ["자주 쓰는 폴더", "가져온 북마크", "다른폴더"],
+               "up did not reorder the toolbar")
+    assert element("BookmarkNameEdit").get_value() == "아직 저장하지 않은 초안"
+    invoke(element("BookmarkMoveDownButton"))
+    eventually(lambda: toolbar_order(element) ==
+               ["자주 쓰는 폴더", "다른폴더", "가져온 북마크"],
+               "down did not reorder the toolbar")
+    invoke(element("BookmarkMoveUpButton"))
+    eventually(lambda: toolbar_order(element) ==
+               ["자주 쓰는 폴더", "가져온 북마크", "다른폴더"],
+               "up did not restore the intended persisted order")
+
     element("BookmarkManagerBox").select(0)
+    eventually(lambda: element("BookmarkNameEdit").get_value() == "자주 쓰는 폴더",
+               "delete target not selected after reorder")
     invoke(element("BookmarkDeleteButton"))
     eventually(lambda: titled_button(win, "자주 쓰는 폴더") is None,
                "bookmark delete did not remove toolbar item")
@@ -172,6 +203,9 @@ try:
     p2, hwnd2, win2, element2 = launch(other)
     eventually(lambda: titled_button(win2, "가져온 북마크") is not None,
                "persisted bookmark did not reload after restart")
+    eventually(lambda: toolbar_order(element2) == ["가져온 북마크", "다른폴더"],
+               "bookmark order was not preserved after restart")
+    print("OWNED_BOOKMARK_REORDER_RESTART", True, flush=True)
     invoke(titled_button(win2, "가져온 북마크"))
     eventually(lambda: str(imported).lower() in
                element2("AddressBox").get_value().lower(),

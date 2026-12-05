@@ -316,6 +316,18 @@ bool Store::erase(std::size_t index) noexcept
     }
 }
 
+bool Store::moveAdjacent(std::size_t index, int offset) noexcept
+{
+    if (index >= mItems.size()) return false;
+    if (offset == -1 && index != 0)
+        std::swap(mItems[index], mItems[index - 1]);
+    else if (offset == 1 && index + 1 < mItems.size())
+        std::swap(mItems[index], mItems[index + 1]);
+    else
+        return false;
+    return true;
+}
+
 bool Store::loadFrom(std::wstring const& path) noexcept
 {
     try {

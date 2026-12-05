@@ -317,6 +317,14 @@
                            AutomationProperties.Name="선택한 북마크 경로"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="7">
+                <Button x:Name="BookmarkMoveUpButton" Content="위로 이동"
+                        Click="OnMoveBookmarkUp"
+                        AutomationProperties.Name="선택한 북마크를 한 칸 위로 이동"/>
+                <Button x:Name="BookmarkMoveDownButton" Content="아래로 이동"
+                        Click="OnMoveBookmarkDown"
+                        AutomationProperties.Name="선택한 북마크를 한 칸 아래로 이동"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBox x:Name="BookmarkImportPathBox" Width="520"
                          PlaceholderText="기존 flyExplorer 북마크 파일 전체 경로"
                          AutomationProperties.Name="가져올 기존 북마크 파일 경로"/>

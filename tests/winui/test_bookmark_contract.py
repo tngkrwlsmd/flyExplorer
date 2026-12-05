@@ -35,7 +35,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),26,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),34,result.stdout)
 
     def test_private_store_rejects_stale_writes_through_actual_save_method(self):
         compiler = shutil.which("g++")
@@ -57,7 +57,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 18, result.stdout)
+            self.assertEqual(result.stdout.count("PASS "), 22, result.stdout)
 
     def test_bookmark_read_rejects_size_changes_on_open_handle(self):
         compiler=shutil.which("g++")
@@ -167,6 +167,10 @@ int main(){
             'x:Name="BookmarkPanel"',
             'x:Name="BookmarkManagerBox"',
             'x:Name="BookmarkNameEdit"',
+            'x:Name="BookmarkMoveUpButton"',
+            'x:Name="BookmarkMoveDownButton"',
+            'AutomationProperties.Name="선택한 북마크를 한 칸 위로 이동"',
+            'AutomationProperties.Name="선택한 북마크를 한 칸 아래로 이동"',
             'x:Name="BookmarkImportPathBox"',
         ):
             self.assertIn(token, xaml)
@@ -174,6 +178,7 @@ int main(){
             "OnAddBookmark", "OnToggleBookmarks",
             "OnBookmarkSelectionChanged", "OnRenameBookmark",
             "OnDeleteBookmark", "OnImportBookmarks",
+            "OnMoveBookmarkUp", "OnMoveBookmarkDown",
         ):
             self.assertIn(handler, header)
 
@@ -184,6 +189,7 @@ int main(){
         for token in (
             "OWNED_BOOKMARK_ADD_RENAME_DELETE_IMPORT",
             "OWNED_BOOKMARK_RESTART_PERSISTENCE",
+            "OWNED_BOOKMARK_REORDER_RESTART",
             "ORIGINAL_BOOKMARK_TEST_USER_CONFIG_SHA256_IDENTICAL",
         ):
             self.assertIn(token, gui)

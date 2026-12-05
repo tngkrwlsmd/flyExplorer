@@ -45,6 +45,7 @@ public:
     MutationResult add(std::wstring name, std::wstring path) noexcept;
     MutationResult rename(std::size_t index, std::wstring name) noexcept;
     bool erase(std::size_t index) noexcept;
+    bool moveAdjacent(std::size_t index, int offset) noexcept;
     ImportResult importLegacy(std::wstring const& path) noexcept;
 
     static std::wstring privatePath();

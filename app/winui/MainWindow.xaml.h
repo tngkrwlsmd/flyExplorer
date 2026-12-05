@@ -111,6 +111,8 @@ namespace winrt::FlyExplorer::implementation
             Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
         void OnRenameBookmark(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnDeleteBookmark(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnMoveBookmarkUp(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnMoveBookmarkDown(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnImportBookmarks(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnToggleFilterRules(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnFilterRuleSelectionChanged(IInspectable const&,
@@ -471,6 +473,7 @@ namespace winrt::FlyExplorer::implementation
         bool EnsureBookmarkStoreWritable();
         IInspectable mBookmarkEditorItem{nullptr};
         bool BookmarkEditorMatchesSelection(int selected);
+        void MoveSelectedBookmark(int offset);
         void InitializeBookmarks();
         bool OpenBookmarkFolder(std::wstring const& path);
         void RefreshBookmarks();

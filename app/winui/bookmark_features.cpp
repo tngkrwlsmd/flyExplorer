@@ -238,7 +238,7 @@ void MainWindow::OnToggleBookmarks(
     if (next == Visibility::Visible) {
         RefreshBookmarkManager(BookmarkManagerBox().SelectedIndex());
         StatusText().Text(
-            L"북마크 이름을 바꾸거나 삭제하고 기존 북마크 파일을 가져올 수 있습니다.");
+            L"북마크 순서와 이름을 바꾸거나 기존 북마크 파일을 가져올 수 있습니다.");
     }
 }
 
@@ -344,6 +344,52 @@ void MainWindow::OnDeleteBookmark(
     RefreshBookmarks();
     RefreshBookmarkManager(selected);
     StatusText().Text(L"북마크를 삭제했습니다.");
+}
+
+void MainWindow::OnMoveBookmarkUp(
+    IInspectable const&, RoutedEventArgs const&)
+{
+    MoveSelectedBookmark(-1);
+}
+
+void MainWindow::OnMoveBookmarkDown(
+    IInspectable const&, RoutedEventArgs const&)
+{
+    MoveSelectedBookmark(1);
+}
+
+void MainWindow::MoveSelectedBookmark(int offset)
+{
+    if (mClosing || mPopulatingBookmarks ||
+        BookmarkPanel().Visibility() != Visibility::Visible) return;
+    if (!EnsureBookmarkStoreWritable()) return;
+    const int selected = BookmarkManagerBox().SelectedIndex();
+    if (!BookmarkEditorMatchesSelection(selected)) {
+        StatusText().Text(L"순서를 바꿀 북마크를 확인하고 다시 시도하세요.");
+        return;
+    }
+    auto backup = mBookmarks;
+    const auto draft = BookmarkNameEdit().Text();
+    if (!mBookmarks.moveAdjacent(static_cast<std::size_t>(selected), offset)) {
+        StatusText().Text(L"선택한 북마크를 이 방향으로 더 이동할 수 없습니다.");
+        return;
+    }
+    if (!mBookmarks.save()) {
+        const bool conflict = mBookmarks.lastSaveConflicted();
+        mBookmarks = std::move(backup);
+        if (conflict) {
+            mBookmarkStoreLoaded = false;
+            StatusText().Text(L"다른 창에서 북마크가 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
+        StatusText().Text(L"북마크 순서 변경을 저장하지 못했습니다.");
+        return;
+    }
+    RefreshBookmarks();
+    RefreshBookmarkManager(selected + offset);
+    // The moved record, not the row index, owns this unsaved draft.
+    BookmarkNameEdit().Text(draft);
+    StatusText().Text(L"북마크 순서를 변경했습니다.");
 }
 
 void MainWindow::OnImportBookmarks(
