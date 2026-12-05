@@ -3850,8 +3850,9 @@ namespace winrt::FlyExplorer::implementation
                 (std::min)(order.size(),state.visibleCount);
         const auto total=grouped?groupPage.totalFileRows:
             sequential?snapshot.nextOffset:order.size();
+        // A failed index continuation can stop collecting without reaching EOF.
         const bool incomplete=grouped?false:indexedProjection?
-            state.indexToComplete:
+            (state.indexToComplete||snapshot.truncated):
             (snapshot.baseOffset||
              snapshot.residentEndOffset()<snapshot.nextOffset||
              snapshot.truncated);
