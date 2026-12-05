@@ -165,6 +165,7 @@ void MainWindow::QueueTextPreview() {
     request.key={
         .window=state.identity,
         .pane=static_cast<std::uint64_t>(side+1),
+        .tab=route,
         .generation=route,
         .selectedIdentity=path
     };
@@ -192,6 +193,7 @@ void MainWindow::QueueTextPreview() {
             auto const& pane=ui->ActiveWindowTab().model.panes[result.side];
             if(pane.active>=pane.routeIds.size()||
                pane.active>=pane.pending.size()||
+               pane.routeIds[pane.active]!=key.tab||
                pane.routeIds[pane.active]!=key.generation||
                pane.pending[pane.active])return;
             auto const& files=ui->ActiveWindowTab().fileLists[result.side];

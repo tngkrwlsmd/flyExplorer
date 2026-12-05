@@ -148,7 +148,10 @@ struct MainWindow {
 int main() {
     MainWindow ui;
     const auto ticket=ui.queue();
-    if(!ui.complete(ticket))return 1;
+    if(ticket.tab!=41||!ui.complete(ticket))return 1;
+    auto wrongTab=ticket;
+    wrongTab.tab=40;
+    if(ui.complete(wrongTab))return 10;
     --ui.mWorkspace.index;
     if(!ui.complete(ticket))return 2;
     auto& pane=ui.state.model.panes[0];
