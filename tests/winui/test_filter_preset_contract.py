@@ -21,20 +21,20 @@ class FilterPresetContracts(unittest.TestCase):
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         cpp=read("src/base/filter_rule_store.cpp")
-        code=cpp[cpp.index("bool Store::load()") : cpp.rindex("} // namespace")]
+        atomic=cpp[cpp.index("bool profileMatches("):cpp.index("} // namespace")]
+        code=cpp[cpp.index("bool Store::erase("):cpp.rindex("} // namespace")]
         with tempfile.TemporaryDirectory(prefix="fly-filter-conflict-") as folder:
             root=Path(folder)
+            (root/"filter-store-atomic.inc").write_text(atomic,encoding="utf-8")
             (root/"filter-store-load-save.inc").write_text(code,encoding="utf-8")
             exe=root/"test"
             args=[compiler,"-std=c++20","-I",str(root),"-I",str(ROOT/"src/base"),
                   str(Path(__file__).with_name("native_filter_store_conflict.cpp")),"-o",str(exe)]
-            if "Store::writeTo(" in cpp:
-                args.insert(1,"-DFILTER_CONFLICT")
             build=subprocess.run(args,capture_output=True,text=True,timeout=40)
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),17)
+            self.assertEqual(ran.stdout.count("PASS "),21)
 
     def test_private_bounded_atomic_store(self):
         h=read("src/base/filter_rule_store.h")

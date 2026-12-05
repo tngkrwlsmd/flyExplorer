@@ -54,7 +54,8 @@ public:
         std::wstring const& expression) noexcept;
 
 private:
-    bool writeTo(std::wstring const& path,bool replace) const noexcept;
+    bool writeTo(std::wstring const& path,bool* conflict,
+                 std::vector<Rule> const* expected) const noexcept;
     std::vector<Rule> mItems;
     std::optional<std::vector<Rule>> mPersistedItems;
     bool mProfileExists=false;

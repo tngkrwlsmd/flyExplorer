@@ -156,7 +156,25 @@ bool readBytes(std::wstring const& path,std::vector<unsigned char>& bytes)
     return good;
 }
 
-bool writeAtomic(std::wstring const& path,std::string const& body,bool replace)
+bool profileMatches(std::wstring const& path,
+                    std::vector<Rule> const* expected,bool& conflict)
+{
+    const DWORD attrs=::GetFileAttributesW(path.c_str());
+    if(attrs==INVALID_FILE_ATTRIBUTES){
+        const auto error=::GetLastError();
+        if(error!=ERROR_FILE_NOT_FOUND&&error!=ERROR_PATH_NOT_FOUND)return false;
+        conflict=expected!=nullptr;
+        return !conflict;
+    }
+    if(attrs&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))return false;
+    Store current;
+    if(!current.loadFrom(path))return false;
+    conflict=!expected||current.items()!=*expected;
+    return !conflict;
+}
+
+bool writeAtomic(std::wstring const& path,std::string const& body,
+                 bool* conflict,std::vector<Rule> const* expected)
 {
     const auto slash=path.find_last_of(L"\\/");
     if(slash==std::wstring::npos)return false;
@@ -171,9 +189,18 @@ bool writeAtomic(std::wstring const& path,std::string const& body,bool replace)
                      &used,nullptr)!=FALSE&&used==body.size());
     if(good)good=::FlushFileBuffers(h)!=FALSE;
     if(!::CloseHandle(h))good=false;
-    if(good)good=::MoveFileExW(
-        temp.c_str(),path.c_str(),
-        (replace?MOVEFILE_REPLACE_EXISTING:0)|MOVEFILE_WRITE_THROUGH)!=FALSE;
+    // A writer outside the profile lock can change the file during the flush.
+    if(good&&conflict&&expected)good=profileMatches(path,expected,*conflict);
+    if(good){
+        const bool firstPublication=conflict&&!expected;
+        const DWORD flags=MOVEFILE_WRITE_THROUGH|
+            (firstPublication?0:MOVEFILE_REPLACE_EXISTING);
+        good=::MoveFileExW(temp.c_str(),path.c_str(),flags)!=FALSE;
+        if(!good&&firstPublication){
+            const auto error=::GetLastError();
+            *conflict=error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS;
+        }
+    }
     if(!good)::DeleteFileW(temp.c_str());
     return good;
 }
@@ -322,10 +349,11 @@ bool Store::loadFrom(std::wstring const& path) noexcept
 
 bool Store::saveTo(std::wstring const& path) const noexcept
 {
-    return writeTo(path,true);
+    return writeTo(path,nullptr,nullptr);
 }
 
-bool Store::writeTo(std::wstring const& path,bool replace) const noexcept
+bool Store::writeTo(std::wstring const& path,bool* conflict,
+                    std::vector<Rule> const* expected) const noexcept
 {
     try{
         Store checked;
@@ -344,7 +372,7 @@ bool Store::writeTo(std::wstring const& path,bool replace) const noexcept
             text+=L"\r\n";
         }
         std::string utf8;
-        return wideToUtf8(text,utf8)&&writeAtomic(path,utf8,replace);
+        return wideToUtf8(text,utf8)&&writeAtomic(path,utf8,conflict,expected);
     }catch(...){return false;}
 }
 
@@ -405,32 +433,11 @@ bool Store::save() noexcept
         if (!::GetFileInformationByHandle(lock.handle, &info) ||
             (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
             return false;
-        const DWORD existing = ::GetFileAttributesW(path.c_str());
-        if (existing == INVALID_FILE_ATTRIBUTES) {
-            const auto error = ::GetLastError();
-            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
-                return false;
-            if (mProfileExists) { mSaveConflicted = true; return false; }
-        } else {
-            if (existing & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
-                return false;
-            Store onDisk;
-            if (!onDisk.loadFrom(path)) return false;
-            if (!mProfileExists || onDisk.items() != *mPersistedItems) {
-                mSaveConflicted = true;
-                return false;
-            }
-        }
+        auto const* expected = mProfileExists ? &*mPersistedItems : nullptr;
+        if (!profileMatches(path, expected, mSaveConflicted)) return false;
         // Prepare the next baseline before replacing the file.
         auto nextBaseline = mItems;
-        if (!writeTo(path,mProfileExists)) {
-            // An external first creator is never replaced, even if it
-            // arrived between our missing-profile check and the move.
-            if (!mProfileExists &&
-                ::GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
-                mSaveConflicted = true;
-            return false;
-        }
+        if (!writeTo(path, &mSaveConflicted, expected)) return false;
         mPersistedItems->swap(nextBaseline);
         mProfileExists = true;
         return true;
