@@ -30,6 +30,7 @@ struct MainWindow {
         Disk* disk;
         std::vector<Preset> values;
         bool load(){if(!disk->readable)return false;values=disk->items;return true;}
+        bool lastSaveConflicted() const { return false; }
         bool save(){if(!disk->readable)return false;++disk->writes;disk->items=values;return true;}
         auto const& items()const{return values;}
         Result add(Preset p){values.push_back(std::move(p));return Result::Applied;}

@@ -204,7 +204,9 @@ bool Store::loadFrom(std::wstring const& path) noexcept{
                candidate.add(std::move(p))!=MutationResult::Applied)
                 return false;
         }
-        mItems=std::move(candidate.mItems);return true;
+        mItems=std::move(candidate.mItems);
+        mPersistedItems.reset();
+        return true;
     }catch(...){return false;}
 }
 
@@ -230,40 +232,88 @@ bool Store::saveTo(std::wstring const& path) const noexcept{
     }catch(...){return false;}
 }
 
-bool Store::load() noexcept{
-    const auto p=privatePath();
-    if(p.empty())return false;
-    const DWORD a=::GetFileAttributesW(p.c_str());
-    if(a==INVALID_FILE_ATTRIBUTES){
-        const auto e=::GetLastError();
-        if(e!=ERROR_FILE_NOT_FOUND&&e!=ERROR_PATH_NOT_FOUND)return false;
-        mItems.clear();
+bool Store::load() noexcept
+{
+    mPersistedItems.reset();
+    mSaveConflicted = false;
+    mProfileExists = false;
+    try {
+        const auto path = privatePath();
+        if (path.empty()) return false;
+        const DWORD attrs = ::GetFileAttributesW(path.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES) {
+            const auto error = ::GetLastError();
+            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                return false;
+            mItems.clear();
+        } else {
+            if (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
+                return false;
+            if (!loadFrom(path)) return false;
+            mProfileExists = true;
+        }
+        mPersistedItems = mItems;
         return true;
+    } catch (...) {
+        return false;
     }
-    if(a&FILE_ATTRIBUTE_DIRECTORY)return false;
-    return loadFrom(p);
 }
-bool Store::save() const noexcept{
-    const auto d=directory();
-    if(d.empty())return false;
-    if(!::CreateDirectoryW(d.c_str(),nullptr)&&
-       ::GetLastError()!=ERROR_ALREADY_EXISTS)return false;
-    const DWORD a=::GetFileAttributesW(d.c_str());
-    if(a==INVALID_FILE_ATTRIBUTES||
-       !(a&FILE_ATTRIBUTE_DIRECTORY)||
-       (a&FILE_ATTRIBUTE_REPARSE_POINT))return false;
-    const auto p=privatePath();
-    const DWORD existing=::GetFileAttributesW(p.c_str());
-    if(existing==INVALID_FILE_ATTRIBUTES){
-        const auto e=::GetLastError();
-        if(e!=ERROR_FILE_NOT_FOUND&&e!=ERROR_PATH_NOT_FOUND)return false;
-    }else{
-        if(existing&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))return false;
-        // A failed startup load must not turn the next save into a silent overwrite.
-        Store onDisk;
-        if(!onDisk.loadFrom(p))return false;
+
+bool Store::save() noexcept
+{
+    mSaveConflicted = false;
+    if (!mPersistedItems) return false;
+    try {
+        const auto dir = directory();
+        if (dir.empty()) return false;
+        if (!::CreateDirectoryW(dir.c_str(), nullptr) &&
+            ::GetLastError() != ERROR_ALREADY_EXISTS)
+            return false;
+        const DWORD attrs = ::GetFileAttributesW(dir.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES ||
+            !(attrs & FILE_ATTRIBUTE_DIRECTORY) ||
+            (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+            return false;
+        const auto path = privatePath();
+        if (path.empty()) return false;
+        // Serialize the on-disk recheck and atomic replacement across windows.
+        // An exclusive open fails immediately rather than blocking the UI.
+        const auto lockPath = path + L".lock";
+        struct SaveLock {
+            HANDLE handle;
+            ~SaveLock() { if (handle != INVALID_HANDLE_VALUE) ::CloseHandle(handle); }
+        } lock{::CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE,
+            0, nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+        if (lock.handle == INVALID_HANDLE_VALUE) return false;
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!::GetFileInformationByHandle(lock.handle, &info) ||
+            (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+            return false;
+        const DWORD existing = ::GetFileAttributesW(path.c_str());
+        if (existing == INVALID_FILE_ATTRIBUTES) {
+            const auto error = ::GetLastError();
+            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                return false;
+            if (mProfileExists) { mSaveConflicted = true; return false; }
+        } else {
+            if (existing & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
+                return false;
+            Store onDisk;
+            if (!onDisk.loadFrom(path)) return false;
+            if (!mProfileExists || onDisk.items() != *mPersistedItems) {
+                mSaveConflicted = true;
+                return false;
+            }
+        }
+        // Prepare the next baseline before replacing the file.
+        auto nextBaseline = mItems;
+        if (!saveTo(path)) return false;
+        mPersistedItems->swap(nextBaseline);
+        mProfileExists = true;
+        return true;
+    } catch (...) {
+        return false;
     }
-    return saveTo(p);
 }
 
 } // namespace fxfile::searchpresets

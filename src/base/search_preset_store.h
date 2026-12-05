@@ -1,5 +1,7 @@
 #pragma once
 #include <cstddef>
+#include <optional>
+#include <tuple>
 #include <string>
 #include <vector>
 
@@ -19,6 +21,21 @@ struct Preset final {
     bool contentRegex=false;
     bool caseSensitive=false;
     int kind=0;
+
+    bool operator==(Preset const& other) const noexcept {
+        return fields() == other.fields();
+    }
+
+private:
+    using Fields = std::tuple<std::wstring const&, std::wstring const&,
+        std::wstring const&, int const&, std::wstring const&, std::wstring const&,
+        std::wstring const&, std::wstring const&, std::wstring const&, bool const&,
+        bool const&, bool const&, int const&>;
+    Fields fields() const noexcept {
+        return std::tie(name,term,contentTerm,contentEncoding,extension,minSizeKb,
+                        maxSizeKb,modifiedAfter,modifiedBefore,regex,contentRegex,
+                        caseSensitive,kind);
+    }
 };
 
 enum class MutationResult { Applied, Invalid, Duplicate, Full, NotFound };
@@ -31,7 +48,8 @@ public:
 
     std::vector<Preset> const& items() const noexcept { return mItems; }
     bool load() noexcept;
-    bool save() const noexcept;
+    bool save() noexcept;
+    bool lastSaveConflicted() const noexcept { return mSaveConflicted; }
     bool loadFrom(std::wstring const& path) noexcept;
     bool saveTo(std::wstring const& path) const noexcept;
     MutationResult add(Preset value) noexcept;
@@ -41,6 +59,9 @@ public:
 
 private:
     std::vector<Preset> mItems;
+    std::optional<std::vector<Preset>> mPersistedItems;
+    bool mProfileExists=false;
+    bool mSaveConflicted=false;
 };
 
 } // namespace fxfile::searchpresets

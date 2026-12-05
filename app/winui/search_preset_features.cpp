@@ -196,7 +196,13 @@ void MainWindow::OnSaveSearchPreset(
         return;
     }
     if(!mSearchPresets.save()){
+        const bool conflict=mSearchPresets.lastSaveConflicted();
         mSearchPresets=std::move(backup);
+        if(conflict){
+            mSearchPresetStoreLoaded=false;
+            StatusText().Text(L"다른 창에서 저장된 검색 조건이 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
         StatusText().Text(L"검색 조건 세트를 안전하게 저장하지 못했습니다.");
         return;
     }
@@ -235,7 +241,13 @@ void MainWindow::OnDeleteSearchPreset(
         return;
     }
     if(!mSearchPresets.save()){
+        const bool conflict=mSearchPresets.lastSaveConflicted();
         mSearchPresets=std::move(backup);
+        if(conflict){
+            mSearchPresetStoreLoaded=false;
+            StatusText().Text(L"다른 창에서 저장된 검색 조건이 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
         StatusText().Text(L"검색 조건 세트 삭제를 저장하지 못했습니다.");
         return;
     }

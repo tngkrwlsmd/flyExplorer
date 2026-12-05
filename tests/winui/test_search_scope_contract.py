@@ -171,6 +171,13 @@ int main() {
 #include <cassert>
 #include <iostream>
 using DWORD=unsigned;
+using HANDLE=int;
+constexpr HANDLE INVALID_HANDLE_VALUE=-1;
+constexpr DWORD GENERIC_READ=1,GENERIC_WRITE=2,OPEN_ALWAYS=4,FILE_FLAG_OPEN_REPARSE_POINT=8;
+struct BY_HANDLE_FILE_INFORMATION { DWORD dwFileAttributes=0; };
+HANDLE CreateFileW(const wchar_t*,DWORD,DWORD,void*,DWORD,DWORD,void*){return 1;}
+void CloseHandle(HANDLE){}
+bool GetFileInformationByHandle(HANDLE,BY_HANDLE_FILE_INFORMATION*){return true;}
 constexpr DWORD INVALID_FILE_ATTRIBUTES=~0u, FILE_ATTRIBUTE_DIRECTORY=16, FILE_ATTRIBUTE_REPARSE_POINT=1024;
 constexpr DWORD ERROR_FILE_NOT_FOUND=2,ERROR_PATH_NOT_FOUND=3,ERROR_ALREADY_EXISTS=183;
 static DWORD state=0,last=0,attrError=ERROR_FILE_NOT_FOUND;
@@ -188,7 +195,7 @@ bool Store::loadFrom(std::wstring const&) noexcept {
  mItems.front().name=L"valid on disk";
  return true;
 }
-bool Store::saveTo(std::wstring const&) const noexcept {++writes;shadow=L"replacement";return true;}
+bool Store::saveTo(std::wstring const&) const noexcept {++writes;state=0;shadow=L"replacement";return true;}
 #include "safe-save.inc"
 }
 int main(){
@@ -202,7 +209,8 @@ int main(){
  if(!kept)std::cerr<<"existing selection discarded on read failure\n";
  if(overwritten)std::cerr<<"corrupt input overwritten\n";
  if(!kept||overwritten)return 1;
- shadow=L"valid bytes";assert(s.save()&&writes==1);
+ shadow=L"valid bytes";assert(!s.save()&&writes==0);
+ assert(s.load()&&s.save()&&writes==1);
  state=INVALID_FILE_ATTRIBUTES;last=ERROR_FILE_NOT_FOUND;
  assert(s.load()&&s.items().empty());
  assert(s.save()&&writes==2);
@@ -320,6 +328,25 @@ int main(){
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("LEXICAL_SCOPE_AND_QUERY_CONTEXT_PASS", result.stdout)
 
+
+    def test_private_search_presets_reject_stale_write_and_delete(self):
+        cc=shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        store=src("src/base/search_preset_store.cpp")
+        start=store.index("bool Store::load() noexcept")
+        stop=store.index("} // namespace fxfile::searchpresets",start)
+        fixture=Path(__file__).with_name("native_search_preset_conflict.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-search-preset-conflict-") as directory:
+            root=Path(directory)
+            (root/"search-preset-conflict.inc").write_text(store[start:stop],encoding="utf-8")
+            exe=root/"probe"
+            build=subprocess.run([cc,"-std=c++17","-I",str(ROOT/"src/base"),"-I",str(root),
+                                  str(fixture),"-o",str(exe)],text=True,capture_output=True,timeout=35)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),13)
 
     def test_search_preset_rejects_a_truncated_final_record(self):
         cc = shutil.which("g++")
