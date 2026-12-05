@@ -351,6 +351,30 @@ int main(){
         self.assertIn("OpenFolderInNewPaneTab(",snippet)
         self.assertIn("args.Handled(true);",snippet)
 
+    def test_friendly_virtual_alias_never_rewrites_real_paths(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        friendly_start=source.index("    std::wstring FriendlyAddress(")
+        friendly_end=source.index("    std::wstring CompactAddress(",friendly_start)
+        resolve_start=source.index("    std::wstring ResolveFriendlyAddress(")
+        resolve_end=source.index("    bool SupportsSortableMetadataDrive(",resolve_start)
+        fixture=Path(__file__).with_name("native_friendly_address.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-friendly-address-") as tmp:
+            folder=Path(tmp)
+            (folder/"friendly-address.inc").write_text(
+                source[friendly_start:friendly_end]+source[resolve_start:resolve_end],
+                encoding="utf-8")
+            exe=folder/"probe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(folder),
+                                  str(fixture),"-o",str(exe)],capture_output=True,
+                                 text=True,timeout=30)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),9)
+
     def test_f06_quoted_absolute_and_unc_address_preserve_inner_path(self):
         main=compact((ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8"))
         portion=main.split("std::wstring ResolveFriendlyAddress(",1)[1].split(

@@ -221,8 +221,11 @@ namespace {
         auto lower=value;
         std::transform(lower.begin(),lower.end(),lower.begin(),
             [](wchar_t c){ return static_cast<wchar_t>(::towlower(c)); });
+        // Translate only the virtual root, not real paths or descendants
+        // that happen to contain the same identifier.
         if(lower==L"shell:mycomputerfolder" ||
-           lower.find(L"20d04fe0-3aea-1069-a2d8-08002b30309d")!=std::wstring::npos)
+           lower==L"::{20d04fe0-3aea-1069-a2d8-08002b30309d}" ||
+           lower==L"shell:::{20d04fe0-3aea-1069-a2d8-08002b30309d}")
             return L"\uB0B4 PC";
         return value;
     }
