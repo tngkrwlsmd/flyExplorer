@@ -108,6 +108,7 @@ void MainWindow::RefreshSearchPresetManager(int selected, bool preserveNameDraft
         ~Guard(){value=false;}
     } guard(mPopulatingSearchPresets);
 
+    mSearchPresetAppliedRow=nullptr;
     auto rows=SearchPresetBox().Items();
     rows.Clear();
     for(auto const& p:mSearchPresets.items()){
@@ -124,6 +125,7 @@ void MainWindow::RefreshSearchPresetManager(int selected, bool preserveNameDraft
         return;
     }
     SearchPresetBox().SelectedIndex(selected);
+    mSearchPresetAppliedRow=SearchPresetBox().SelectedItem();
     auto const& p=mSearchPresets.items()[static_cast<std::size_t>(selected)];
     SearchPresetNameBox().Text(hstring(p.name));
 }
@@ -142,6 +144,9 @@ void MainWindow::OnSearchPresetSelectionChanged(
     auto const added=args.AddedItems();
     // A delayed event must not read a different preset from the current index.
     if(!live||added.Size()!=1||added.GetAt(0)!=live)return;
+    // Population and prior delivery can both leave a queued event for this row.
+    if(live==mSearchPresetAppliedRow)return;
+    mSearchPresetAppliedRow=live;
     auto const& p=mSearchPresets.items()[static_cast<std::size_t>(selected)];
     SearchPresetNameBox().Text(hstring(p.name));
     ApplySearchPresetToUi(p);
@@ -152,6 +157,7 @@ void MainWindow::OnNewSearchPreset(
     IInspectable const&,RoutedEventArgs const&)
 {
     mPopulatingSearchPresets=true;
+    mSearchPresetAppliedRow=nullptr;
     SearchPresetBox().SelectedIndex(-1);
     mPopulatingSearchPresets=false;
     SearchPresetNameBox().Text(L"");

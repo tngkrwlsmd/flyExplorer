@@ -22,6 +22,7 @@ struct ComboBox {
     std::vector<hstring> rows{L"old row"};
     Rows Items(){return {rows};}
     void SelectedIndex(int index){selected=index;}
+    int SelectedItem()const{return selected+1;}
 };
 struct MainWindow {
     bool mClosing=false,mPopulatingSearchPresets=false,mSearchPresetStoreLoaded=false;
@@ -38,6 +39,7 @@ struct MainWindow {
         }
         auto const& items()const{return records;}
     } mSearchPresets;
+    struct RowRef { int id=0; RowRef& operator=(decltype(nullptr)){id=0;return *this;} RowRef& operator=(int value){id=value;return *this;} } mSearchPresetAppliedRow;
     TextBox name{L"my draft"},status;
     ComboBox box;
     TextBox& SearchPresetNameBox(){return name;}
@@ -67,8 +69,8 @@ int main(){
     check(w.EnsureSearchPresetStoreWritable()&&w.mSearchPresets.reads==2&&
           w.name.value==L"my draft","explicit retry uses the draft on the refreshed store");
     w.RefreshSearchPresetManager(0);
-    check(w.box.selected==0&&w.name.value==L"recovered row","normal selected refresh replaces name");
+    check(w.box.selected==0&&w.name.value==L"recovered row"&&w.mSearchPresetAppliedRow.id==1,"normal selected refresh replaces name and records current row");
     w.RefreshSearchPresetManager(-1);
-    check(w.box.selected==-1&&w.name.value.empty(),"ordinary reset still clears name");
+    check(w.box.selected==-1&&w.name.value.empty()&&w.mSearchPresetAppliedRow.id==0,"ordinary reset clears name and recorded row");
     return count?1:0;
 }

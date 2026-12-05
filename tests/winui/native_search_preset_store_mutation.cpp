@@ -53,7 +53,9 @@ struct MainWindow {
         };
         RowCollection Items(){return {};}
         int SelectedIndex()const{return index;}
+        int SelectedItem()const{return index+1;}
     } box,status;
+    struct RowRef { RowRef& operator=(decltype(nullptr)){return *this;} RowRef& operator=(int){return *this;} } mSearchPresetAppliedRow;
     bool mClosing=false,mPopulatingSearchPresets=false,mSearchPresetStoreLoaded=false;
     bool EnsureSearchPresetStoreWritable();
     void InitializeSearchPresets();

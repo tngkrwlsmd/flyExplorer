@@ -956,7 +956,7 @@ int main(){
             result = subprocess.run([str(executable)], text=True, capture_output=True,
                                     timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 7)
+            self.assertEqual(result.stdout.count("PASS "), 10)
 
 
 class SearchLocatePresentationContract(unittest.TestCase):

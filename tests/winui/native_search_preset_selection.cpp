@@ -25,6 +25,7 @@ struct MainWindow {
  struct Preset {std::wstring name;};
  struct Store {std::vector<Preset> values{{L"current"}};auto& items(){return values;}} mSearchPresets;
  ComboBox ui;
+ int mSearchPresetAppliedRow=0;
  int calls=0;
  void ApplySearchPresetToUi(Preset const& p){if(p.name==L"current")++calls;}
  ComboBox SearchPresetBox(){return ui;}
@@ -50,5 +51,23 @@ int main(){
  test({{1}},{{{7,6}}},false,false,false,"ambiguous selection");
  test({{1}},{{{7}}},false,true,false,"programmatic population");
  test({{1}},{{{7}}},false,false,true,"closing");
+ MainWindow pending;
+ pending.mSearchPresetAppliedRow=7;
+ pending.OnSearchPresetSelectionChanged({{1}},{{{7}}});
+ const bool preserved=pending.calls==0;
+ std::cout<<(preserved?"PASS ":"FAIL ")<<"delayed programmatic event preserves newer editor draft\n";
+ count+=!preserved;
+ MainWindow duplicate;
+ duplicate.OnSearchPresetSelectionChanged({{1}},{{{7}}});
+ duplicate.OnSearchPresetSelectionChanged({{1}},{{{7}}});
+ const bool once=duplicate.calls==1;
+ std::cout<<(once?"PASS ":"FAIL ")<<"same row applies only once\n";
+ count+=!once;
+ MainWindow changed;
+ changed.mSearchPresetAppliedRow=8;
+ changed.OnSearchPresetSelectionChanged({{1}},{{{7}}});
+ const bool fresh=changed.calls==1;
+ std::cout<<(fresh?"PASS ":"FAIL ")<<"different current row still applies\n";
+ count+=!fresh;
  return count?1:0;
 }
