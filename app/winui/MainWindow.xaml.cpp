@@ -5361,9 +5361,13 @@ namespace winrt::FlyExplorer::implementation
         if (args.Key()==Windows::System::VirtualKey::Enter) {
             const auto requested=ResolveFriendlyAddress(
                 std::wstring(AddressBox().Text().c_str()));
+            if(requested.find_first_not_of(L" \t\r\n")==std::wstring::npos){
+                StatusText().Text(L"이동할 주소를 입력하세요.");
+                args.Handled(true);
+                return;
+            }
             const bool submitted=OpenFolder(requested);
             if(!submitted){
-                if(requested.empty())StatusText().Text(L"이동할 주소를 입력하세요.");
                 args.Handled(true);
                 return;
             }

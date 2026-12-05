@@ -290,6 +290,17 @@ int main(){
   z.OnAddressKeyDown(nullptr,key);
   check(key.handled&&z.box.text.empty()&&z.box.opacity==1&&z.folderAttempts==0,
         "empty Enter discarded the address editor or queued a request");
+  z.box.text=L" \t\r\n  ";
+  Input::KeyRoutedEventArgs blank{Key::Enter};
+  z.OnAddressKeyDown(nullptr,blank);
+  check(blank.handled&&z.box.text==L" \t\r\n  "&&z.box.opacity==1&&z.folderAttempts==0,
+        "whitespace address queued navigation or cleared its draft");
+  z.box.text=L"  valid interior space  ";
+  Input::KeyRoutedEventArgs valid{Key::Enter};
+  z.OnAddressKeyDown(nullptr,valid);
+  check(valid.handled&&z.folderAttempts==1&&z.lastOpened==L"  valid interior space  ",
+        "blank rejection trimmed subsequent nonblank input");
+
  }
  {
   MainWindow z;z.box.text=L"new draft";z.focused=-1;
