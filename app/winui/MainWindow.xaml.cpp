@@ -2330,7 +2330,7 @@ namespace winrt::FlyExplorer::implementation
                 mRecentActivity.recordFolder(path);
             }
             if(RecentActivityPanel().Visibility()==Visibility::Visible)
-                RefreshRecentActivityPanel();
+                RefreshRecentActivityPanel(true);
             if(HomeOverviewPanel().Visibility()==Visibility::Visible)
                 RefreshHomeOverview();
         }

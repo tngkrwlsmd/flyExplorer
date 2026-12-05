@@ -184,6 +184,10 @@ class RecentActivityContracts(unittest.TestCase):
         code=source("app/winui/m19_features.cpp")
         start=code.index("void MainWindow::RefreshRecentActivityPanel(bool preserveSelection){")
         end=code.index("    const bool enabled=mRecentActivity.enabled();",start)
+        navigation=source("app/winui/MainWindow.xaml.cpp")
+        completion=navigation.split("mRecentActivity.recordFolder(path);",1)[1]
+        refresh=completion[completion.index("            if(RecentActivityPanel()"):
+                           completion.index("            if(HomeOverviewPanel()")]
         fixture=r"""
 #include <utility>
 #include <string>
@@ -201,6 +205,11 @@ struct ComboBoxItem {
     explicit operator bool()const{return static_cast<bool>(content);}
     template<class T>T try_as()const{return *this;}
 };
+enum class Visibility { Visible, Collapsed };
+struct ActivityPanel {
+    bool visible=true;
+    auto Visibility()const {return visible?::Visibility::Visible : ::Visibility::Collapsed;}
+};
 struct ComboBox {
     std::vector<ComboBoxItem> rows;
     int selected=-1;
@@ -215,6 +224,11 @@ struct ComboBox {
 };
 struct MainWindow {
     ComboBox file,folder;
+    ActivityPanel panel;
+    ActivityPanel RecentActivityPanel(){return panel;}
+    void OnAppliedFolder(){
+""" + refresh + r"""
+    }
     struct History {
         struct Entry{int visits;hstring path;};
         std::vector<Entry> entries{{2,L"C:/alpha"},{1,L"C:/other · folder"}};
@@ -224,7 +238,7 @@ struct MainWindow {
     } mRecentActivity;
     ComboBox& RecentActivityFiles(){return file;}
     ComboBox& RecentActivityFolders(){return folder;}
-    void RefreshRecentActivityPanel(bool);
+    void RefreshRecentActivityPanel(bool=false);
 };
 """ + code[start:end] + r"""
     file.selected=keepFile;
@@ -236,12 +250,16 @@ int main(){
     w.file.selected=0;
     w.folder.selected=1;
     w.mRecentActivity.entries={{4,L"C:/other · folder"},{2,L"C:/alpha"}};
-    w.RefreshRecentActivityPanel(true);
+    w.OnAppliedFolder();
     if(w.folder.selected!=0||w.file.selected!=0)return 1;
     w.mRecentActivity.entries={{5,L"D:/other · folder"},{2,L"C:/alpha"}};
     w.RefreshRecentActivityPanel(true);
     if(w.folder.selected!=-1||w.file.selected!=0)return 2;
     w.folder.selected=0;
+    w.panel.visible=false;
+    w.mRecentActivity.entries={{6,L"F:/unrelated"}};
+    w.OnAppliedFolder();
+    if(w.folder.rows.size()!=2||w.folder.selected!=0||w.file.selected!=0)return 4;
     w.RefreshRecentActivityPanel(false);
     if(w.folder.selected!=-1||w.file.selected!=-1)return 3;
 }
