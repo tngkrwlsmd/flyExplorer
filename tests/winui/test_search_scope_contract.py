@@ -33,6 +33,26 @@ class SearchScopeContracts(unittest.TestCase):
         self.assertIn("completion.request.query.includeSubfolders?", features)
         self.assertIn('L" · 지정한 폴더만"', features)
 
+    def test_first_root_enumeration_failure_is_not_an_empty_search(self):
+        cc = shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        core = src("app/winui/m19_search.cpp")
+        start = core.index("SearchResults scanFiles(")
+        body = core[start:core.index("SearchResults scanIndexedFiles(", start)]
+        fixture = Path(__file__).with_name("native_search_root_enumeration.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-search-root-enumeration-") as tmp:
+            folder = Path(tmp)
+            (folder / "search-root-enumeration.inc").write_text(body, encoding="utf-8")
+            exe = folder / "probe.exe"
+            build = subprocess.run([cc, "-std=c++20", "-I", tmp, "-I", str(ROOT / "app/winui"),
+                                    str(fixture), "-o", str(exe)],
+                                   capture_output=True, text=True, timeout=45)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.count("PASS "), 9, run.stdout)
+
     def test_traversal_depth_does_not_change_matching_or_safety_limits(self):
         core = src("app/winui/m19_search.cpp")
         scan = core.split("SearchResults scanFiles(", 1)[1].split("SearchResults scanIndexedFiles(", 1)[0]

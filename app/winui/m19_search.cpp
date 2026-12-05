@@ -499,7 +499,23 @@ SearchResults scanFiles(
         HANDLE find=::FindFirstFileExW(
             patternPath.c_str(),FindExInfoBasic,&fd,
             FindExSearchNameMatch,nullptr,0);
-        if(find==INVALID_HANDLE_VALUE)continue;
+        if(find==INVALID_HANDLE_VALUE){
+            const auto error=::GetLastError();
+            if(top.second==0){
+                if(cancel&&cancel->load()){
+                    out.valid=false;
+                    out.canceled=true;
+                    return out;
+                }
+                // A wildcard can report no matches for an empty directory.
+                // A lost or inaccessible root is not a successful search.
+                if(error!=ERROR_FILE_NOT_FOUND||!regularFolder(folder)){
+                    out.valid=false;
+                    return out;
+                }
+            }
+            continue;
+        }
         do{
             if(cancel&&cancel->load()){out.canceled=true;break;}
             if(!wcscmp(fd.cFileName,L".")||!wcscmp(fd.cFileName,L".."))

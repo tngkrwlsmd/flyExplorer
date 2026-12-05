@@ -46,7 +46,7 @@ struct MainWindow {
  } bar;
  winrt::FlyExplorer::implementation::NavigationSidebar sidebar;
  hstring title,tab;
- int publishes=0;
+ int publishes=0,closedSuggestions=0;
  MainWindow(){
   w.model.panes[0].nav.snap.parsingName=L"left";
   w.model.panes[1].nav.snap.parsingName=L"right";
@@ -58,6 +58,7 @@ struct MainWindow {
  void Title(hstring const& value){title=value;}
  void RefreshWindowTabs(){tab=WindowTabLabel(w);++publishes;}
  void CancelTextPreview(){}
+ void HideAddressSuggestions(){++closedSuggestions;}
  void ResetInterruptedSearchPresentation(hstring const&){}
  Widget AddressBox(){return {};} Widget BackButton(){return {};} Widget ForwardButton(){return {};}
  Widget UpButton(){return {};} Widget ActivePaneText(){return {};}
@@ -73,16 +74,16 @@ struct MainWindow {
 int main(){
  MainWindow w;
  int failures=0;
- auto check=[&](int side,hstring const& label,int publishes,char const* test){
+ auto check=[&](int side,hstring const& label,int publishes,int closedSuggestions,char const* test){
   w.ActivatePane(side);
-  bool ok=w.tab==label&&w.title==L"flyExplorer · "+label&&w.publishes==publishes;
+  bool ok=w.tab==label&&w.title==L"flyExplorer · "+label&&w.publishes==publishes&&w.closedSuggestions==closedSuggestions;
   std::cout<<(ok?"PASS ":"FAIL ")<<test<<'\n';failures+=!ok;
  };
- check(0,L"left",0,"same pane does not republish the strip");
- check(1,L"right",1,"right activation synchronizes tab and window title");
+ check(0,L"left",0,0,"same pane does not republish the strip");
+ check(1,L"right",1,1,"right activation synchronizes tab and window title");
  w.mWorkspace.reject=true;
- check(0,L"right",1,"rejected activation does not change either title");
+ check(0,L"right",1,1,"rejected activation does not change either title");
  w.mWorkspace.reject=false;
- check(0,L"left",2,"return to left restores both titles");
+ check(0,L"left",2,2,"return to left restores both titles");
  return failures?1:0;
 }
