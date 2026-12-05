@@ -1977,15 +1977,23 @@ void MainWindow::ChangeFileSelection(bool invert){
  std::vector<IInspectable> next;
  if(invert){
   next.reserve(view.Items().Size());
+  if(shown.renderedLogical.size()!=shown.renderedPaths.size())return;
+  std::size_t renderedIndex=0;
   for(auto const& value:view.Items()){
    auto row=value.try_as<ListViewItem>();
    if(!row||!row.Tag())continue;
    std::uint64_t logical{};
    try{logical=unbox_value<std::uint64_t>(row.Tag());}
    catch(...){return;}
-   if(!pane.tabs[tab].indexedItem(static_cast<std::size_t>(logical)))return;
+   const auto* indexed=pane.tabs[tab].indexedItem(static_cast<std::size_t>(logical));
+   // Match the captured display order and path before altering any row.
+   if(!indexed||renderedIndex>=shown.renderedLogical.size()||
+      shown.renderedLogical[renderedIndex]!=logical||
+      shown.renderedPaths[renderedIndex]!=indexed->parsingName)return;
+   ++renderedIndex;
    if(!row.IsSelected())next.push_back(value);
   }
+  if(renderedIndex!=shown.renderedLogical.size())return;
  }
  {
   // One selection publication instead of per-row preview/counter updates.
