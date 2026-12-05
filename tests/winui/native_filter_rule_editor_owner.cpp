@@ -80,6 +80,7 @@ struct Store {
 }
 struct MainWindow {
  bool mClosing=false,mPopulatingFilterRules=false,mFilterRuleStoreLoaded=false;
+ bool mFilterRuleEditorNeedsSelection=false;
  bool EnsureFilterRuleStoreWritable();
  IInspectable mFilterRuleEditorItem{nullptr};
  fxfile::filterrules::Store mFilterRules;
@@ -240,8 +241,9 @@ int main(){
   w.OnSaveFilterRule(nullptr,event);
   check(w.mFilterRules.writes==0&&w.mFilterRules.disk.size()==2,
         "repaired preset file not overwritten by stale empty editor");
-  check(w.mFilterRules.items().size()==2&&w.FilterRuleNameEdit().Text()==L"Alpha",
-        "readable presets restored to editor");
+  check(w.mFilterRules.items().size()==2&&w.FilterRuleNameEdit().Text()==L"Gamma"&&
+        w.FilterRuleManagerBox().SelectedIndex()==-1,
+        "recovered presets preserve draft and clear the target");
   w.OnNewFilterRule(nullptr,event);
   w.FilterRuleNameEdit().Text(L"Gamma");
   w.OnSaveFilterRule(nullptr,event);
@@ -259,9 +261,14 @@ int main(){
   check(w.mFilterRules.writes==0&&w.mFilterRules.items().size()==2,
         "delete reloads restored profile without deleting any preset");
   w.OnDeleteFilterRule(nullptr,event);
+  check(w.mFilterRules.writes==0&&w.mFilterRules.disk.size()==2,
+        "delete retry without explicit selection cannot remove the first recovered preset");
+  w.FilterRuleManagerBox().SelectedIndex(1);
+  w.OnFilterRuleSelectionChanged(nullptr,{w.FilterRuleManagerBox().SelectedItem()});
+  w.OnDeleteFilterRule(nullptr,event);
   check(w.mFilterRules.writes==1&&w.mFilterRules.disk.size()==1&&
-        w.mFilterRules.disk.front().name==L"Beta",
-        "explicit delete retry uses the visible recovered preset");
+        w.mFilterRules.disk.front().name==L"Alpha",
+        "delete after explicit selection removes only that preset");
  }
  for(bool deleting:{false,true}){
   MainWindow w;open(w);
@@ -276,8 +283,16 @@ int main(){
         "conflict retains previous screen and draft without writing");
   mutate();
   check(w.mFilterRuleStoreLoaded&&w.mFilterRules.writes==0&&
-        w.FilterRuleNameEdit().Text()==L"Newer",
-        "first retry only reloads and requires explicit confirmation");
+        w.FilterRuleNameEdit().Text()==L"draft"&&w.FilterRuleManagerBox().SelectedIndex()==-1,
+        "first retry reloads without replacing the draft or selecting another target");
+  w.OnToggleFilterRules(nullptr,event);
+  w.OnToggleFilterRules(nullptr,event);
+  mutate();
+  check(w.mFilterRules.writes==0&&w.FilterRuleNameEdit().Text()==L"draft"&&
+        w.FilterRuleManagerBox().SelectedIndex()==-1,
+        "reopening cannot silently bind the detached draft to a new target");
+  w.OnApplyFilterRule(nullptr,event);
+  check(w.LeftNameFilterBox().Text().empty(),"detached draft cannot apply until explicit selection");
  }
  return failed?1:0;
 }

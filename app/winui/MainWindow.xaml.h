@@ -472,6 +472,7 @@ namespace winrt::FlyExplorer::implementation
         fxfile::filterrules::Store mFilterRules{};
         bool mPopulatingFilterRules=false;
         bool mFilterRuleStoreLoaded=false;
+        bool mFilterRuleEditorNeedsSelection=false;
         bool EnsureFilterRuleStoreWritable();
         IInspectable mFilterRuleEditorItem{nullptr};
         struct FilterRuleApplyOwner final {

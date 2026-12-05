@@ -26,9 +26,12 @@ bool MainWindow::EnsureFilterRuleStoreWritable()
         StatusText().Text(L"기존 필터 프리셋을 읽지 못해 변경하지 않았습니다.");
         return false;
     }
+    // Keep the draft, but do not let the previous editor acquire a new
+    // target by index after an external change or recovery.
+    mFilterRuleEditorNeedsSelection=true;
     RefreshFilterRuleManager(-1);
     FillFiles(0);FillFiles(1);
-    StatusText().Text(L"기존 필터 프리셋을 다시 불러왔습니다. 대상을 확인하고 다시 시도하세요.");
+    StatusText().Text(L"필터 프리셋을 다시 불러왔습니다. 대상을 다시 선택하거나 새 프리셋을 시작하세요.");
     return false;
 }
 
@@ -50,6 +53,10 @@ void MainWindow::RefreshFilterRuleManager(int selected)
         rows.Append(item);
     }
 
+    if(mFilterRuleEditorNeedsSelection){
+        FilterRuleManagerBox().SelectedIndex(-1);
+        return;
+    }
     if(mFilterRules.items().empty()){
         FilterRuleManagerBox().SelectedIndex(-1);
         FilterRuleNameEdit().Text(L"");
@@ -112,7 +119,7 @@ void MainWindow::OnToggleFilterRules(
 
 bool MainWindow::FilterRuleEditorMatchesSelection(int selected)
 {
-    if(mClosing||mPopulatingFilterRules)return false;
+    if(mClosing||mPopulatingFilterRules||mFilterRuleEditorNeedsSelection)return false;
     const auto box=FilterRuleManagerBox();
     const auto current=box.SelectedItem();
     if(selected==-1)return !current&&!mFilterRuleEditorItem;
@@ -136,6 +143,7 @@ void MainWindow::OnFilterRuleSelectionChanged(
     const auto added=args.AddedItems();
     if(!current||current!=rows.GetAt(static_cast<std::uint32_t>(selected))||
        added.Size()!=1||added.GetAt(0)!=current||current==mFilterRuleEditorItem)return;
+    mFilterRuleEditorNeedsSelection=false;
     mFilterRuleEditorItem=current;
     auto const& rule=mFilterRules.items()[static_cast<std::size_t>(selected)];
     FilterRuleNameEdit().Text(hstring(rule.name));
@@ -149,6 +157,7 @@ void MainWindow::OnNewFilterRule(
 {
     if(mClosing||mPopulatingFilterRules)return;
     mPopulatingFilterRules=true;
+    mFilterRuleEditorNeedsSelection=false;
     mFilterRuleEditorItem=nullptr;
     FilterRuleManagerBox().SelectedIndex(-1);
     mPopulatingFilterRules=false;
