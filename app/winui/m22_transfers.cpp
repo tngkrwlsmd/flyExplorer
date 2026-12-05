@@ -198,6 +198,8 @@ void MainWindow::ShowAppFileContextMenu(
  }
  // Bind every action to the exact WindowTab, PaneTab, route and selected
  // logical identities. A delayed click must never mutate a new selection.
+ std::uint32_t anchorIndex{};
+ if(!list.Items().IndexOf(anchor,anchorIndex))return;
  std::vector<std::uint64_t> logicalIds;
  logicalIds.reserve(count);
  // A route can stay unchanged when a refreshed list reuses a logical row
@@ -218,7 +220,8 @@ void MainWindow::ShowAppFileContextMenu(
   catch(...){return;}
   auto const* indexed=pane.tabs[tab].indexedItem(
    static_cast<std::size_t>(logical));
-  if(!indexed||indexed->parsingName.empty())return;
+  if(!indexed||indexed->parsingName.empty()||
+     !IsCurrentRenderedFileRow(side,list,row,logical,indexed->parsingName))return;
   logicalIds.push_back(logical);
   selectedPaths.emplace_back(logical,indexed->parsingName);
   const auto units=indexed->parsingName.size()+1;
@@ -344,8 +347,13 @@ void MainWindow::ShowAppFileContextMenu(
    for(auto const& selected:selectedView.SelectedItems()){
     auto row=selected.try_as<ListViewItem>();
     if(!row||!row.Tag())return;
-    try{actual.push_back(unbox_value<std::uint64_t>(row.Tag()));}
+    std::uint64_t logical{};
+    try{logical=unbox_value<std::uint64_t>(row.Tag());}
     catch(...){return;}
+    auto const* indexed=pane.tabs[tab].indexedItem(static_cast<std::size_t>(logical));
+    if(!indexed||!ui->IsCurrentRenderedFileRow(
+        side,selectedView,row,logical,indexed->parsingName))return;
+    actual.push_back(logical);
    }
    std::sort(actual.begin(),actual.end());
    if(actual!=*expected){

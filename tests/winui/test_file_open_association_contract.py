@@ -193,6 +193,30 @@ class OpenWithFileAssociationContract(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS "), 17)
 
+    def test_app_menu_uses_current_rendered_rows_before_open_and_click(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host compiler unavailable")
+        app=(ROOT/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        menu=app.split("void MainWindow::ShowAppFileContextMenu(",1)[1].split(
+            "void MainWindow::ShowAppBackgroundContextMenu(",1)[0]
+        a=menu.index(" // Bind every action")
+        b=menu.index(" std::sort(logicalIds",a)
+        c=menu.index("   std::vector<std::uint64_t> actual;")
+        d=menu.index("   action(*ui);",c)
+        fixture=Path(__file__).with_name("native_app_menu_rendered_rows.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-app-menu-owner-") as tmp:
+            folder=Path(tmp)
+            (folder/"app-menu-opening.inc").write_text(menu[a:b],encoding="utf-8")
+            (folder/"app-menu-click.inc").write_text(menu[c:d],encoding="utf-8")
+            exe=folder/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",tmp,str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),9)
+
     def test_single_selected_file_scoped_to_window_tab(self):
         app=(ROOT/"app"/"winui"/"m22_transfers.cpp").read_text(encoding="utf-8-sig")
         method=app.split("void MainWindow::OpenSelectedWith(int side){",1)[1].split(
