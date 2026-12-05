@@ -92,8 +92,10 @@ def run(*, win, parent_hwnd, owned_pid, ownedwindows, eventually, owned, left,
     # The XAML row handles Enter rather than exposing a folder Invoke. Scope
     # the only physical input to the EXACT owned foreground parent, not any
     # HWND of the same process, before detachment creates the sibling window.
-    win.set_focus()
-    assert user32.GetForegroundWindow() == parent_hwnd and hwnd_owner(parent_hwnd) == owned_pid
+    def focus_owned_parent():
+        win.set_focus()
+        return user32.GetForegroundWindow() == parent_hwnd and hwnd_owner(parent_hwnd) == owned_pid
+    eventually(focus_owned_parent, "B23 could not focus the exact owned parent", 8)
     nested = named_row(win, "Nested")
     assert nested is not None
     nested.iface_selection_item.Select()
