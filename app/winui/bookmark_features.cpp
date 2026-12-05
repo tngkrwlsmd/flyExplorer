@@ -122,6 +122,11 @@ void MainWindow::RefreshBookmarks()
                 if(!currentButton||
                    !ui->BookmarkButtonsPanel().Children().IndexOf(currentButton,index))
                     return;
+                // A still-attached button cannot open a removed bookmark.
+                auto const& saved=ui->mBookmarks.items();
+                if(std::none_of(saved.begin(),saved.end(),
+                    [&](auto const& item){return item.path==target;}))
+                    return;
                 if (!ui->OpenBookmarkFolder(target))
                     ui->StatusText().Text(
                         L"북마크 위치를 열 수 없습니다.");

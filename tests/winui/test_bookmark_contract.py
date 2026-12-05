@@ -211,7 +211,7 @@ int main(){
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertEqual(run.stdout.count("PASS "), 16)
+            self.assertEqual(run.stdout.count("PASS "), 17)
 
 if __name__ == "__main__":
     unittest.main()

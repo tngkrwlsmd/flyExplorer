@@ -104,10 +104,11 @@ int main(){
  int errors=0;
  auto probe=[&](std::vector<Button> live,Button event,bool closing,bool available,
                 int calls,int notices,char const* label,
-                std::uint64_t currentWindow=5,int currentPane=1){
+                std::uint64_t currentWindow=5,int currentPane=1,bool stillSaved=true){
   MainWindow w;w.mClosing=closing;w.pathAvailable=available;w.panel.members()=live;
   Weak weak{&w};
   std::wstring target=L"synthetic";
+  if(stillSaved)w.mBookmarks.entries={{L"label",target}};
   [[maybe_unused]] const std::uint64_t ownerWindow=5;
   [[maybe_unused]] const int ownerPane=1;
   w.tab.identity=currentWindow;w.tab.model.activePane=currentPane;
@@ -119,6 +120,7 @@ int main(){
  probe({{1}}, {1},false,true,1,0,"live bookmark opens");
  probe({{2}}, {1},false,true,0,0,"replaced bookmark ignored");
  probe({}, {1},false,true,0,0,"removed bookmark ignored");
+ probe({{1}}, {1},false,true,0,0,"attached button without a saved path is ignored",5,1,false);
  probe({{1}}, {1},true,true,0,0,"closing window ignores old event");
  probe({{1}}, {1},false,false,1,1,"live invalid target retains failure notice");
  probe({{1}}, {1},false,true,0,0,"old window action ignored even when button still attached",6,1);
