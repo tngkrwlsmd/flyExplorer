@@ -30,6 +30,14 @@ static_assert(screen(local(L"C:\\test\\a.svg", 2)).rejection
               == Rejection::UnsupportedType);
 static_assert(screen(local(L"C:\\test\\a.pdf", 2)).rejection
               == Rejection::UnsupportedType);
+static_assert(screen(local(L"C:\\test\\owned.CSV", kMaxTextBytes)).kind == Kind::Text);
+static_assert(screen(local(L"C:\\test\\owned.JSON", 4)).kind == Kind::Text);
+static_assert(screen(local(L"C:\\test\\owned.json", kMaxTextBytes + 1)).rejection
+              == Rejection::TooLarge);
+static_assert(screen(local(L"C:\\test\\owned.csv.exe", 2)).rejection
+              == Rejection::UnsupportedType);
+static_assert(screen(local(L"C:\\test\\file:part.json", 2)).rejection
+              == Rejection::InvalidPath);
 static_assert(kMaxDecodedPixels == 16777216ull);
 
 int main() {

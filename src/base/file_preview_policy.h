@@ -81,6 +81,16 @@ constexpr bool canonicalLocalPath(std::wstring_view path) noexcept
     return segment == path.size() + 1 && path.back() != L'\\';
 }
 
+// Share the inert-text allowlist across the UI, safe-open and worker.
+constexpr bool supportedTextPath(std::wstring_view path) noexcept
+{
+    return endsWithAsciiNoCase(path, L".txt") ||
+           endsWithAsciiNoCase(path, L".md") ||
+           endsWithAsciiNoCase(path, L".log") ||
+           endsWithAsciiNoCase(path, L".csv") ||
+           endsWithAsciiNoCase(path, L".json");
+}
+
 constexpr Decision screen(Candidate const& item) noexcept
 {
     if (!item.isFilesystem || !item.isLocalFixedDrive)
@@ -96,9 +106,7 @@ constexpr Decision screen(Candidate const& item) noexcept
 
     Kind kind = Kind::None;
     std::uint64_t bound = 0;
-    if (endsWithAsciiNoCase(item.absolutePath, L".txt") ||
-        endsWithAsciiNoCase(item.absolutePath, L".md") ||
-        endsWithAsciiNoCase(item.absolutePath, L".log")) {
+    if (supportedTextPath(item.absolutePath)) {
         kind = Kind::Text;
         bound = kMaxTextBytes;
     } else if (endsWithAsciiNoCase(item.absolutePath, L".png") ||

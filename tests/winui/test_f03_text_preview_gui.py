@@ -105,6 +105,8 @@ def run(*, win, element, safe_click, eventually, left, right):
         for name,expected,marker in (
             ("guide.md","owned markdown only","F03_GUI_MARKDOWN_PREVIEW"),
             ("events.log","owned log only","F03_GUI_LOG_PREVIEW"),
+            ("owned-data.CSV","owned csv only,1","B25_GUI_CSV_PREVIEW"),
+            ("owned-data.JSON",'"sample":"owned json only"',"B25_GUI_JSON_PREVIEW"),
         ):
             item=eventually(lambda n=name:row(n),
                             "Owned format row missing: "+name,10)

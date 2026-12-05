@@ -140,12 +140,8 @@ void MainWindow::QueueTextPreview() {
        !(item?item->isFileSystem():indexed->isFileSystem())||
        path!=(item?item->parsingName:indexed->parsingName)||
        !fxfile::previewpolicy::canonicalLocalPath(path))return;
-    const auto name=std::filesystem::path(path).extension().native();
-    const bool textFile=fxfile::previewpolicy::endsWithAsciiNoCase(name,L".txt")||
-        fxfile::previewpolicy::endsWithAsciiNoCase(name,L".md")||
-        fxfile::previewpolicy::endsWithAsciiNoCase(name,L".log");
-    if(!textFile){
-        TextPreviewStatus().Text(L"텍스트 파일(.txt, .md, .log)만 미리 볼 수 있습니다.");
+    if(!fxfile::previewpolicy::supportedTextPath(path)){
+        TextPreviewStatus().Text(L"텍스트 파일(.txt, .md, .log, .csv, .json)만 미리 볼 수 있습니다.");
         return;
     }
 
