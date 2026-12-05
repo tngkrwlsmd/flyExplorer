@@ -28,7 +28,7 @@ class LargeFolderStreamingContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),18)
+            self.assertEqual(result.stdout.count("PASS "),22)
 
     def test_shell_empty_folder_accepts_nonzero_offset_without_an_enumerator(self):
         compiler=shutil.which("g++")

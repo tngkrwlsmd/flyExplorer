@@ -151,7 +151,7 @@ int main(){
         failure=callback.split("if(completed.error!=ERROR_SUCCESS)",1)[1].split(
             "state.metadata=std::move(completed.metadata);",1)[0]
         self.assertLess(failure.index("state.invalidateMetadata();"),failure.index("ui->FillFiles(side);"))
-        self.assertLess(failure.index("ui->UpdateFileInfoPane();"),
+        self.assertLess(failure.index("ui->UpdateFooterSummary();"),
                         failure.index("if(requestedForMetadataSort&&!indexedComplete&&state.sortMode<=1)return;"))
         self.assertLess(failure.index("if(requestedForMetadataSort&&!indexedComplete&&state.sortMode<=1)return;"),
                         failure.index("ui->StatusText().Text(indexedComplete?"))
@@ -294,11 +294,11 @@ int main(){
         settle=part.split("auto& state=ui->ActiveWindowTab().fileLists[side];",1)[1]
         self.assertIn("ownsInfoPane=side==ui->ActiveWindowTab().model.activePane;",settle)
         self.assertEqual(settle.count("if(!ownsInfoPane)return;"),2)
-        self.assertEqual(settle.count("ui->UpdateFileInfoPane();"),2)
+        self.assertEqual(settle.count("ui->UpdateFooterSummary();"),2)
         for branch in settle.split("ui->FillFiles(side);")[1:]:
             self.assertLess(branch.index("if(!ownsInfoPane)return;"),
-                            branch.index("ui->UpdateFileInfoPane();"))
-            self.assertLess(branch.index("ui->UpdateFileInfoPane();"),
+                            branch.index("ui->UpdateFooterSummary();"))
+            self.assertLess(branch.index("ui->UpdateFooterSummary();"),
                             branch.index("ui->StatusText().Text("))
 
     def test_indexed_start_rejection_preserves_status_ownership(self):

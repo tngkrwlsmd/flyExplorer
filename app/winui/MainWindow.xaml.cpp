@@ -2580,7 +2580,7 @@ namespace winrt::FlyExplorer::implementation
                         }
                         ui->FillFiles(side);
                         if(!ownsInfoPane)return;
-                        ui->UpdateFileInfoPane();
+                        ui->UpdateFooterSummary();
                         // This read can still settle after the user returns to name sort.
                         if(requestedForMetadataSort&&!indexedComplete&&state.sortMode<=1)return;
                         ui->StatusText().Text(indexedComplete?
@@ -2594,9 +2594,9 @@ namespace winrt::FlyExplorer::implementation
                     state.metadataPublished=true;
                     ui->FillFiles(side);
                     // FillFiles suppresses SelectionChanged while it restores
-                    // the same row. Repaint its cache-only details explicitly.
+                    // the same row. Refresh count and cache-only details.
                     if(!ownsInfoPane)return;
-                    ui->UpdateFileInfoPane();
+                    ui->UpdateFooterSummary();
                     if(state.sortMode>1)
                         ui->StatusText().Text(
                             L"파일 메타데이터 정렬을 적용했습니다.");
@@ -4918,13 +4918,17 @@ namespace winrt::FlyExplorer::implementation
             const bool indexedComplete=
                 !snapshot.truncated&&state.indexedNameProjection&&
                 !state.indexToComplete&&session.indexedFrontier()==snapshot.nextOffset;
+            const bool preparingFilteredIndex=
+                state.indexedMetadataSort&&state.indexedNameProjection&&
+                (!indexedComplete||!state.metadataCurrent(
+                    pane.routeIds[pane.active],pane.active,session.nameIndex().size()));
             if(state.filenameFilter.empty()){
                 count=snapshot.nextOffset;
             }else{
                 count=state.matchedFilterCount;
-                incomplete=indexedComplete?false:
-                    incomplete||snapshot.baseOffset||
-                    snapshot.residentEndOffset()<snapshot.nextOffset;
+                incomplete=preparingFilteredIndex||
+                    (!indexedComplete&&(incomplete||snapshot.baseOffset||
+                     snapshot.residentEndOffset()<snapshot.nextOffset));
             }
         }
         std::size_t selected=0;

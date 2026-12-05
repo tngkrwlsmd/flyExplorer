@@ -19,6 +19,7 @@ struct Session {
  std::size_t frontier=12;
  Snapshot const& snapshot() const{return folder;}
  std::size_t indexedFrontier() const{return frontier;}
+ std::vector<int> nameIndex() const{return std::vector<int>(frontier);}
 };
 struct Pane {std::size_t active=0;std::array<unsigned,1> routeIds{1};std::array<Session,1> tabs;};
 struct State {
@@ -28,6 +29,11 @@ struct State {
  std::wstring filenameFilter;
  std::wstring renderedFolder=L"folder";
  std::size_t matchedFilterCount=4;
+ int sortMode=0;
+ bool indexedMetadataSort=false,metadataPublished=false;
+ bool metadataCurrent(std::uint64_t route,std::size_t tab,std::size_t count)const{
+  return route==visibleRoute&&tab==visibleTab&&count==12&&metadataPublished;
+ }
 };
 struct Window {unsigned identity=1;struct Model {int activePane=0;std::array<Pane,2> panes;} model;std::array<State,2> fileLists;};
 struct IInspectable {
@@ -80,13 +86,13 @@ struct MainWindow {
 #include "footer-count.inc"
 int main(){
  int failed=0;
- for(int k=0;k<18;++k){
+ for(int k=0;k<22;++k){
   MainWindow ui;
   const int side=k==9?1:0;
   ui.window.model.activePane=side;
   auto& session=ui.window.model.panes[side].tabs[0];
   auto& state=ui.window.fileLists[side];
-  const bool filtered=k%2==1||k==4||k==6;
+  const bool filtered=k%2==1||k==4||k==6||k>=18;
   if(filtered)state.filenameFilter=L"owned";
   if(k==0||k==1||k==8||k==9)session.folder.truncated=true;
   if(k==4)session.frontier=10;
@@ -107,8 +113,16 @@ int main(){
       }
   }
   if(k==17)ui.mPopulatingFileLists=true;
-  const auto count=k==5||k==6||k==12?7:filtered?4:12;
-  const bool incomplete=k==0||k==1||k==4||k==8||k==9;
+  if(k>=18){
+      state.sortMode=2;
+      state.indexedMetadataSort=true;
+      state.metadataPublished=k==19||k==21;
+      if(k==18||k==20)state.matchedFilterCount=0;
+      if(k==20){session.folder.baseOffset=0;session.folder.children.resize(12);}
+      if(k==21){state.metadataPublished=false;state.sortMode=0;state.indexedMetadataSort=false;}
+  }
+  const auto count=k==5||k==6||k==12?7:k==18||k==20?0:filtered?4:12;
+  const bool incomplete=k==0||k==1||k==4||k==8||k==9||k==18||k==20;
   ui.UpdateFooterSummary();
   const auto expected=std::to_wstring(count)+(incomplete?L"+개 항목":L"개 항목");
   const auto selection=k==16?L"12개 선택됨":
