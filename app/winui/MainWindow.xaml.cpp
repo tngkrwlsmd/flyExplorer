@@ -4380,6 +4380,8 @@ namespace winrt::FlyExplorer::implementation
         mFileOperations.invalidateRenameOwnerOnNavigation();
         CancelTextPreview();
         mSearchController.invalidate();
+        ResetInterruptedSearchPresentation(
+            L"창 탭이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         auto& state=ActiveWindowTab();
         mShellNavigation->suspend(state.model);
         for(int side=0;side<2;++side){
@@ -5622,7 +5624,11 @@ namespace winrt::FlyExplorer::implementation
             fxfile::explorerui::Command::CloseTabAt,side,index);
         if(!change.accepted)return;
         mFileOperations.invalidateRenameOwnerOnNavigation();
-        if(activeSearch)mSearchController.invalidate();
+        if(activeSearch){
+            mSearchController.invalidate();
+            ResetInterruptedSearchPresentation(
+                L"검색 중인 폴더 탭을 닫아 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
+        }
         // Accepted search rows stay scoped to the same route, even when
         // closing an earlier background tab shifts its numerical index.
         // No other context changes are allowed by the rebase helper.
@@ -5758,6 +5764,8 @@ namespace winrt::FlyExplorer::implementation
                  static_cast<size_t>(view.SelectedIndex())).accepted)return;
         mFileOperations.invalidateRenameOwnerOnNavigation();
         mSearchController.invalidate();
+        ResetInterruptedSearchPresentation(
+            L"폴더 탭이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         Refresh(L"왼쪽 탭을 선택했습니다.");
         // Restore the selected tab's keyboard focus even when it was not
         // focused yet at SelectionChanged. Never focus a different workspace,
@@ -5791,6 +5799,8 @@ namespace winrt::FlyExplorer::implementation
                  static_cast<size_t>(view.SelectedIndex())).accepted)return;
         mFileOperations.invalidateRenameOwnerOnNavigation();
         mSearchController.invalidate();
+        ResetInterruptedSearchPresentation(
+            L"폴더 탭이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
         Refresh(L"오른쪽 탭을 선택했습니다.");
         // Restore the selected tab's keyboard focus even when it was not
         // focused yet at SelectionChanged. Never focus a different workspace,

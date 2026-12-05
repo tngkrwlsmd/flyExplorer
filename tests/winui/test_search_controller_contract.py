@@ -908,6 +908,80 @@ int main(){
             run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_selecting_new_tabs_restores_interrupted_search_controls(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=src("app/winui/MainWindow.xaml.cpp")
+        reset="void MainWindow::ResetInterruptedSearchPresentation("+src(
+            "app/winui/m19_features.cpp").split(
+            "void MainWindow::ResetInterruptedSearchPresentation(",1)[1].split(
+            "void MainWindow::CloseSearchPanel()",1)[0]
+        body=[]
+        for method,anchor in (("OnLeftTabSelectionChanged","Refresh("),
+                              ("OnRightTabSelectionChanged","Refresh("),
+                              ("SuspendActiveWindowTab","auto& state=")):
+            block=source.split("void MainWindow::"+method+"(",1)[1]
+            start=block.index("mSearchController.invalidate();")
+            body.append(block[start:block.index(anchor,start)])
+        close=source.split("void MainWindow::CloseFolderTab(",1)[1]
+        begin=close.index("if(activeSearch){")
+        body.append(close[begin:close.index("// Accepted search rows",begin)])
+        fixture=r"""
+#include <string>
+enum class Visibility { Visible, Collapsed };
+struct Panel { ::Visibility state=::Visibility::Visible; auto Visibility()const{return state;} };
+struct Button {bool on; bool IsEnabled()const{return on;}void IsEnabled(bool v){on=v;}};
+struct Label {std::wstring value=L"before";void Text(const wchar_t* t){value=t;}};
+struct MainWindow {
+    bool mClosing=false;
+    struct Search {int count=0; void invalidate(){++count;}} mSearchController;
+    Panel panel;
+    Button run{false},cancel{true};
+    Label count,scope;
+    auto& SearchPanel(){return panel;}
+    auto& SearchRunButton(){return run;}
+    auto& SearchCancelButton(){return cancel;}
+    auto& SearchCountText(){return count;}
+    auto& SearchActiveScopeText(){return scope;}
+    void ResetInterruptedSearchPresentation(const wchar_t*);
+    void change(int kind,[[maybe_unused]] bool activeSearch=true){switch(kind){
+""" + "".join(f"case {i}: {{ {branch} break; }}\n" for i,branch in enumerate(body)) + r"""
+    }}
+};
+""" + reset + r"""
+int main(){
+    for(int kind=0;kind<4;++kind){
+        MainWindow busy;
+        busy.change(kind);
+        if(busy.mSearchController.count!=1||!busy.run.on||busy.cancel.on||busy.scope.value==L"before")return kind+1;
+        MainWindow idle;
+        idle.run.on=true;
+        idle.cancel.on=false;
+        idle.change(kind);
+        if(idle.scope.value!=L"before")return kind+5;
+        MainWindow hidden;
+        hidden.panel.state=Visibility::Collapsed;
+        hidden.change(kind);
+        if(hidden.scope.value!=L"before")return kind+9;
+    }
+    MainWindow backgroundClose;
+    backgroundClose.change(3,false);
+    if(backgroundClose.mSearchController.count||backgroundClose.run.on||
+       !backgroundClose.cancel.on||backgroundClose.scope.value!=L"before")return 13;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-tab-controls-") as folder:
+            root=Path(folder)
+            unit=root/"tab.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"search tab controls case {ran.returncode}")
+
     def test_search_preset_write_requires_a_successfully_read_model(self):
         compiler=shutil.which("g++")
         if not compiler:

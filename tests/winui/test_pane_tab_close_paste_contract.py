@@ -145,7 +145,7 @@ class PaneTabClosePasteContract(unittest.TestCase):
         self.assertIn("!visible&&index<previousActive&&model.activePane==side", close)
         self.assertIn("mSearchResultValid", close)
         self.assertIn("rebaseAfterEarlierTabClosed(mSearchResultContext,live)", close)
-        self.assertIn("if(activeSearch)mSearchController.invalidate();", close)
+        self.assertRegex(close,r"if\(activeSearch\)\s*\{\s*mSearchController\.invalidate\(\);\s*ResetInterruptedSearchPresentation\(")
         locate = features.split("void MainWindow::OnLocateSearchMatch(", 1)[1].split(
             "void MainWindow::OnSelectSearchRecent(", 1)[0]
         self.assertIn("reveal.tab=mSearchResultContext.tab;", locate)
