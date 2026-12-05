@@ -165,6 +165,61 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("Disposition::StaleContext", features)
         self.assertIn("mSearchController.invalidate()", main)
 
+    def test_clear_recent_updates_the_model_only_after_persistence(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=src("app/winui/search_controller.cpp")
+        start=code.index("bool SearchController::clearRecent()")
+        end=code.index("} // namespace",start)
+        fixture=r"""
+#include <mutex>
+#include <string>
+#include <vector>
+namespace fxfile::preview {
+bool succeeds=false;
+int writes=0;
+std::vector<std::wstring> disk{L"old"};
+bool writeRecentScopes(std::vector<std::wstring> const& persist){
+    ++writes;
+    if(!succeeds)return false;
+    disk=persist;
+    return true;
+}
+}
+struct SearchController {
+    struct State {
+        bool closing=false,recentReady=false;
+        unsigned recentRevision=4;
+        std::mutex mutex;
+        std::vector<std::wstring> recent{L"old"};
+    } state;
+    State* state_=&state;
+    bool clearRecent();
+};
+""" + code[start:end] + r"""
+int main(){
+    SearchController c;
+    if(c.clearRecent()||c.state.recent!=std::vector<std::wstring>{L"old"}||
+       c.state.recentRevision!=4||c.state.recentReady||fxfile::preview::disk.size()!=1)return 1;
+    fxfile::preview::succeeds=true;
+    if(!c.clearRecent()||!c.state.recent.empty()||c.state.recentRevision!=5||
+       !c.state.recentReady||!fxfile::preview::disk.empty())return 2;
+    c.state.closing=true;
+    if(c.clearRecent()||fxfile::preview::writes!=2)return 3;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-clear-") as folder:
+            root=Path(folder)
+            unit=root/"clear.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"recent history transaction case {ran.returncode}")
+
     def test_query_options_keep_bounded_prethread_validation(self):
         header = src("app/winui/m19_search.h")
         search = src("app/winui/m19_search.cpp")

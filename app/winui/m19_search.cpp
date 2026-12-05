@@ -833,7 +833,10 @@ bool readRecentScopes(std::vector<std::wstring>& out){
     const auto file=recentFile();
     if(file.empty())return false;
     const auto attrs=::GetFileAttributesW(file.c_str());
-    if(attrs==INVALID_FILE_ATTRIBUTES)return true;
+    if(attrs==INVALID_FILE_ATTRIBUTES){
+        const auto error=::GetLastError();
+        return error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND;
+    }
     if(attrs&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))
         return false;
 

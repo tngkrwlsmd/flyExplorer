@@ -1242,7 +1242,7 @@ void MainWindow::OnSelectSearchRecent(
 void MainWindow::OnClearSearchRecent(
     IInspectable const&,RoutedEventArgs const&){
     const bool saved=mSearchController.clearRecent();
-    RefreshRecentSearchOptions();
+    if(saved)RefreshRecentSearchOptions();
     if(saved)
         StatusText().Text(L"최근 검색 위치를 모두 지웠습니다.");
     else StatusText().Text(L"최근 검색 위치 삭제를 저장하지 못했습니다.");

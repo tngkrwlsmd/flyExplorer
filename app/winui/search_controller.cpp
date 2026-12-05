@@ -10,6 +10,7 @@ struct SearchController::SharedState final {
     mutable std::mutex mutex;
     std::uint64_t epoch=0;
     std::uint64_t recentRevision=0;
+    bool recentReady=false;
     bool closing=false;
     std::shared_ptr<std::atomic_bool> cancel{};
     std::vector<std::wstring> recent{};
@@ -149,48 +150,47 @@ SearchController::Acceptance SearchController::accept(
     Completion const& completion,Context const& liveContext)
 {
     Acceptance accepted{};
-    std::vector<std::wstring> persist;
-    bool persistRecent=false;
-    {
-        std::lock_guard<std::mutex> lock(state_->mutex);
-        if(state_->closing||completion.ticket!=state_->epoch)
-            return accepted;
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if(state_->closing||completion.ticket!=state_->epoch)
+        return accepted;
 
-        if((state_->cancel&&state_->cancel->load())||
-           completion.result.canceled){
-            state_->cancel.reset();
-            accepted.disposition=Disposition::Canceled;
-            return accepted;
-        }
-
-        if(!sameContext(completion.context,liveContext)){
-            state_->cancel.reset();
-            accepted.disposition=Disposition::StaleContext;
-            return accepted;
-        }
-
+    if((state_->cancel&&state_->cancel->load())||
+       completion.result.canceled){
         state_->cancel.reset();
-        if(!completion.result.valid){
-            accepted.disposition=Disposition::Invalid;
-            return accepted;
-        }
-
-        accepted.disposition=Disposition::Applied;
-        if(completion.request.remember&&
-           !completion.result.indexUnavailable&&
-           !completion.result.indexTimedOut){
-            const auto before=state_->recent;
-            fxfile::preview::rememberScope(
-                state_->recent,completion.request.scope);
-            accepted.recentChanged=state_->recent!=before;
-            ++state_->recentRevision;
-            persist=state_->recent;
-            persistRecent=true;
-        }
+        accepted.disposition=Disposition::Canceled;
+        return accepted;
     }
 
-    if(persistRecent)
+    if(!sameContext(completion.context,liveContext)){
+        state_->cancel.reset();
+        accepted.disposition=Disposition::StaleContext;
+        return accepted;
+    }
+
+    state_->cancel.reset();
+    if(!completion.result.valid){
+        accepted.disposition=Disposition::Invalid;
+        return accepted;
+    }
+
+    accepted.disposition=Disposition::Applied;
+    if(completion.request.remember&&
+       !completion.result.indexUnavailable&&
+       !completion.result.indexTimedOut){
+        if(!state_->recentReady){
+            accepted.recentSaved=false;
+            return accepted;
+        }
+        auto persist=state_->recent;
+        fxfile::preview::rememberScope(persist,completion.request.scope);
+        // Keep the model and disk in the same order as an explicit clear.
         accepted.recentSaved=fxfile::preview::writeRecentScopes(persist);
+        if(accepted.recentSaved){
+            accepted.recentChanged=persist!=state_->recent;
+            state_->recent=std::move(persist);
+            ++state_->recentRevision;
+        }
+    }
     return accepted;
 }
 
@@ -234,14 +234,14 @@ bool SearchController::loadRecents(
         ]() mutable {
             std::vector<std::wstring> loaded;
             const bool readable=fxfile::preview::readRecentScopes(loaded);
-            if(!readable)loaded.clear();
             bool applied=false;
             {
                 std::lock_guard<std::mutex> lock(shared->mutex);
                 if(!shared->closing&&
                    shared->recentRevision==revision){
-                    shared->recent=std::move(loaded);
-                    applied=true;
+                    shared->recentReady=readable;
+                    if(readable)shared->recent=std::move(loaded);
+                    applied=readable;
                 }
             }
             try{
@@ -270,15 +270,12 @@ std::vector<std::wstring> SearchController::recentScopes() const
 
 bool SearchController::clearRecent()
 {
-    std::vector<std::wstring> persist;
-    {
-        std::lock_guard<std::mutex> lock(state_->mutex);
-        if(state_->closing)return false;
-        state_->recent.clear();
-        ++state_->recentRevision;
-        persist=state_->recent;
-    }
-    return fxfile::preview::writeRecentScopes(persist);
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if(state_->closing||!fxfile::preview::writeRecentScopes({}))return false;
+    state_->recent.clear();
+    state_->recentReady=true;
+    ++state_->recentRevision;
+    return true;
 }
 
 } // namespace fxfile::previewsearch
