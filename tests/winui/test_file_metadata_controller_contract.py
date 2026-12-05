@@ -17,17 +17,20 @@ class FileMetadataControllerContract(unittest.TestCase):
             self.skipTest("host C++ compiler unavailable")
         source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
         fill=source.split("void MainWindow::FillFiles(int side)",1)[1]
-        prefix=fill.split("if(state.visibleRoute!=nextRoute||state.visibleTab!=pane.active){",1)[1]
-        transition=prefix.split("state.groupTabCache.switchTo(",1)[0]
+        a=fill.index("        const bool changedRoute=")
+        b=fill.index("            state.groupTabCache.switchTo(",a)
+        transition=fill[a:b]
         fixture=r"""
 #include "file_list_state.h"
 using namespace fxfile::previewlist;
 struct Pane {std::size_t active=0;};
-void render(PaneState& state, std::uint64_t nextRoute, Pane pane){
- if(state.visibleRoute!=nextRoute||state.visibleTab!=pane.active){
+struct Snapshot {std::wstring parsingName;};
+void render(PaneState& state,std::uint64_t nextRoute,Pane pane,
+            Snapshot snapshot={L"same"}){
 """ + transition + r"""
   state.visibleRoute=nextRoute; state.visibleTab=pane.active;
  }
+ state.renderedFolder=snapshot.parsingName;
 }
 int main(){
  PaneState state;
@@ -45,6 +48,13 @@ int main(){
  if(!state.acceptsMetadata(fresh,12,1))return 3;
  render(state,12,{0});
  if(state.acceptsMetadata(fresh,12,1))return 4;
+ auto latest=state.beginMetadata(12,0);
+ state.metadata.resize(1);
+ render(state,12,{0},{L"same"});
+ if(!state.metadataCurrent(12,0,1)||!state.acceptsMetadata(latest,12,0))return 5;
+ render(state,12,{0},{L"moved"});
+ if(state.metadataCurrent(12,0,1)||state.acceptsMetadata(latest,12,0))return 6;
+
 }
 """
         with tempfile.TemporaryDirectory(prefix="fly-meta-route-") as temp:
