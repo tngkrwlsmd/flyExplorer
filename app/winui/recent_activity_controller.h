@@ -2,6 +2,7 @@
 // No OS Explorer history, persistence, registry, background I/O or shell calls.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cwctype>
 #include <filesystem>
@@ -27,6 +28,7 @@ public:
  }
  void clear() noexcept {
   ++fileHistoryGeneration_;
+  folderRequests_.fill(0);
   files_.clear();folders_.clear();sequence_=0;
  }
  // A file open can outlive a history edit or consent change. Version only
@@ -70,6 +72,18 @@ public:
   ++fileHistoryGeneration_;
   return true;
  }
+ // Normal navigation supersedes its pane's previous request; workspace
+ // restore submits sequentially per pane. Accept only the exact live id.
+ void trackFolderNavigation(int side,std::uint64_t request) noexcept {
+  if(!enabled_||!request||side<0||side>=static_cast<int>(folderRequests_.size()))return;
+  folderRequests_[side]=request;
+ }
+ bool takeFolderNavigation(int side,std::uint64_t request) noexcept {
+  if(!enabled_||!request||side<0||side>=static_cast<int>(folderRequests_.size())||
+     folderRequests_[side]!=request)return false;
+  folderRequests_[side]=0;
+  return true;
+ }
  void recordFolder(std::wstring const& path) {
   if(!enabled_||!acceptable(path))return;
   ++sequence_;
@@ -100,6 +114,7 @@ public:
       [&path](FolderVisit const& prior){return equal(prior.path,path);});
   if(it==folders_.end())return false;
   folders_.erase(it);
+  folderRequests_.fill(0);
   return true;
  }
 private:
@@ -113,6 +128,7 @@ private:
  std::uint64_t sequence_=0;
  std::uint64_t fileHistoryGeneration_=1;
  std::vector<std::wstring> files_{};
+ std::array<std::uint64_t,2> folderRequests_{};
  std::vector<FolderVisit> folders_{};
 };
 } // namespace fxfile::previewactivity

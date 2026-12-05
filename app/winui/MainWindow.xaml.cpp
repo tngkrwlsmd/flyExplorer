@@ -1747,6 +1747,7 @@ namespace winrt::FlyExplorer::implementation
                 id=mShellNavigation->submitParsing(
                     model,side,pane.active,std::move(path),true);
         }
+        if(id&&!refreshCurrent)mRecentActivity.trackFolderNavigation(side,id);
         if(side==0)TraceG01OwnedStartup(id?
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
         else if(side==1)TraceG01OwnedStartup(id?
@@ -1789,6 +1790,7 @@ namespace winrt::FlyExplorer::implementation
         const auto id=mShellNavigation->submitActive(
             ActiveWindowTab().model,side,std::move(target),action);
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh){
+            mRecentActivity.trackFolderNavigation(side,id);
             mWorkspaceRestore.reset(side);
             mFileOperations.invalidateRenameOwnerOnNavigation();
         }
@@ -1983,6 +1985,8 @@ namespace winrt::FlyExplorer::implementation
             TraceG01OwnedStartup("RESULT_IGNORED");
             return;
         }
+        const bool recordRecentFolder=mRecentActivity.takeFolderNavigation(
+            completed.side,completed.request);
         const bool ownsLoadingNotice=mNavigationLoadingRequest!=0&&
             mNavigationLoadingRequest==completed.request;
         if(ownsLoadingNotice)mNavigationLoadingRequest=0;
@@ -2327,7 +2331,7 @@ namespace winrt::FlyExplorer::implementation
                             fileBar()->SetViewIndex(remembered);
                     }
                 }
-                mRecentActivity.recordFolder(path);
+                if(recordRecentFolder)mRecentActivity.recordFolder(path);
             }
             if(RecentActivityPanel().Visibility()==Visibility::Visible)
                 RefreshRecentActivityPanel(true);

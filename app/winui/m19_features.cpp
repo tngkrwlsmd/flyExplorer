@@ -143,6 +143,7 @@ void MainWindow::QueueNextWorkspaceTab(int side) {
         const auto id=mShellNavigation->submitParsing(
             ActiveWindowTab().model,side,next->tab,next->path,false);
         if(id) {
+            mRecentActivity.trackFolderNavigation(side,id);
             mWorkspaceRestore.track(side,id);
             RefreshTabs(side);
             return;
