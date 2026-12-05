@@ -135,7 +135,87 @@ int main(){
         keys=code.split('void MainWindow::HandleFileShortcut(',1)[1]
         self.assertLess(keys.index('if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C)'),
                         keys.index('if(ctrl&&(vk==Windows::System::VirtualKey::C||'))
-        self.assertIn('CopySelectedToWindowsClipboard(side,false,true);args.Handled(true);return;',keys)
+        path_branch=keys.split('if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C)',1)[1]
+        self.assertIn('CopySelectedToWindowsClipboard(side,false,true);',path_branch.split('\n }',1)[0])
+
+    def test_path_shortcut_revalidates_original_selection_before_copy(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        keys=(APP/"m22_transfers.cpp").read_text(encoding="utf-8").split(
+            "void MainWindow::HandleFileShortcut(",1)[1]
+        key="if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C)"
+        begin=keys.index(key)
+        fallback="if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);"
+        body=keys[begin:keys.index("\n }",begin)+3]
+        if keys.index(fallback)<begin:
+            body=fallback+"\n"+body
+        code=r"""
+#include <vector>
+#include <memory>
+#include <cstdint>
+using IInspectable=int;
+namespace fxfile::shelltransfer {constexpr int kMaxItems=20;}
+namespace Windows::System {enum class VirtualKey{C};}
+struct View {
+ struct ItemsProxy{
+  std::vector<int>* items;
+  auto Size(){return items->size();}
+  int GetAt(std::uint32_t i){return items->at(i);}
+  bool IndexOf(int row,std::uint32_t& index){
+   for(index=0;index<items->size();++index)if(items->at(index)==row)return true;
+   return false;
+  }
+ } ;
+ static std::shared_ptr<std::vector<int>> makeRows(){return std::make_shared<std::vector<int>>(std::initializer_list<int>{1,2});}
+ static std::shared_ptr<std::vector<int>> makeSelection(){return std::make_shared<std::vector<int>>(std::initializer_list<int>{1});}
+ std::shared_ptr<std::vector<int>> rows=makeRows(),selected=makeSelection();
+ ItemsProxy Items(){return{rows.get()};}
+ ItemsProxy SelectedItems(){return{selected.get()};}
+};
+struct Args{bool handled=false;void Handled(bool yes){handled=yes;}};
+struct Window {
+ View files;
+ bool valid=true,replace=false,mClosing=false,mPopulatingFileLists=false;
+ struct Operations{bool busy(){return false;} int pendingConfirmationToken(){return 0;}} mFileOperations;
+ struct Tab{struct Model{int activePane=0;} model;} tab;
+ auto& ActiveWindowTab(){return tab;}
+ auto& LeftFiles(){return files;} auto& RightFiles(){return files;}
+ int switched=0,copied=0;
+ void ActivatePane(int side){++switched;tab.model.activePane=side;if(replace)*files.selected={2};}
+ bool ActivateFileListForShortcut(int side){
+  if(!valid)return false;
+  if(side!=tab.model.activePane)ActivatePane(side);
+  return true;
+ }
+ void CopySelectedToWindowsClipboard(int,bool,bool){++copied;}
+ void key(int side,Args& args){
+  bool ctrl=true,shift=true,alt=false;
+  auto vk=Windows::System::VirtualKey::C;
+""" + body + r"""
+ }
+};
+int main(){
+ for(int mode=0;mode<5;++mode){
+  Window w;Args args;
+  if(mode==1)w.valid=false;
+  if(mode==2)*w.files.selected={3};
+  if(mode==3)w.replace=true;
+  if(mode==4)w.files.selected->clear();
+  w.key(1,args);
+  if(!args.handled||w.copied!=(mode==0)||w.switched!=(mode==0||mode==3))return mode+1;
+ }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-copy-key-owner-") as tmp:
+            folder=Path(tmp)
+            unit,exe=folder/"probe.cpp",folder/"probe"
+            unit.write_text(code,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"path shortcut owner case {run.returncode}")
 
     def test_copy_rechecks_exact_presentation_and_live_app_window(self):
         body=(APP/'m22_transfers.cpp').read_text(encoding='utf-8').split(

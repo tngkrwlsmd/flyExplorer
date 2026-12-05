@@ -2095,6 +2095,30 @@ void MainWindow::HandleFileShortcut(
   if(ActivateFileListForShortcut(side))RunTransfer(fxfile::shelltransfer::Kind::Recycle);
   return;
  }
+ if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C){
+  args.Handled(true);
+  if(side<0||side>1||mClosing||mPopulatingFileLists||
+     mFileOperations.busy()||mFileOperations.pendingConfirmationToken())return;
+  auto view=side==0?LeftFiles():RightFiles();
+  auto selected=view.SelectedItems();
+  const auto count=selected.Size();
+  if(!count||count>fxfile::shelltransfer::kMaxItems)return;
+  std::vector<IInspectable> original;
+  original.reserve(count);
+  for(std::uint32_t i=0;i<count;++i){
+   auto row=selected.GetAt(i);
+   std::uint32_t index=0;
+   if(!view.Items().IndexOf(row,index))return;
+   original.push_back(row);
+  }
+  if(!ActivateFileListForShortcut(side))return;
+  selected=view.SelectedItems();
+  if(selected.Size()!=count)return;
+  for(std::uint32_t i=0;i<count;++i)
+   if(selected.GetAt(i)!=original[i])return;
+  CopySelectedToWindowsClipboard(side,false,true);
+  return;
+ }
  if(side!=ActiveWindowTab().model.activePane)ActivatePane(side);
  // Explorer Alt+Enter opens the selected items' canonical, nonmutating
  // Windows Properties verb through the same isolated Shell boundary.
@@ -2132,9 +2156,6 @@ void MainWindow::HandleFileShortcut(
   args.Handled(true);return;
  }
  auto view=side==0?LeftFiles():RightFiles();
- if(ctrl&&shift&&!alt&&vk==Windows::System::VirtualKey::C){
-  CopySelectedToWindowsClipboard(side,false,true);args.Handled(true);return;
- }
  if(ctrl&&(vk==Windows::System::VirtualKey::C||
            vk==Windows::System::VirtualKey::X)){
   CopySelectedToWindowsClipboard(
