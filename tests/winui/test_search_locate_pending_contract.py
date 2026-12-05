@@ -29,7 +29,16 @@ class LocateDuringNavigation(unittest.TestCase):
 #include <iostream>
 struct IInspectable{};
 struct RoutedEventArgs{};
-struct Control{void Text(wchar_t const*){}void IsEnabled(bool){}};
+enum class Visibility {Visible,Collapsed};
+struct Control{int* calls;
+ void Text(wchar_t const*){++*calls;}
+ void IsEnabled(bool){++*calls;}
+};
+struct Panel {bool visible;auto Visibility() const -> ::Visibility {
+ return visible?::Visibility::Visible : ::Visibility::Collapsed;}};
+struct SearchController {template<class T> static bool sameContext(T const& a,T const& b){
+ return a.side==b.side&&a.tab==b.tab&&a.route==b.route;
+}};
 struct MainWindow {
  struct Operations {bool busy() const{return false;}int pendingConfirmationToken()const{return 0;}} mFileOperations;
  struct Context{int side=0;std::size_t tab=0;std::uint64_t route=5;} mSearchResultContext;
@@ -38,12 +47,16 @@ struct MainWindow {
  struct Pane {std::vector<std::uint64_t> pending{0};std::size_t active=0;};
  struct Window {struct Model{std::array<Pane,2> panes;} model;std::array<List,2> fileLists;} window;
  Window& ActiveWindowTab(){return window;}
- int queued=0,closed=0;
+ int queued=0,closed=0,notice=0;
+ bool mClosing=false,panelVisible=true;
+ Context current;
+ Context SearchContext()const{return current;}
+ Panel SearchPanel(){return {panelVisible};}
  std::wstring selection=L"synthetic";
  bool accepted=true;
  std::wstring SelectedSearchMatchPath(){return selection;}
- Control StatusText(){return {};}
- Control SearchLocateButton(){return {};}
+ Control StatusText(){return {&notice};}
+ Control SearchLocateButton(){return {&notice};}
  std::uint64_t QueuePath(int side,std::wstring const&,bool){++queued;return accepted&&side>=0?42:0;}
  void CloseSearchPanel(){++closed;}
  void OnLocateSearchMatch(IInspectable const&,RoutedEventArgs const&);
@@ -68,6 +81,21 @@ int main(){
  refused.accepted=false;
  refused.OnLocateSearchMatch({},{});
  fails+=check(refused.queued==1&&refused.closed==0,"refused request leaves results open");
+ MainWindow staleTab;
+ staleTab.current.tab=1;
+ staleTab.selection.clear();
+ staleTab.OnLocateSearchMatch({},{});
+ fails+=check(staleTab.notice==0&&staleTab.queued==0,"stale tab has no new notice");
+ MainWindow hiddenPanel;
+ hiddenPanel.panelVisible=false;
+ hiddenPanel.selection.clear();
+ hiddenPanel.OnLocateSearchMatch({},{});
+ fails+=check(hiddenPanel.notice==0&&hiddenPanel.queued==0,"closed panel has no new notice");
+ MainWindow closing;
+ closing.mClosing=true;
+ closing.selection.clear();
+ closing.OnLocateSearchMatch({},{});
+ fails+=check(closing.notice==0&&closing.queued==0,"closing window has no new notice");
  return fails?1:0;
 }
 """
