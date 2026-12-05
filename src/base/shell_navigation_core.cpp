@@ -224,7 +224,7 @@ HRESULT Session::mergeIndexPage(Snapshot const& page) noexcept
             }
             if(!incoming.empty()){
                 for(auto const& indexed:nameIndex_){
-                    if(indexed.isFileSystem()&&incoming.contains(indexed.parsingName))
+                    if(indexed.isFileSystem()&&incoming.find(indexed.parsingName)!=incoming.end())
                         return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
                 }
             }

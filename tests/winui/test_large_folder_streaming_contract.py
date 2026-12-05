@@ -268,7 +268,8 @@ int main(){
             temp=Path(directory)
             unit,exe=temp/"probe.cpp",temp/"probe.exe"
             unit.write_text(fixture,encoding="utf-8")
-            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+            # The isolated Shell helper builds this production file as C++17.
+            build=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
                                   str(unit),"-o",str(exe)],text=True,capture_output=True,timeout=45)
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],cwd=temp,text=True,capture_output=True,timeout=12)
