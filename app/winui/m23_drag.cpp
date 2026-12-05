@@ -70,6 +70,7 @@ void MainWindow::ResetFileRowPointerDrag() noexcept{
  mFileRowPointerScreenX=0;
  mFileRowPointerScreenY=0;
  mFileRowPointerElement=nullptr;
+ mFileRowPointerPath.clear();
  if(mFileRowDragTimer)mFileRowDragTimer.Stop();
  mFileRowDragTimer=nullptr;
 }
@@ -113,11 +114,15 @@ void MainWindow::OnFileRowPointerPressed(
   return;
  }
  if(!point.Properties().IsLeftButtonPressed())return;
+ const auto logical=unbox_value<std::uint64_t>(row.Tag());
+ auto path=CurrentPointerDragPath(side,row,logical);
+ if(path.empty())return;
  POINT cursor{};
  if(!::GetCursorPos(&cursor))return;
  mFileRowPointerArmed=true;
  mFileRowPointerId=args.Pointer().PointerId();
- mFileRowPointerLogical=unbox_value<std::uint64_t>(row.Tag());
+ mFileRowPointerLogical=logical;
+ mFileRowPointerPath=std::move(path);
  mFileRowPointerSide=side;
  mFileRowPointerScreenX=cursor.x;
  mFileRowPointerScreenY=cursor.y;
@@ -152,22 +157,41 @@ void MainWindow::PollFileRowPointerDrag(){
  if(std::abs(cursor.x-mFileRowPointerScreenX)<thresholdX&&
     std::abs(cursor.y-mFileRowPointerScreenY)<thresholdY)return;
 
- auto element=mFileRowPointerElement;
+ const auto side=mFileRowPointerSide;
+ const auto logical=mFileRowPointerLogical;
+ auto path=std::move(mFileRowPointerPath);
  const auto pointerId=mFileRowPointerId;
  ResetFileRowPointerDrag();
+ if(path.empty()||CurrentPointerDragPath(side,row,logical)!=path)return;
  if(traceOwnedDrag())
   StatusText().Text(L"끌기 진단: 포인터 임계값 통과");
- StartFileRowDragAsync(element,pointerId);
+ StartFileRowDragAsync(row,pointerId,side,logical,std::move(path));
+}
+std::wstring MainWindow::CurrentPointerDragPath(
+ int side,ListViewItem const& row,std::uint64_t logical){
+ if(mClosing||side<0||side>1||mFileOperations.busy())return {};
+ auto const& pane=ActiveWindowTab().model.panes[side];
+ const auto tab=pane.active;
+ if(tab>=pane.tabs.size()||tab>=pane.pending.size()||pane.pending[tab])
+  return {};
+ auto const* item=pane.tabs[tab].indexedItem(static_cast<std::size_t>(logical));
+ if(!item||!item->isFileSystem()||item->parsingName.empty())return {};
+ const auto view=side==0?LeftFiles():RightFiles();
+ if(!IsCurrentDragSourceRow(side,view,row,logical,item->parsingName))return {};
+ return item->parsingName;
 }
 fire_and_forget MainWindow::StartFileRowDragAsync(
- UIElement const& row,std::uint32_t pointerId){
+ ListViewItem row,std::uint32_t pointerId,int side,
+ std::uint64_t logical,std::wstring path){
  auto keep=get_strong();
  try{
   const auto point=Microsoft::UI::Input::PointerPoint::GetCurrentPoint(pointerId);
-  if(!point||!point.Properties().IsLeftButtonPressed())co_return;
+  if(!point||!point.Properties().IsLeftButtonPressed()||
+     CurrentPointerDragPath(side,row,logical)!=path)co_return;
   co_await row.StartDragAsync(point);
  }catch(winrt::hresult_error const&){
-  StatusText().Text(L"파일 끌기를 시작하지 못했습니다.");
+  if(CurrentPointerDragPath(side,row,logical)==path)
+   StatusText().Text(L"파일 끌기를 시작하지 못했습니다.");
  }
 }
 bool MainWindow::IsCurrentDragSourceRow(

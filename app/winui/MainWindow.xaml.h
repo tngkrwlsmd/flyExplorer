@@ -330,6 +330,7 @@ namespace winrt::FlyExplorer::implementation
         bool mFileRowPointerArmed=false;
         std::uint32_t mFileRowPointerId=0;
         std::uint64_t mFileRowPointerLogical=0;
+        std::wstring mFileRowPointerPath;
         int mFileRowPointerSide=-1;
         LONG mFileRowPointerScreenX=0;
         LONG mFileRowPointerScreenY=0;
@@ -339,8 +340,11 @@ namespace winrt::FlyExplorer::implementation
         bool CanAcceptFileDrop(int side) const;
         void ResetFileRowPointerDrag() noexcept;
         void PollFileRowPointerDrag();
+        std::wstring CurrentPointerDragPath(int side,
+            Microsoft::UI::Xaml::Controls::ListViewItem const&,std::uint64_t logical);
         winrt::fire_and_forget StartFileRowDragAsync(
-            Microsoft::UI::Xaml::UIElement const&,std::uint32_t pointerId);
+            Microsoft::UI::Xaml::Controls::ListViewItem,std::uint32_t pointerId,
+            int side,std::uint64_t logical,std::wstring path);
         bool FileListOwnsShortcutInput(
             Microsoft::UI::Xaml::Controls::ListView const& view,
             Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args);
