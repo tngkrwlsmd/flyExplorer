@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 XAML = (ROOT / "app/winui/MainWindow.xaml").read_text(encoding="utf-8-sig")
 SOURCE = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+COLLECT = SOURCE.split("MainWindow::CollectAddressSuggestions(", 1)[1].split(
+    "void MainWindow::UpdateAddressSuggestions()", 1)[0]
 
 
 class SA03AddressEmptyGuidanceContract(unittest.TestCase):
@@ -30,8 +32,11 @@ class SA03AddressEmptyGuidanceContract(unittest.TestCase):
         update = SOURCE.split("void MainWindow::UpdateAddressSuggestions()", 1)[1].split(
             "void MainWindow::OnAddressTextChanged(", 1)[0]
         self.assertIn("rows.Children().Clear();", update)
-        self.assertIn("if(prefix.size()<3||prefix.size()>1024)", update)
-        self.assertIn("std::vector<std::wstring> choices;", update)
+        self.assertIn("if(prefix.size()<3||prefix.size()>1024)return std::nullopt;", COLLECT)
+        self.assertIn("std::vector<std::wstring> choices;", COLLECT)
+        self.assertIn("return choices;", COLLECT)
+        self.assertIn("auto available=CollectAddressSuggestions(draft);", update)
+        self.assertIn("auto const& choices=*available;", update)
         self.assertIn("AddressSuggestionEmptyText().Visibility(", update)
         self.assertIn("choices.empty()?Visibility::Visible:Visibility::Collapsed", update)
         self.assertIn("panel.Visibility(Visibility::Visible);", update)
@@ -57,9 +62,11 @@ class SA03AddressEmptyGuidanceContract(unittest.TestCase):
         for forbidden in ("FindFirstFile", "GetFileAttributes", "SHParseDisplayName",
                           "QueuePath(", "QueuePidl(", "OpenFolder(", "std::filesystem::exists(",
                           "GetFileSystemEntries", "std::thread", "DirectoryWatcher"):
-            self.assertNotIn(forbidden, update)
-        self.assertIn("choices.size()<8&&inspected<2048", update)
-        self.assertIn("pane.pending[tab]", update)
+            for body in (COLLECT, update):
+                self.assertNotIn(forbidden, body)
+        self.assertIn("const size_t choiceLimit=exactTarget?1:8;", COLLECT)
+        self.assertIn("choices.size()<choiceLimit&&inspected<2048", COLLECT)
+        self.assertIn("pane.pending[tab]", COLLECT)
 
 
     def test_owned_gui_oracle_requires_empty_hint_and_restoration(self):
