@@ -3848,8 +3848,10 @@ namespace winrt::FlyExplorer::implementation
             const bool hiddenItem=(indexedProjection?
                 nameIndex[index].attributes:items[index].attributes)&SFGAO_HIDDEN;
             const bool itemFolder=folderAt(index);
+            const auto fullFileLabel=fxfile::previewlist::fileLabelForDisplay(
+                itemLabel,itemParsing,itemFolder,filesystemAt(index));
             const auto displayName=fxfile::previewlist::visibleFileName(
-                itemLabel,itemFolder,filesystemAt(index),state.showFileExtensions);
+                fullFileLabel,itemFolder,filesystemAt(index),state.showFileExtensions);
             auto const* metadata=metadataReady&&
                 (indexedProjection||residentReady)?
                 &state.metadata[indexedProjection?index:resident]:nullptr;
@@ -3912,8 +3914,8 @@ namespace winrt::FlyExplorer::implementation
             auto label=std::wstring(itemFolder?L"[폴더]  ":L"[파일]  ")+
                        std::wstring(displayName);
             if(hiddenItem)label+=L" | 숨김 항목";
-            if(displayName!=std::wstring_view(itemLabel))
-                label+=L" | 실제 파일 이름: "+itemLabel;
+            if(displayName!=fullFileLabel)
+                label+=L" | 실제 파일 이름: "+std::wstring(fullFileLabel);
             if(!typeLabel.empty())label+=L"   |   "+typeLabel;
             if(metadata&&metadata->sizeKnown)
                 label+=L"   |   "+metadata->bytesLabel;

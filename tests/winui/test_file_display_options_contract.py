@@ -1,5 +1,8 @@
 """F01-A: per-pane display options, view and selection identity contracts."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -178,6 +181,39 @@ class FileDisplayOptionsContract(unittest.TestCase):
                           "mShellNavigation->", "SetFileAttributesW("):
             self.assertNotIn(forbidden,toggler)
 
+
+    def test_file_display_uses_rooted_leaf_without_rewriting_shell_labels(self):
+        cc=shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        harness=r'''
+#include "file_list_state.h"
+using namespace fxfile::previewlist;
+int main(){
+    auto dos=fileLabelForDisplay(L"archive.tar",LR"(C:\dir\archive.tar.gz)",false,true);
+    if(dos!=L"archive.tar.gz"||visibleFileName(dos,false,true,false)!=L"archive.tar")return 1;
+    if(fileLabelForDisplay(L"문서",LR"(\\host\share\문서.txt)",false,true)!=L"문서.txt")return 2;
+    if(fileLabelForDisplay(L"별칭",LR"(C:\dir\folder.ext)",true,true)!=L"별칭")return 3;
+    if(fileLabelForDisplay(L"Shell 이름",L"shell:desktop",false,false)!=L"Shell 이름")return 4;
+    for(auto raw:{LR"(C:relative.txt)",LR"(\\host\share)",LR"(\\?\C:\file.txt)",
+                  LR"(C:\dir\)",LR"(C:\dir\..)",LR"(C:\dir\stream:tag)"}){
+        if(fileLabelForDisplay(L"표시",raw,false,true)!=L"표시")return 5;
+    }
+    auto dot=fileLabelForDisplay(L".gitignore",L"C:/dir/.gitignore",false,true);
+    if(visibleFileName(dot,false,true,false)!=L".gitignore")return 6;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="fly-file-label-") as tmp:
+            folder=Path(tmp)
+            unit,exe=folder/"label.cpp",folder/"label"
+            unit.write_text(harness,encoding="utf-8")
+            build=subprocess.run([cc,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  "-I",str(ROOT/"app/winui"),str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"file display case {run.returncode}")
+
     def test_native_filename_extension_display_is_not_identity(self):
         source=body("app/winui/file_list_state.h")
         main=body("app/winui/MainWindow.xaml.cpp")
@@ -187,7 +223,9 @@ class FileDisplayOptionsContract(unittest.TestCase):
         self.assertIn("constexpr std::wstring_view visibleFileName(",source)
         self.assertIn("filesystemAt(index),state.showFileExtensions",main)
         self.assertEqual(main.count("filename.Text(hstring(displayName));"),2)
-        self.assertIn('label+=L" | 실제 파일 이름: "+itemLabel;',main)
+        self.assertIn('label+=L" | 실제 파일 이름: "+std::wstring(fullFileLabel);',main)
+        self.assertIn("itemLabel,itemParsing,itemFolder,filesystemAt(index)",main)
+        self.assertIn("fullFileLabel,itemFolder,filesystemAt(index),state.showFileExtensions",main)
         self.assertIn("state.renderedPaths.push_back(itemParsing)",main)
         self.assertIn("fxfile::filterrules::Store::matches(itemLabel",main)
         self.assertIn("else if(option==2)state.showFileExtensions=!state.showFileExtensions;",main)

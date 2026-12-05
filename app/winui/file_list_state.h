@@ -12,6 +12,31 @@
 namespace fxfile::previewlist {
 enum class FileViewMode : int { Details=0, List=1, SmallIcons=2, MediumIcons=3, LargeIcons=4, ExtraLargeIcons=5, Tiles=6, Content=7 };
 
+// Shell display names may already omit a registered extension. Prefer the
+// physical leaf for regular rooted paths; preserve provider and folder labels.
+constexpr std::wstring_view fileLabelForDisplay(std::wstring_view shellLabel,
+    std::wstring_view parsingPath,bool folder,bool filesystem) noexcept {
+    if(folder||!filesystem||parsingPath.size()<4)return shellLabel;
+    const auto separator=[](wchar_t ch){return ch==L'\\'||ch==L'/';};
+    const auto first=parsingPath.front();
+    const bool drive=((first>=L'A'&&first<=L'Z')||(first>=L'a'&&first<=L'z'))&&
+        parsingPath[1]==L':'&&separator(parsingPath[2]);
+    auto last=parsingPath.find_last_of(L"\\/");
+    if(!drive){
+        if(!separator(first)||!separator(parsingPath[1])||
+           parsingPath[2]==L'?'||parsingPath[2]==L'.')return shellLabel;
+        const auto serverEnd=parsingPath.find_first_of(L"\\/",2);
+        if(serverEnd==std::wstring_view::npos||serverEnd==2)return shellLabel;
+        const auto shareEnd=parsingPath.find_first_of(L"\\/",serverEnd+1);
+        if(shareEnd==std::wstring_view::npos||shareEnd==serverEnd+1)return shellLabel;
+    }
+    if(last==std::wstring_view::npos||last+1>=parsingPath.size())return shellLabel;
+    const auto leaf=parsingPath.substr(last+1);
+    if(leaf==L"."||leaf==L".."||leaf.find_first_of(L":*?\"<>|")!=std::wstring_view::npos)
+        return shellLabel;
+    return leaf;
+}
+
 // F01-B: display-only name. Never use for Shell identity, rename, or transfer.
 constexpr std::wstring_view visibleFileName(std::wstring_view name,
     bool folder,bool filesystem,bool showExtensions) noexcept {
