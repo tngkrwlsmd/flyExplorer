@@ -422,25 +422,35 @@ DWORD collectLocalMetadata(
 
 FileMetadataController::~FileMetadataController(){prepareForClose();}
 
+bool FileMetadataController::inFlight(
+    int side,std::uint64_t ticket,std::uint64_t route,std::size_t tab) const noexcept
+{
+    if(side<0||side>=static_cast<int>(active_.size()))return false;
+    const auto& current=active_[static_cast<std::size_t>(side)];
+    if(current.ticket!=ticket||current.route!=route||current.tab!=tab)return false;
+    const auto token=current.cancel.lock();
+    return token&&!token->load();
+}
+
 void FileMetadataController::cancel(int side) noexcept
 {
-    if(side<0||side>=static_cast<int>(cancel_.size()))return;
-    auto& current=cancel_[static_cast<std::size_t>(side)];
-    if(current)current->store(true);
-    current.reset();
+    if(side<0||side>=static_cast<int>(active_.size()))return;
+    auto& current=active_[static_cast<std::size_t>(side)];
+    if(auto token=current.cancel.lock())token->store(true);
+    current={};
 }
 
 void FileMetadataController::prepareForClose() noexcept
 {
     closing_.store(true);
-    for(int side=0;side<static_cast<int>(cancel_.size());++side)cancel(side);
+    for(int side=0;side<static_cast<int>(active_.size());++side)cancel(side);
 }
 
 bool FileMetadataController::start(
     Request request,Post post,CompletionCallback completion)
 {
     if(closing_.load()||request.side<0||
-       request.side>=static_cast<int>(cancel_.size())||
+       request.side>=static_cast<int>(active_.size())||
        request.route==0||request.ticket==0||
        request.paths.size()>(
            request.requireCompleteIndex?
@@ -460,7 +470,7 @@ bool FileMetadataController::start(
     const int side=request.side;
     cancel(side);
     auto cancelToken=std::make_shared<std::atomic_bool>(false);
-    cancel_[static_cast<std::size_t>(side)]=cancelToken;
+    active_[static_cast<std::size_t>(side)]={request.ticket,request.route,request.tab,cancelToken};
     try{
         std::thread([
             request=std::move(request),cancelToken,
@@ -480,15 +490,18 @@ bool FileMetadataController::start(
                     request.requireCompleteIndex);
                 if(result.error==ERROR_CANCELLED||cancelToken->load())return;
             }
+            if(cancelToken->load())return;
             try{
-                post([completion=std::move(completion),
+                // Delivery owns the token until consumed or discarded. A
+                // dropped task therefore cannot suppress the next request.
+                post([completion=std::move(completion),cancelToken,
                       result=std::move(result)]() mutable {
-                    completion(std::move(result));
+                    if(!cancelToken->exchange(true))completion(std::move(result));
                 });
             }catch(...){}
         }).detach();
     }catch(...){
-        cancel_[static_cast<std::size_t>(side)].reset();
+        active_[static_cast<std::size_t>(side)]={};
         return false;
     }
     return true;

@@ -2476,8 +2476,6 @@ namespace winrt::FlyExplorer::implementation
         auto const& snapshot=pane.tabs[tab].snapshot();
         auto const& items=snapshot.children;
         auto& listState=ActiveWindowTab().fileLists[side];
-        if(!force&&listState.metadataRoute==route&&
-           listState.metadataTab==tab)return;
         const bool indexedMetadata=
             listState.indexedMetadataSort&&listState.indexedNameProjection&&
             !listState.indexToComplete&&!snapshot.truncated&&
@@ -2499,9 +2497,14 @@ namespace winrt::FlyExplorer::implementation
             driveType!=DRIVE_FIXED))return;
         const bool isolatedNetwork=
             driveType==DRIVE_REMOTE||mOwnedMetadataForceIsolated;
+        const auto expectedCount=indexedMetadata?
+            pane.tabs[tab].nameIndex().size():items.size();
+        if(!force&&((listState.metadataPublished&&
+                     listState.metadataCurrent(route,tab,expectedCount))||
+                    mFileMetadata.inFlight(side,listState.metadataEpoch,route,tab)))
+            return;
         std::vector<std::wstring> paths{};
-        paths.reserve(indexedMetadata?
-            pane.tabs[tab].nameIndex().size():items.size());
+        paths.reserve(expectedCount);
         if(indexedMetadata){
             for(auto const& item:pane.tabs[tab].nameIndex())
                 paths.push_back(
@@ -2588,6 +2591,7 @@ namespace winrt::FlyExplorer::implementation
                         return;
                     }
                     state.metadata=std::move(completed.metadata);
+                    state.metadataPublished=true;
                     ui->FillFiles(side);
                     // FillFiles suppresses SelectionChanged while it restores
                     // the same row. Repaint its cache-only details explicitly.

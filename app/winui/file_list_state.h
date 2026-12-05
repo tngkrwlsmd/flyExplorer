@@ -151,6 +151,7 @@ struct PaneState final {
     std::vector<std::wstring> renderedPaths;
     std::uint64_t metadataRoute=0,metadataEpoch=0;
     std::size_t metadataTab=0;
+    bool metadataPublished=false;
     std::uint64_t route=0,epoch=0;
     std::size_t tab=0;
     // A background tab may be removed before the visible PaneTab. Rebase
@@ -173,6 +174,7 @@ struct PaneState final {
     }
     void invalidateMetadata() noexcept {
         ++metadataEpoch;
+        metadataPublished=false;
         metadata.clear();
         metadataRoute=0;
     }
@@ -191,6 +193,7 @@ struct PaneState final {
     std::uint64_t beginMetadata(
         std::uint64_t nextRoute,std::size_t nextTab) {
         ++metadataEpoch;
+        metadataPublished=false;
         metadataRoute=nextRoute;
         metadataTab=nextTab;
         metadata.clear();
