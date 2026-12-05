@@ -176,37 +176,45 @@ int main(){
             "void MainWindow::OnNativeChange(",1)[0]
         start=navigation.index("if(completed.kind==Kind::Rejected){")
         end=navigation.index("if(completed.kind==Kind::Extended){",start)
+        helper_start=navigation.index("auto showNavigationFailure=")
+        helper_end=navigation.index("if(completed.kind==Kind::Failed){",helper_start)
         probe=r"""
 #include <cassert>
 #include <string>
 enum class Kind { Rejected };
+enum class Action { Open, Refresh };
+using hstring=std::wstring;
 constexpr int E_INVALIDARG=-1;
 struct List{bool streamToComplete=true,indexToComplete=true;};
-struct Tab{List fileLists[2];};
+struct Tab{List fileLists[2];std::wstring fileOperationNotice;};
 struct Window{
     Tab tab;
     int meta=-1,chrome=0,restores=0,preview=0,rows=0;
     std::wstring status=L"new status";
     Tab& ActiveWindowTab(){return tab;}
     Window& StatusText(){return *this;}
-    void Text(wchar_t const* text){status=text;}
+    void Text(std::wstring const& text){status=text;}
     void abandonIndexedMetadataPaging(int){}
     void FillFiles(int){++rows;}
     void UpdateFooterSummary(){}
     void UpdateNavigationChrome(){++chrome;}
     void ScheduleFileMetadata(int side){meta=side;}
     void ResumeTextPreviewAfterNavigation(int){++preview;}
-    struct Completion{Kind kind=Kind::Rejected;bool active;int side=1,request=11,hr=E_INVALIDARG;};
-    void reject(bool active,bool continuation,bool pageStatusOwner,bool staleSearchPresentation){
+    struct Completion{Kind kind=Kind::Rejected;bool active;int side=1,request=11,hr=E_INVALIDARG;Action action=Action::Open;};
+    void reject(bool active,bool continuation,bool pageStatusOwner,bool staleSearchPresentation,Action action=Action::Open){
         Completion completed{Kind::Rejected,active};
+        completed.action=action;
         const auto continueRestore=[&]{++restores;};
-""" + navigation[start:end] + r"""
+""" + navigation[helper_start:helper_end] + navigation[start:end] + r"""
     }
 };
 int main(){
     Window front;front.reject(true,false,true,false);
     assert(front.meta==1 && front.chrome==1 && front.restores==1 && front.preview==1);
     assert(front.status.find(L"기존 폴더")!=std::wstring::npos);
+    Window refresh;refresh.tab.fileOperationNotice=L"prior file operation";
+    refresh.reject(true,false,true,false,Action::Refresh);
+    assert(refresh.meta==1 && refresh.status.find(L"prior file operation")!=std::wstring::npos);
     Window back;back.reject(true,false,false,false);
     assert(back.meta==1 && back.status==L"new status" && back.preview==0);
     assert(back.chrome==1 && back.restores==1);
