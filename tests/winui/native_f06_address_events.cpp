@@ -39,6 +39,7 @@ struct Cell{
  std::function<void()> onTextChanged;
  auto Visibility()const{return value;}
  void Visibility(::Visibility x){value=x;}
+ double Opacity()const{return opacity;}
  void Opacity(double x){opacity=x;}
  void Text(hstring v){const bool changed=text!=v;text=std::move(v);if(changed&&onTextChanged)onTextChanged();}
  hstring Text()const{return text;}
@@ -88,7 +89,7 @@ struct MainWindow {
     mAddressSuggestionOwner;
  Active& ActiveWindowTab(){return state;}
  bool AddressSuggestionsMatchEdit();
- MainWindow(){box.focused=&focused;}
+ MainWindow(){box.focused=&focused;display.value=Visibility::Collapsed;}
  struct Weak{MainWindow* ptr;MainWindow* get()const{return ptr;}};
  Weak get_weak(){return {this};}
  auto& AddressSuggestionPanel(){return panel;}
@@ -335,6 +336,32 @@ int main(){
   check(!z.OpenFolder(L"folder")&&z.folderAttempts==0&&
         z.home.value==Visibility::Visible&&z.mWorkspaceRestore.resets==0,
         "closing window still submitted navigation");
+ }
+ {
+  MainWindow z;z.box.text=L"draft";
+  Input::KeyRoutedEventArgs escape{Key::Escape},cancel{Key::Escape},late{Key::Enter};
+  z.OnAddressKeyDown(nullptr,escape);
+  check(escape.handled&&z.box.opacity>=0.5&&z.display.value==Visibility::Collapsed,
+        "first Escape closes suggestions only");
+  z.OnAddressKeyDown(nullptr,cancel);
+  z.OnAddressKeyDown(nullptr,late);
+  check(cancel.handled&&z.box.opacity==0&&z.folderAttempts==0,
+        "late Enter after closing the editor unexpectedly navigated");
+  z.OnAddressDisplayClicked(nullptr,nullptr);
+  z.box.text=L"later edit";
+  Input::KeyRoutedEventArgs fresh{Key::Enter},duplicate{Key::Enter};
+  z.OnAddressKeyDown(nullptr,fresh);
+  check(fresh.handled&&z.folderAttempts==1&&z.lastOpened==L"later edit",
+        "an explicitly reopened editor did not accept normal Enter");
+  z.OnAddressKeyDown(nullptr,duplicate);
+  check(z.folderAttempts==1,"late second Enter submitted again");
+ }
+ {
+  MainWindow z;z.display.value=Visibility::Visible;
+  z.box.text=L"stale address";
+  Input::KeyRoutedEventArgs late{Key::Enter};
+  z.OnAddressKeyDown(nullptr,late);
+  check(z.folderAttempts==0,"display-only address accepted Enter");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";

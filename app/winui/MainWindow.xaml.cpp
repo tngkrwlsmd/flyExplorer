@@ -5302,6 +5302,10 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnAddressKeyDown(IInspectable const&,
                                      Input::KeyRoutedEventArgs const& args)
     {
+        // A queued key can outlive Escape or a successful submission.
+        // Candidate focus is allowed, but only while the editor is open.
+        if(mClosing||AddressBox().Opacity()<0.5||
+           AddressDisplayButton().Visibility()!=Visibility::Collapsed)return;
         if(args.Key()==Windows::System::VirtualKey::Down &&
            AddressSuggestionPanel().Visibility()==Visibility::Visible&&
            AddressSuggestionsMatchEdit()&&
