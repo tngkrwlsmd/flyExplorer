@@ -408,7 +408,8 @@ namespace winrt::FlyExplorer::implementation
         void SetFileButtonsBusy(bool busy,bool cancellable);
         void StartTransfer(fxfile::shelltransfer::Request request,bool counterpartPane=false);
         void ApplyTransferStartStatus(
-            FileOperationController::StartStatus status,std::size_t recycleCount=0);
+            FileOperationController::StartStatus status,std::size_t recycleCount=0,
+            std::uint64_t confirmationWindow=0);
         void OnTransferCompleted(FileOperationController::TransferCompletion completion);
         void OnFileCommandCompleted(FileOperationController::FileCommandCompletion completion);
         winrt::fire_and_forget ConfirmCollision(

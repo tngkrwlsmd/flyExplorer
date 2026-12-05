@@ -1007,7 +1007,8 @@ FileOperationController::Post operationPost(
 }
 }
 void MainWindow::ApplyTransferStartStatus(
- FileOperationController::StartStatus status,std::size_t recycleCount){
+ FileOperationController::StartStatus status,std::size_t recycleCount,
+ std::uint64_t confirmationWindow){
  using Start=FileOperationController::StartStatus;
  if(status==Start::Started){
   // Do not erase a previous failure when a request is rejected or its
@@ -1039,8 +1040,20 @@ void MainWindow::ApplyTransferStartStatus(
   StatusText().Text(L"현재 창이 원본이나 대상 폴더와 일치하지 않습니다.");
  else if(status==Start::StaleConfirmation)
   StatusText().Text(L"확인하는 동안 원본 또는 대상 폴더가 변경됐습니다. 다시 선택하세요.");
- else if(status==Start::Cancelled)
-  StatusText().Text(L"파일 작업 확인을 취소했습니다. 확인 전 작업은 실행하지 않았습니다.");
+ else if(status==Start::Cancelled){
+  if(!confirmationWindow)confirmationWindow=ActiveWindowTab().identity;
+  // Store this on the operation's original window so a late navigation
+  // refresh cannot revive an older warning or update another window.
+  for(std::size_t i=0;i<mWorkspace.count();++i){
+   auto& origin=mWorkspace.state(i);
+   if(origin.identity!=confirmationWindow)continue;
+   origin.fileOperationNotice=
+       L"파일 작업 확인을 취소했습니다. 확인 전 작업은 실행하지 않았습니다.";
+   if(ActiveWindowTab().identity==confirmationWindow)
+    StatusText().Text(hstring(origin.fileOperationNotice));
+   break;
+  }
+ }
  else if(status==Start::AllSkipped)
   StatusText().Text(L"충돌한 항목을 모두 건너뛰었습니다. 이 요청에서 파일을 변경하지 않았습니다.");
  else if(status==Start::ThreadStartFailed){
@@ -1081,6 +1094,7 @@ winrt::fire_and_forget MainWindow::ConfirmRecycle(
  const auto keep=get_strong();
  if(mClosing||!token||mFileOperations.pendingConfirmationToken()!=token)
   co_return;
+ const auto confirmationWindow=ActiveWindowTab().identity;
  // ContentDialog may reject ShowAsync when a different modal is already
  // visible. In that case fail closed as if the user chose Cancel.
  ContentDialogResult decision=ContentDialogResult::None;
@@ -1108,7 +1122,7 @@ winrt::fire_and_forget MainWindow::ConfirmRecycle(
   [weak](FileOperationController::TransferCompletion completion){
    if(auto ui=weak.get())ui->OnTransferCompleted(std::move(completion));
   });
- ApplyTransferStartStatus(status,count);
+ ApplyTransferStartStatus(status,count,confirmationWindow);
 }
 winrt::fire_and_forget MainWindow::ConfirmCollision(
  std::size_t requested,std::size_t collided,bool allowSkip,
@@ -1116,6 +1130,7 @@ winrt::fire_and_forget MainWindow::ConfirmCollision(
  const auto keep=get_strong();
  if(mClosing||!token||mFileOperations.pendingConfirmationToken()!=token)
   co_return;
+ const auto confirmationWindow=ActiveWindowTab().identity;
  ContentDialogResult choice=ContentDialogResult::None;
  try{
   ContentDialog dialog;
@@ -1163,7 +1178,7 @@ winrt::fire_and_forget MainWindow::ConfirmCollision(
  const auto status=mFileOperations.confirmCollision(
   choice==ContentDialogResult::Primary,token,context,post,
   std::move(completed));
- ApplyTransferStartStatus(status);
+ ApplyTransferStartStatus(status,0,confirmationWindow);
 }
 void MainWindow::OnTransferCompleted(
  FileOperationController::TransferCompletion completion){
