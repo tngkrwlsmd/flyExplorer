@@ -1,4 +1,7 @@
 """F03 child process supervisor and route gate: static integration, not GUI QA."""
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -36,6 +39,53 @@ class F03SupervisorContract(unittest.TestCase):
                       "Status::ProtocolError", "io.join()", "kDeadlineMs+800"):
             self.assertIn(value, SUP+"\n"+HEADER)
         self.assertIn("std::wstring helper(helperExe),path(candidate.absolutePath)",SUP)
+
+    def test_text_reply_size_matches_the_file_size_requested(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start=SUP.index("previewwire::validReply(reply) &&")
+        end=SUP.index(" {",start)
+        condition=SUP[start:end]
+        # The last closing parenthesis belongs to the surrounding if.
+        code=('#include "file_preview_worker_wire.h"\n#include <iostream>\n'
+              'namespace previewwire=fxfile::previewwire;\n'
+              'namespace previewpolicy=fxfile::previewpolicy;\n'
+              'bool accepted(previewwire::Request request,previewwire::Reply reply){\n'
+              'struct { unsigned maxEncodedBytes=256*1024; } decision;\n'
+              'return '+condition.rstrip()[:-1]+';\n}\n')
+        code+=r'''
+int main(){
+ previewwire::Request q{}; q.kind=1; q.knownBytes=6;
+ previewwire::Reply r{}; r.kind=1;
+ int failures=0;
+ auto check=[&](bool expected,const char* name){
+  const bool pass=accepted(q,r)==expected;
+  std::cout<<(pass?"PASS ":"FAIL ")<<name<<'\n';
+  failures+=!pass;
+ };
+ r.byteCount=6; check(true,"exact text");
+ r.byteCount=5; check(false,"short text reply");
+ r.byteCount=7; check(false,"oversized text reply");
+ r.byteCount=0; check(false,"empty reply for nonempty text");
+ q.knownBytes=0; check(true,"genuinely empty text");
+ r.kind=2; check(false,"wrong reply type");
+ q.kind=2; r.byteCount=255; check(true,"unmodified image frame rule");
+ r.byteCount=256*1024+1; check(false,"existing allocation cap");
+ r.status=4; r.kind=0; r.byteCount=0; check(true,"structured read failure");
+ return failures?1:0;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="fly-preview-request-size-") as tmp:
+            path=Path(tmp)/"probe.cpp"
+            path.write_text(code,encoding="utf-8")
+            exe=Path(tmp)/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(ROOT/"src/base"),
+                                  str(path),"-o",str(exe)],text=True,capture_output=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),9,run.stdout)
 
     def test_stale_request_gate(self):
         for value in ("window=0","pane=0","tab=0","generation=0",

@@ -200,7 +200,9 @@ Result run(std::wstring_view helperExe,
                    previewwire::validReply(reply) &&
                    (reply.status!=0 ||
                     (reply.kind==request.kind &&
-                     reply.byteCount<=decision.maxEncodedBytes))) {
+                     reply.byteCount<=decision.maxEncodedBytes &&
+                     (request.kind!=static_cast<std::uint32_t>(previewpolicy::Kind::Text)||
+                      reply.byteCount==request.knownBytes)))) {
                     std::vector<std::uint8_t> bytes(reply.byteCount);
                     if(bytes.empty()||readAll(outputRead.get(),
                                               bytes.data(),bytes.size())) {
