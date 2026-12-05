@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ShellHeader.xaml.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <optional>
 #if __has_include("ShellHeader.g.cpp")
 #include "ShellHeader.g.cpp"
 #endif
@@ -80,7 +81,7 @@ void ShellHeader::OnWindowTabCloseRequested(
  const auto requested=args.Tab();
  if(!requested)return;
  auto items=sender.TabItems();
- std::uint64_t identity=0;
+ std::optional<std::uint64_t> identity;
  for(uint32_t i=0;i<items.Size();++i){
   if(items.GetAt(i)!=requested)continue;
   try {
@@ -89,9 +90,10 @@ void ShellHeader::OnWindowTabCloseRequested(
   break;
  }
  if(!identity)return;
- // The strip can rebuild and reuse this slot before the callback runs.
+ // The first workspace legitimately has identity 0. Capture the live tag
+ // before the strip can rebuild or reuse this slot.
  auto weak=get_weak();
- DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low,[weak,identity]{
+ DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low,[weak,identity=*identity]{
   if(auto self=weak.get();self&&!self->mClosing)
    if(self->mCloseWindowTab)self->mCloseWindowTab(identity);
  });

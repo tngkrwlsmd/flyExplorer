@@ -51,13 +51,15 @@ class G01ShellHeaderCloseContract(unittest.TestCase):
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <vector>
 using std::size_t;
 namespace Microsoft::UI::Dispatching {enum class DispatcherQueuePriority{Low};}
 namespace winrt {template<class T> T unbox_value(std::uint64_t value){return static_cast<T>(value);}}
 struct TabViewItem {
  std::uint64_t id=0;
- explicit operator bool() const{return id!=0;}
+ bool member=true;
+ explicit operator bool() const{return member;}
  auto Tag()const{return id;}
  template<class T>T try_as()const{return {id};}
  bool operator==(const TabViewItem&) const=default;
@@ -135,6 +137,23 @@ int main(){
  e.mCloseWindowTab=foreign.callback();
  e.OnWindowTabCloseRequested(view,{{99}});
  check(e.tasks.empty(),"nonmember tab should not enqueue");
+ TabView withInitial{{{{0},{11}}}};
+ Parent initial;ShellHeader f;
+ initial.mWorkspace.tabs={{0},{11}};
+ f.mCloseWindowTab=initial.callback();
+ f.OnWindowTabCloseRequested(withInitial,{{0}});
+ for(auto& task:f.tasks)task();
+ check(initial.closed==std::vector<std::uint64_t>{0}&&initial.whole==0,
+       "valid initial workspace with identity zero must close without closing its neighbor");
+ TabView onlyInitial{{{{0}}}};
+ Parent initialLast;ShellHeader g;
+ initialLast.mWorkspace.tabs={{0}};
+ g.mCloseWindowTab=initialLast.callback();
+ g.OnWindowTabCloseRequested(onlyInitial,{{0,false}});
+ check(g.tasks.empty(),"null tab cannot masquerade as initial workspace");
+ g.OnWindowTabCloseRequested(onlyInitial,{{0}});
+ for(auto& task:g.tasks)task();
+ check(initialLast.whole==1&&initialLast.prepared==1,"live initial workspace can close the window");
  return failed!=0;
 }
 """
