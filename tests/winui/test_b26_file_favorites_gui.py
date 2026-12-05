@@ -115,9 +115,17 @@ p = hwnd = None
 try:
     p, hwnd, win, element = launch(source)
     assert not favorite_file.exists(), "B26 profile written before explicit action"
-    row = element("LeftFiles").child_window(title=selected.name, control_type="ListItem")
-    eventually(lambda: row.exists(timeout=.2), "B26 sample file row missing")
-    row.wrapper_object().iface_selection_item.Select()
+    def sample_row():
+        rows = [
+            r for r in element("LeftFiles").descendants(control_type="ListItem")
+            if r.element_info.process_id == p.pid and selected.stem in r.window_text()
+        ]
+        if len(rows) == 1:
+            return rows[0]
+        return None
+    row = eventually(sample_row, "B26 sample file row missing", 18)
+    row.iface_selection_item.Select()
+    assert row.iface_selection_item.CurrentIsSelected
     favorite_panel(element)
     assert not favorite_file.exists(), "B26 profile written by opening panel"
     old_folder = folder_file.read_bytes() if folder_file.exists() else None
