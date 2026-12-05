@@ -309,14 +309,15 @@ namespace {
     std::filesystem::path StartFolder()
     {
         int count=0;
-        auto argv=::CommandLineToArgvW(::GetCommandLineW(),&count);
-        std::filesystem::path result=std::filesystem::current_path();
-        if (argv) {
-            if (count>1 && argv[1][0]!=L'-')
-                result=std::filesystem::path(argv[1]);
-            ::LocalFree(argv);
-        }
-        return result;
+        const auto freeArgs=[](wchar_t** value){::LocalFree(value);};
+        std::unique_ptr<wchar_t*,decltype(freeArgs)> argv(
+            ::CommandLineToArgvW(::GetCommandLineW(),&count),freeArgs);
+        if(argv&&count>1&&argv.get()[1][0]&&argv.get()[1][0]!=L'-')
+            return std::filesystem::path(argv.get()[1]);
+        std::error_code error;
+        auto cwd=std::filesystem::current_path(error);
+        if(error||cwd.empty())return std::filesystem::path(L"shell:MyComputerFolder");
+        return cwd;
     }
 
 }
