@@ -6,7 +6,7 @@ using HANDLE=int;
 constexpr HANDLE INVALID_HANDLE_VALUE=-1;
 constexpr DWORD GENERIC_READ=1,GENERIC_WRITE=2,OPEN_ALWAYS=4,FILE_FLAG_OPEN_REPARSE_POINT=8;
 struct BY_HANDLE_FILE_INFORMATION { DWORD dwFileAttributes=0; };
-bool lockBusy=false,lockReparse=false,profileExists=true;
+bool lockBusy=false,lockReparse=false,profileExists=true,createBeforePublish=false;
 HANDLE CreateFileW(const wchar_t*,DWORD access,DWORD share,void*,DWORD disposition,DWORD flags,void*){
  if(lockBusy||share||access!=(GENERIC_READ|GENERIC_WRITE)||disposition!=OPEN_ALWAYS||
     flags!=FILE_FLAG_OPEN_REPARSE_POINT)return INVALID_HANDLE_VALUE;
@@ -27,7 +27,14 @@ std::wstring directory(){return L"dir";}
 std::wstring Store::privatePath(){return L"dummy";}
 std::vector<Item> disk;
 bool Store::loadFrom(std::wstring const&) noexcept {mItems=disk; mPersistedItems.reset(); return true;}
-bool Store::saveTo(std::wstring const&) const noexcept {disk=mItems; profileExists=true; return true;}
+static void createExternalProfile(){
+ if(createBeforePublish){createBeforePublish=false;profileExists=true;disk={{L"external",L"C:/external"}};}
+}
+bool Store::saveToImpl(std::wstring const&,bool replaceExisting) const noexcept {
+ createExternalProfile();
+ if(profileExists&&!replaceExisting)return false;
+ disk=mItems; profileExists=true; return true;
+}
 bool Store::erase(std::size_t index) noexcept {if(index>=mItems.size())return false; mItems.erase(mItems.begin()+index);return true;}
 #include "bookmark-store-conflict.inc"
 }
@@ -50,6 +57,12 @@ profileExists=false;disk.clear();
  check(first.save()&&profileExists,"first write creates profile");
  check(!second.save()&&second.lastSaveConflicted(),"first write is not overwritten by a stale new-profile window");
  check(second.load()&&second.save(),"reloading allows a normal retry");
+ profileExists=false;disk.clear(); Store racing;
+ if(!racing.load())return 2;
+ createBeforePublish=true;
+ check(!racing.save()&&racing.lastSaveConflicted()&&disk.size()==1&&disk[0].name==L"external",
+       "an external profile appearing at first publish is preserved");
+ profileExists=true;disk.clear();
  lockBusy=true;
  check(!second.save()&&!second.lastSaveConflicted(),"another writer holding the lock causes nonblocking refusal");
  lockBusy=false; lockReparse=true;

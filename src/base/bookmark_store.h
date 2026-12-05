@@ -50,6 +50,7 @@ public:
     static std::wstring privatePath();
 
 private:
+    bool saveToImpl(std::wstring const& path, bool replaceExisting) const noexcept;
     std::vector<Item> mItems;
     std::optional<std::vector<Item>> mPersistedItems;
     bool mProfileExists=false;

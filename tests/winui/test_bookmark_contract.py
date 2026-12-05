@@ -55,7 +55,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 13, result.stdout)
+            self.assertEqual(result.stdout.count("PASS "), 14, result.stdout)
 
     def test_native_store_is_built_into_product(self):
         project = read(APP / "flyExplorer.project-template.xml")
@@ -70,7 +70,9 @@ class BookmarkContracts(unittest.TestCase):
         self.assertIn("kMaxItems = 100", header)
         self.assertIn("kMaxName = 256", header)
         self.assertIn("bookmarks-v1.txt", body)
-        self.assertIn("MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH", body)
+        self.assertIn("MOVEFILE_WRITE_THROUGH |", body)
+        self.assertIn("(replaceExisting ? MOVEFILE_REPLACE_EXISTING : 0)", body)
+        self.assertIn("saveToImpl(path, mProfileExists)", body)
         self.assertIn("FILE_ATTRIBUTE_REPARSE_POINT", body)
         self.assertNotIn(r"APPDATA\fxfile", body)
 
@@ -79,7 +81,7 @@ class BookmarkContracts(unittest.TestCase):
         self.assertIn("readBytes(path, kBookmarkFileMaxBytes, bytes)", body)
         self.assertIn(r"text.back() != L'\n'", body)
         self.assertLess(body.index("utf8.size() > kBookmarkFileMaxBytes"),
-                        body.index("return writeAtomic(path, utf8);"))
+                        body.index("return writeAtomic(path, utf8, replaceExisting);"))
         fixture = read(ROOT / "tests" / "winui" / "m20" / "m20_native_fixture.cpp")
         for case in ("bookmark_unterminated_path_cannot_replace_loaded_model",
                      "bookmark_complete_lf_profile_remains_readable",

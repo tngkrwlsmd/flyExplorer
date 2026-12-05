@@ -124,7 +124,8 @@ bool wideToUtf8(std::wstring const& input, std::string& output)
         nullptr, nullptr) == needed;
 }
 
-bool writeAtomic(std::wstring const& path, std::string const& body)
+bool writeAtomic(std::wstring const& path, std::string const& body,
+                 bool replaceExisting)
 {
     const auto slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos) return false;
@@ -150,8 +151,9 @@ bool writeAtomic(std::wstring const& path, std::string const& body)
     if (good) good = ::FlushFileBuffers(handle) != FALSE;
     if (!::CloseHandle(handle)) good = false;
     if (good) {
-        good = ::MoveFileExW(temporary, path.c_str(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+        const DWORD flags = MOVEFILE_WRITE_THROUGH |
+            (replaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
+        good = ::MoveFileExW(temporary, path.c_str(), flags) != FALSE;
     }
     if (!good) ::DeleteFileW(temporary);
     return good;
@@ -323,6 +325,11 @@ bool Store::loadFrom(std::wstring const& path) noexcept
 
 bool Store::saveTo(std::wstring const& path) const noexcept
 {
+    return saveToImpl(path, true);
+}
+
+bool Store::saveToImpl(std::wstring const& path, bool replaceExisting) const noexcept
+{
     try {
         Store validated;
         for (auto const& item : mItems) {
@@ -340,7 +347,7 @@ bool Store::saveTo(std::wstring const& path) const noexcept
         std::string utf8;
         if (!wideToUtf8(text, utf8) || utf8.size() > kBookmarkFileMaxBytes)
             return false;
-        return writeAtomic(path, utf8);
+        return writeAtomic(path, utf8, replaceExisting);
     } catch (...) {
         return false;
     }
@@ -421,7 +428,14 @@ bool Store::save() noexcept
         }
         // Prepare the next baseline before replacing the file.
         auto nextBaseline = mItems;
-        if (!saveTo(path)) return false;
+        // On first creation an external file can appear after the recheck.
+        // Publish without replacement, even when that writer ignores our lock.
+        if (!saveToImpl(path, mProfileExists)) {
+            if (!mProfileExists &&
+                ::GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+                mSaveConflicted = true;
+            return false;
+        }
         mPersistedItems->swap(nextBaseline);
         mProfileExists = true;
         return true;
