@@ -106,9 +106,27 @@ def button(win, name):
 def choose(win, element):
     combo = element("FileFavoriteBox").wrapper_object()
     combo.expand()
-    item = win.child_window(title=selected.name, control_type="ListItem", process=win.element_info.process_id)
-    eventually(lambda: item.exists(timeout=.2), "B26 saved row not present")
-    item.wrapper_object().iface_selection_item.Select()
+    from pywinauto.uia_defines import IUIA, NoPatternInterfaceError
+    api = IUIA().iuia
+    containers = [combo, *combo.descendants(control_type="List")]
+    def match():
+        owned = []
+        for item in win.descendants(control_type="ListItem"):
+            if (item.element_info.process_id != combo.element_info.process_id or
+                    item.window_text() != selected.name or not item.is_visible()):
+                continue
+            try:
+                container = item.iface_selection_item.CurrentSelectionContainer
+            except NoPatternInterfaceError:
+                continue
+            if any(api.CompareElements(container, owner.element_info.element) for owner in containers):
+                if not any(api.CompareElements(item.element_info.element, seen.element_info.element)
+                           for seen in owned):
+                    owned.append(item)
+        return owned[0] if len(owned) == 1 else None
+    item = eventually(match, "B26 unique favorite combo selection not present", 12)
+    item.iface_selection_item.Select()
+    assert item.iface_selection_item.CurrentIsSelected
     combo.collapse()
 
 p = hwnd = None
