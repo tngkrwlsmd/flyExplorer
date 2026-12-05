@@ -174,6 +174,7 @@ namespace winrt::FlyExplorer::implementation
         void OnMoveSelected(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnRecycleSelected(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnCancelTransfer(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void ApplyNameFilter(int side,std::wstring text);
         void OnNameFilterChanged(
             IInspectable const&,
             Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);

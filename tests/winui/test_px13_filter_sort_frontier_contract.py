@@ -100,6 +100,7 @@ struct MainWindow {
     void QueueNextFolderPage(int,bool){++pages;}
     MainWindow& StatusText(){return *this;}
     void Text(wchar_t const*){++status;}
+    void ApplyNameFilter(int,std::wstring);
     void OnNameFilterChanged(IInspectable const&,Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
 };
 """+src[start:end]+r"""

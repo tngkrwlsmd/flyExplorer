@@ -3080,7 +3080,10 @@ namespace winrt::FlyExplorer::implementation
         const int side=name==L"LeftNameFilterBox"?0:
                        name==L"RightNameFilterBox"?1:-1;
         if(side<0)return;
-        auto text=std::wstring(input.Text().c_str());
+        ApplyNameFilter(side,std::wstring(input.Text().c_str()));
+    }
+    void MainWindow::ApplyNameFilter(int side,std::wstring text)
+    {
         if(text.size()>fxfile::filterrules::Store::kMaxMasks)return;
         auto& state=ActiveWindowTab().fileLists[side];
         auto const& pane=ActiveWindowTab().model.panes[side];
@@ -5059,6 +5062,8 @@ namespace winrt::FlyExplorer::implementation
             box.Focus(FocusState::Programmatic);box.SelectAll();
             StatusText().Text(side==0?L"왼쪽 이름 필터를 표시했습니다.":L"오른쪽 이름 필터를 표시했습니다.");
         }else{
+            // Closing is explicit; don't rely on a later TextChanged event.
+            ApplyNameFilter(side,{});
             box.Text(L"");
             StatusText().Text(L"이름 필터를 닫았습니다.");
         }

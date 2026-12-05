@@ -31,6 +31,7 @@ struct MainWindow {
     TextBox& RightNameFilterBox(){return boxes[1];}
     TextBox& StatusText(){return status;}
     void ToggleNameFilter(int);
+    void ApplyNameFilter(int side,std::wstring text){states[active].fileLists[side].filenameFilter=std::move(text);}
     void ApplyFilterEditorTest();
 };
 #include "name-filter.inc"
@@ -58,7 +59,12 @@ int main(){
           w.boxes[0].focused==1&&w.boxes[1].focused==1,"return restores right/left ownership without stealing focus");
     w.active=1;w.ApplyFilterEditorTest();
     check(hidden(0)&&shown(1)&&w.boxes[1].text.empty(),"empty filter can still intentionally be open");
+    w.states[1].fileLists[1].filenameFilter=L"current draft";
+    w.boxes[1].text=L"current draft";
     w.ToggleNameFilter(1);
+    check(w.states[1].fileLists[1].filenameFilter.empty()&&w.boxes[1].text.empty()&&
+          w.states[0].fileLists[0].filenameFilter==L"보고서",
+          "closing clears the owned filter even without a TextChanged notification");
     w.active=0;w.ApplyFilterEditorTest();
     w.active=1;w.ApplyFilterEditorTest();
     check(hidden(0)&&hidden(1),"explicit close persists when returning to this tab");
