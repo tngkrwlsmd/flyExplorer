@@ -195,8 +195,12 @@ void MainWindow::OnSaveFilterRule(
         return;
     }
     if(!mFilterRules.save()){
+        const bool conflict=mFilterRules.lastSaveConflicted();
         mFilterRules=std::move(backup);
-        StatusText().Text(L"필터 프리셋을 안전하게 저장하지 못했습니다.");
+        if(conflict)mFilterRuleStoreLoaded=false;
+        StatusText().Text(conflict?
+            L"다른 창에서 필터 프리셋을 변경했습니다. 다시 불러온 뒤 대상을 확인하세요.":
+            L"필터 프리셋을 안전하게 저장하지 못했습니다.");
         return;
     }
     const int next=selected>=0?selected:
@@ -259,8 +263,12 @@ void MainWindow::OnDeleteFilterRule(
         return;
     }
     if(!mFilterRules.save()){
+        const bool conflict=mFilterRules.lastSaveConflicted();
         mFilterRules=std::move(backup);
-        StatusText().Text(L"필터 프리셋 삭제를 저장하지 못했습니다.");
+        if(conflict)mFilterRuleStoreLoaded=false;
+        StatusText().Text(conflict?
+            L"다른 창에서 필터 프리셋을 변경했습니다. 다시 불러온 뒤 대상을 확인하세요.":
+            L"필터 프리셋 삭제를 저장하지 못했습니다.");
         return;
     }
     RefreshFilterRuleManager(selected);

@@ -62,10 +62,11 @@ struct Store {
  struct Rule {hstring name,masks;int color=0,icon=0;};
  std::vector<Rule> rules{{L"Alpha",L"*.a"},{L"Beta",L"*.b"}};
  std::vector<Rule> disk=rules;
- bool readable=true;
+ bool readable=true,conflict=false;
  int writes=0;
- bool load(){if(!readable)return false;rules=disk;return true;}
- bool save(){if(!readable)return false;disk=rules;++writes;return true;}
+ bool load(){if(!readable)return false;rules=disk;conflict=false;return true;}
+ bool save(){if(!readable||conflict)return false;disk=rules;++writes;return true;}
+ bool lastSaveConflicted()const{return conflict;}
  auto const& items()const{return rules;}
  MutationResult update(std::size_t i,hstring n,hstring m,int c,int x){
   rules.at(i)={n,m,c,x};return MutationResult::Applied;
@@ -261,6 +262,22 @@ int main(){
   check(w.mFilterRules.writes==1&&w.mFilterRules.disk.size()==1&&
         w.mFilterRules.disk.front().name==L"Beta",
         "explicit delete retry uses the visible recovered preset");
+ }
+ for(bool deleting:{false,true}){
+  MainWindow w;open(w);
+  w.mFilterRules.disk[0].name=L"Newer";
+  w.mFilterRules.conflict=true;
+  w.FilterRuleNameEdit().Text(L"draft");
+  auto mutate=[&]{if(deleting)w.OnDeleteFilterRule(nullptr,event);
+                  else w.OnSaveFilterRule(nullptr,event);};
+  mutate();
+  check(!w.mFilterRuleStoreLoaded&&w.mFilterRules.writes==0&&
+        w.mFilterRules.rules[0].name==L"Alpha"&&w.FilterRuleNameEdit().Text()==L"draft",
+        "conflict retains previous screen and draft without writing");
+  mutate();
+  check(w.mFilterRuleStoreLoaded&&w.mFilterRules.writes==0&&
+        w.FilterRuleNameEdit().Text()==L"Newer",
+        "first retry only reloads and requires explicit confirmation");
  }
  return failed?1:0;
 }

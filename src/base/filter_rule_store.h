@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,7 @@ struct Rule final {
     std::wstring masks;
     int color=0; // 0=theme default, 1..4=bounded accent palette
     int icon=0;  // 0=none, 1..4=secondary classification badge
+    bool operator==(Rule const&) const = default;
 };
 
 enum class MutationResult {
@@ -31,7 +33,8 @@ public:
     std::vector<Rule> const& items() const noexcept { return mItems; }
 
     bool load() noexcept;
-    bool save() const noexcept;
+    bool save() noexcept;
+    bool lastSaveConflicted() const noexcept { return mSaveConflicted; }
     bool loadFrom(std::wstring const& path) noexcept;
     bool saveTo(std::wstring const& path) const noexcept;
 
@@ -51,7 +54,11 @@ public:
         std::wstring const& expression) noexcept;
 
 private:
+    bool writeTo(std::wstring const& path,bool replace) const noexcept;
     std::vector<Rule> mItems;
+    std::optional<std::vector<Rule>> mPersistedItems;
+    bool mProfileExists=false;
+    bool mSaveConflicted=false;
 };
 
 } // namespace fxfile::filterrules
