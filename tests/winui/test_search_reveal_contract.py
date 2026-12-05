@@ -65,7 +65,13 @@ class SearchRevealContracts(unittest.TestCase):
         terminal=result.split("const bool continuation=",1)[1].split(
             "if(completed.kind==Kind::Extended)",1)[0]
         self.assertIn("if(pageStatusOwner&&!staleSearchPresentation){",terminal)
-        self.assertIn('if(pageStatusOwner&&!staleSearchPresentation)\n                StatusText().Text(L"이전 탐색 결과를 무시했습니다.");',terminal)
+        rejected=terminal.split("if(completed.kind==Kind::Rejected)",1)[1]
+        # Both rejection reasons must remain behind the same owner guard.
+        self.assertIn(
+            'if(pageStatusOwner&&!staleSearchPresentation)\n'
+            '                StatusText().Text(completed.hr==E_INVALIDARG?\n'
+            '                    L"폴더 목록을 확인할 수 없어 기존 폴더를 유지합니다. 다시 시도하세요.":\n'
+            '                    L"이전 탐색 결과를 무시했습니다.");',rejected)
         self.assertIn("continueRestore();",terminal)
 
     def test_render_reuses_exact_paths_and_clears_on_context_changes(self):

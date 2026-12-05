@@ -46,11 +46,11 @@ struct Window {
 };
 int main(){
  int failed=0;
- auto check=[&](Completion result,bool stale,int writes,char const* name){
+ auto check=[&](Completion result,bool stale,int writes,char const* name,wchar_t const* message=nullptr){
   Window w;
   w.complete(result,stale);
   const bool ok=w.writes==writes&&w.restores==1&&w.previewResumes==(result.active&&result.side==1?1:0)&&
-   (writes!=0||w.status==L"현재 창");
+   (writes!=0||w.status==L"현재 창")&&(!message||w.status==message);
   std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';
   failed+=!ok;
  };
@@ -66,5 +66,14 @@ int main(){
  check({Kind::Failed, Action::Up, 1, true},false,1,"active up failure");
  check({Kind::Rejected, Action::Up, 1, true},false,1,"active up rejection");
  check({Kind::Rejected, Action::Up, 1, true},true,0,"stale search up rejection");
+ check({Kind::Rejected, Action::Open, 1, true,false,false,7,E_INVALIDARG},false,1,
+       "invalid current folder retains prior list",
+       L"폴더 목록을 확인할 수 없어 기존 폴더를 유지합니다. 다시 시도하세요.");
+ check({Kind::Rejected, Action::Open, 1, true},false,1,"old result keeps distinct notice",
+       L"이전 탐색 결과를 무시했습니다.");
+ check({Kind::Rejected, Action::Open, 0, true,false,false,7,E_INVALIDARG},false,0,
+       "invalid background folder cannot replace notice");
+ check({Kind::Rejected, Action::Open, 1, true,false,false,7,E_INVALIDARG},true,0,
+       "invalid stale search cannot replace notice");
  return failed?1:0;
 }
