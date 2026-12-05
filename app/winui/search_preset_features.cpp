@@ -168,6 +168,16 @@ void MainWindow::OnSaveSearchPreset(
     IInspectable const&,RoutedEventArgs const&)
 {
     if(!EnsureSearchPresetStoreWritable())return;
+    auto const box=SearchPresetBox();
+    const int selected=box.SelectedIndex();
+    const auto live=box.SelectedItem();
+    // If selection has changed but its editor event has not been applied,
+    // do not update a different saved preset with this draft.
+    if(selected>=0?(!live||live!=mSearchPresetAppliedRow):
+                   (bool(live)||bool(mSearchPresetAppliedRow))){
+        StatusText().Text(L"선택한 검색 조건이 변경되었습니다. 저장할 조건을 다시 선택해 주세요.");
+        return;
+    }
     auto value=SearchPresetFromUi();
     const auto validation=fxfile::preview::validateSearchQuery(
         queryFromPreset(value));
@@ -178,7 +188,6 @@ void MainWindow::OnSaveSearchPreset(
     }
 
     auto backup=mSearchPresets;
-    const int selected=SearchPresetBox().SelectedIndex();
     const auto result=selected>=0?
         mSearchPresets.update(static_cast<std::size_t>(selected),value):
         mSearchPresets.add(value);

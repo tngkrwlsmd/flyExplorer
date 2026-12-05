@@ -56,7 +56,12 @@ struct MainWindow {
         int SelectedIndex()const{return index;}
         int SelectedItem()const{return index+1;}
     } box,status;
-    struct RowRef { RowRef& operator=(decltype(nullptr)){return *this;} RowRef& operator=(int){return *this;} } mSearchPresetAppliedRow;
+    struct RowRef {int id=0;
+        RowRef& operator=(decltype(nullptr)){id=0;return *this;}
+        RowRef& operator=(int next){id=next;return *this;}
+        explicit operator bool()const{return id!=0;}
+        friend bool operator!=(int live,RowRef const& stored){return live!=stored.id;}
+    } mSearchPresetAppliedRow;
     bool mClosing=false,mPopulatingSearchPresets=false,mSearchPresetStoreLoaded=false;
     bool EnsureSearchPresetStoreWritable();
     void InitializeSearchPresets();
@@ -73,15 +78,23 @@ struct MainWindow {
 
 int main(){
     int failures=0;
-    for(int i=0;i<9;++i){
+    for(int i=0;i<11;++i){
         MainWindow w;
-        if(i==3||i==4||i==7||i==8)w.disk.readable=true;
-        if(i==8)w.disk.items.push_back({L"survivor"});
+        if(i==3||i==4||i>=7)w.disk.readable=true;
+        if(i==8||i>=9)w.disk.items.push_back({L"survivor"});
         w.InitializeSearchPresets();
         if(i!=2)w.disk.readable=true;
         if(i==5)w.mClosing=true;
         if(i==6)w.mPopulatingSearchPresets=true;
-        if(i==3||i==4||i==8)w.box.index=0; // Explicit operator selection.
+        if(i==3||i==4||i==8){
+            w.box.index=0; // Explicit operator selection.
+            w.mSearchPresetAppliedRow=w.box.SelectedItem();
+        }
+        if(i>=9){
+            w.mSearchPresetAppliedRow=1; // The editor still contains the first row.
+            w.box.index=i==9?1:-1;
+            w.box.text=L"edited";
+        }
         if(i<7)w.box.text=L"new";
         if(i==1||i==4||i==8)w.OnDeleteSearchPreset(0,0);else w.OnSaveSearchPreset(0,0);
         const auto& disk=w.disk;
@@ -103,6 +116,9 @@ int main(){
             w.OnSaveSearchPreset(0,0);
             ok=ok&&disk.writes==1;
         }
+        else if(i>=9)ok=disk.writes==0&&disk.items.size()==2&&
+            disk.items[0].name==L"existing"&&disk.items[1].name==L"survivor"&&
+            w.box.text==L"edited";
         else ok=unchanged&&w.mSearchPresets.items().empty();
         std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failures+=!ok;
     }
