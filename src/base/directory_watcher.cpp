@@ -77,6 +77,17 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
     constexpr DWORD initialRetryMs=1000,maxRetryMs=30000;
     std::map<std::uint64_t,RegistrationRetry> retries;
     std::vector<Active> active;
+    const auto notifyIfCurrent=[&](Active const& matched){
+        Callback cb;
+        {
+            std::lock_guard<std::mutex> guard(st->mutex);
+            auto live=st->desired.find(matched.route);
+            if(!st->stopping&&live!=st->desired.end()&&
+               live->second.token==matched.token&&
+               live->second.path==matched.path)cb=st->change;
+        }
+        if(cb){try{cb(matched.route,matched.token);}catch(...){}}
+    };
     for(;;){
         std::map<std::uint64_t,Desired> desired;
         {
@@ -110,7 +121,11 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
             if(handle!=INVALID_HANDLE_VALUE){
                 active.push_back({entry.first,entry.second.token,
                                   entry.second.path,handle});
-                if(retry!=retries.end())retries.erase(retry);
+                if(retry!=retries.end()){
+                    retries.erase(retry);
+                    // Refresh once to cover changes while the watch was absent.
+                    notifyIfCurrent(active.back());
+                }
             }else if(retry==retries.end()){
                 retries.emplace(entry.first,RegistrationRetry{
                     entry.second,::GetTickCount64()+initialRetryMs,initialRetryMs});
@@ -142,15 +157,7 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
                 close(active[index].handle);
                 active.erase(active.begin()+index);
             }
-            Callback cb;
-            {
-                std::lock_guard<std::mutex> guard(st->mutex);
-                auto live=st->desired.find(matched.route);
-                if(!st->stopping&&live!=st->desired.end()&&
-                   live->second.token==matched.token&&
-                   live->second.path==matched.path)cb=st->change;
-            }
-            if(cb){try{cb(matched.route,matched.token);}catch(...){}}
+            notifyIfCurrent(matched);
         }else{
             // Broken watched handle: close and recreate only from next
             // desired refresh; never spin on WAIT_FAILED.

@@ -46,7 +46,9 @@ ULONGLONG GetTickCount64(){return test->now;}
 HANDLE open(wchar_t const* path,bool,int){
  if(std::wstring(path)==L"bad"){
   ++test->tries;
-  if(test->scenario!=0 || test->tries==1)return INVALID_HANDLE_VALUE;
+  if((test->scenario!=0&&test->scenario!=6)||test->tries==1)
+   return INVALID_HANDLE_VALUE;
+  if(test->scenario==6)test->state->desired[1]={33,L"good"};
   return &handles[1];
  }
  ++test->good;
@@ -61,7 +63,7 @@ DWORD WaitForMultipleObjects(DWORD count,HANDLE const* list,bool,DWORD delay){
  ++x.waits;
  auto stop=[&](){x.state->stopping=true;return WAIT_OBJECT_0;};
  if(x.waits>7){x.failure=true;return stop();}
- if(x.scenario==0){
+ if(x.scenario==0||x.scenario==6){
   if(x.waits==1){
    if(count!=1||delay==INFINITE||!delay){x.failure=true;return stop();}
    x.now+=delay;
@@ -69,6 +71,10 @@ DWORD WaitForMultipleObjects(DWORD count,HANDLE const* list,bool,DWORD delay){
   }
   if(x.waits==2){
    if(count!=2||list[1]!=&handles[1]||delay!=INFINITE){x.failure=true;return stop();}
+   return x.scenario==6?WAIT_OBJECT_0:stop();
+  }
+  if(x.scenario==6&&x.waits==3){
+   if(count!=2||list[1]!=&handles[2]||delay!=INFINITE){x.failure=true;return stop();}
    return WAIT_OBJECT_0+1;
   }
   return stop();
@@ -111,7 +117,7 @@ DWORD WaitForMultipleObjects(DWORD count,HANDLE const* list,bool,DWORD delay){
 #include "watch-registration.inc"
 int main(){
  int failures=0;
- for(int i=0;i<6;++i){
+ for(int i=0;i<7;++i){
   Test x;
   x.scenario=i;
   x.state=std::make_shared<DirectoryWatcher::State>();
@@ -136,6 +142,8 @@ int main(){
    case 3:ok=ok&&x.tries==1&&x.closes==0&&missed;break;
    case 4:ok=ok&&x.tries==0&&x.good==1&&x.closes==1&&missed;break;
    case 5:ok=ok&&x.tries==1&&x.good==2&&x.closes==2&&missed;break;
+   case 6:ok=ok&&x.tries==2&&x.good==1&&x.closes==2&&
+       x.changes==std::vector<Pair>{{1,33}};break;
   }
   failures+=!ok;
   std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';

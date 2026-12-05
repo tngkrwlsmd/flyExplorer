@@ -135,7 +135,7 @@ int main(){
             "if(action==HistoryAction::Back)",1)[0]
         self.assertLess(refresh.index("::ILIsEqual"),refresh.index("replaceCurrent"))
 
-    def test_watcher_retries_only_the_missing_registration(self):
+    def test_watcher_resyncs_after_retry_for_only_the_current_subscription(self):
         compiler=shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
@@ -151,7 +151,7 @@ int main(){
             self.assertEqual(built.returncode,0,built.stdout+built.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),6)
+            self.assertEqual(ran.stdout.count("PASS "),7)
 
     def test_pending_change_belongs_only_to_original_watcher_request(self):
         source = (ROOT / "app/winui/shell_navigation_controller.cpp").read_text(encoding="utf-8")
