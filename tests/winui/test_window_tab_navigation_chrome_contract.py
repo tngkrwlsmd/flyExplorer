@@ -398,15 +398,19 @@ int main(){
         self.assertIn("void UpdateAddressSuggestions();",header)
         scope=impl.split("void MainWindow::UpdateAddressSuggestions()",1)[1].split(
             "void MainWindow::OnAddressTextChanged(",1)[0]
-        for phrase in ("choices.reserve(8)","choices.size()>=8",
-                       "CompareStringOrdinal(", "pane.tabs",
-                       "nameIndex()", "static_cast<size_t>(2048)",
-                       "isFolder()&&known[i].isFileSystem()",
-                       "AddressSuggestionRows()", "panel.Visibility(Visibility::Visible)"):
+        collect=impl.split("MainWindow::CollectAddressSuggestions(",1)[1].split(
+            "void MainWindow::UpdateAddressSuggestions()",1)[0]
+        for phrase in ("choiceLimit=exactTarget?1:8", "choices.reserve(choiceLimit)",
+                       "choices.size()>=choiceLimit", "inspected<2048",
+                       "CompareStringOrdinal(", "pane.tabs", "nameIndex()",
+                       "static_cast<size_t>(2048)", "isFolder()&&known[i].isFileSystem()"):
+            self.assertIn(phrase,collect)
+        for phrase in ("CollectAddressSuggestions(draft)", "AddressSuggestionRows()",
+                       "panel.Visibility(Visibility::Visible)"):
             self.assertIn(phrase,scope)
         for forbidden in ("directory_iterator","GetFileAttributes",
                           "FindFirstFile","submitParsing(","CoCreateInstance("):
-            self.assertNotIn(forbidden,scope)
+            self.assertNotIn(forbidden,collect+scope)
         self.assertIn("void MainWindow::OnAddressSuggestionClicked(",impl)
         self.assertIn("OpenFolder(path);",impl)
         self.assertIn("AddressSuggestionPanel().Visibility(Visibility::Collapsed)",impl)
