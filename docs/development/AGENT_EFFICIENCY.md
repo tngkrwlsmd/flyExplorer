@@ -30,14 +30,11 @@ Prepare the request before reserving Windows VM time:
   40-character `main` SHA and an explicitly selected
   `health`/`source`/`release`/`gui`/`gui-probe` or explicitly reviewed
   `gui-g01-shutdown` diagnostic scope.
-- For central Remote Shell, resolve the actual dedicated target and per-target
-  request path from the live control-plane `docs/TARGETS.md` and workflow.
-  On 2026-11-11 the Windows VM target is `vm-control-fjm09og` and the slot
-  is `requests/remote-shell/vm-control-fjm09og.json`; do not reuse the retired
-  single `request.json` or `windows-vm` Remote Shell alias. Verify working
-  directory, quoting, relevant refs, active-job ownership and preflight;
-  restore only the slot actually used. Structured Windows request targets
-  use a different contract.
+- 중앙 Remote Shell은 제어 저장소의 `docs/TARGETS.md`와 실제 워크플로에서
+  전용 대상을 확인한다. Windows VM의 새 파일 요청은 `vm-control-fjm09og`와
+  `requests/remote-shell/vm-control-fjm09og/<id>.json`을 사용한다. 작업 경로,
+  따옴표, 소스 리비전과 실행 중인 작업을 확인한다. 끝난 요청의 결과와 소유권을
+  확인한 뒤 해당 고유 파일만 정리한다. 정형 Windows 요청의 대상은 `windows-vm`이다.
 - Validate changed Python import paths/syntax, local source contracts,
   test-owned fixture paths, GUI automation APIs and semantic Markdown
   checks before consuming the VM queue.
@@ -279,11 +276,10 @@ old source-scoped CI purposes, not the old Debug+Release `full` profile.
 The central SYSTEM service controls jobs; GUI tests use a separate
 logged-in and unlocked interactive user desktop.
 
-Keep `evidence/remote-windows` as the historical allowlisted Git
-archive; current central failures generate private short-retention
-artifacts. Never upload user profile files, credentials, raw traces or
-unreviewed desktop images. No separate per-repository Runner or
-`control/remote-shell` branch should be recreated.
+과거 `evidence/remote-windows`에 남긴 검증 기록은 운영 문서의 이력에서 확인한다.
+현재 중앙 검증 실패는 단기 보관하는 비공개 산출물을 사용한다. 사용자 프로필,
+자격증명, 원시 추적 로그, 검토하지 않은 화면을 업로드하지 않는다. 저장소 전용
+실행기와 기존 `control/remote-shell` 브랜치는 재생성하지 않는다.
 
 For machine service, task scheduler or runner recovery, use
 `personal-control-plane` first. RDC is a fallback only when central

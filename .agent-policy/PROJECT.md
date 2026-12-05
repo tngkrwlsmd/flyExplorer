@@ -63,9 +63,8 @@ run evidence, not live instructions. New Windows machine operations,
 focused builds and CI requests use `tngkrwlsmd/personal-control-plane`
 Remote Shell or registered central CI (`project_id=desktop-a`), as
 documented in `docs/operations/windows-runner-retirement.md`.
-The independent `evidence/remote-windows` branch is intentionally retained.
-References below to retired request fields/workflows are historical evidence
-only; this current override and root `AGENTS.md` control live operations.
+과거 `evidence/remote-windows`와 종료된 요청 형식·워크플로는 운영 문서의 이력에서
+확인한다. 현재 운영에는 이 절과 루트 `AGENTS.md`를 적용한다.
 
 Root `AGENTS.md` overrides the vendored generic branch-first Git example:
 prefer independently verified logical units directly on `main` when safe
@@ -346,11 +345,11 @@ The former source-repository `control/remote-shell` fields
 (`request_mode`, `validation_plan`, `candidate_sha` and
 `expected_main_sha`) belonged to the retired workflow. Do not submit
 them as a replacement for the current central Remote Shell contract.
-The active request slot is maintained in `tngkrwlsmd/personal-control-plane`
-at `requests/remote-shell/<target>.json` (2026-11-11 VM target
-`vm-control-fjm09og`); resolve live values from `docs/TARGETS.md` and the
-current workflow before dispatch. Structured Windows requests still use
-`target=windows-vm` under their separate protocol.
+새 Remote Shell 파일 요청은 `tngkrwlsmd/personal-control-plane`의
+`requests/remote-shell/<target>/<id>.json`에 등록한다. Windows VM의 Remote Shell
+대상은 `vm-control-fjm09og`다. 실행 전 `docs/TARGETS.md`와 실제 워크플로를
+확인한다. 정형 Windows 요청은 `requests/windows-vm/<id>.json`과
+`target=windows-vm`을 사용한다.
 
 Independent central CI requires manual `central-flyexplorer-ci.yml`
 dispatch with `project_id=desktop-a`, an exact 40-character SHA reachable
@@ -430,11 +429,9 @@ directly invalidates that fixture's result.
   and independent central CI. Before dispatch read live flyExplorer main,
   recent commits, accepted evidence, active central jobs, and the central
   request lease. Never overwrite active work or queue duplicate requests.
-- Central Remote Shell requests use the control plane's live dedicated target
-  (2026-11-11 VM target `vm-control-fjm09og`) and must name the
-  verified working directory, command and source revision. Restore its
-  request slot to idle after completion. Do not recreate the retired
-  `control/remote-shell` branch or reuse its old schema.
+- 새 중앙 Remote Shell 요청은 전용 대상과 고유 ID를 사용한다. 작업 경로,
+  명령, 소스 리비전을 확인하고 완료 결과와 소유권을 확인한 뒤 해당 요청 파일만
+  정리한다. 기존 고정 슬롯은 그 호환 경로를 사용한 경우에만 복원한다.
 - Independent acceptance requires manual registered CI with `desktop-a`,
   trusted exact main SHA and intended `health|source|release|gui|gui-probe`
   scope. Only the producing workflow's completed run and exact-SHA status
@@ -443,10 +440,9 @@ directly invalidates that fixture's result.
   PowerShell/JSON, changed Python syntax/imports, applicable source
   contracts, UIA APIs and test-owned fixtures before consuming VM time.
   Request/preflight defects are not product failures.
-- If the GitHub connector lacks a required repository operation, prefer
-  approved central Remote Shell where supported. For Windows computer
-  management, use `windows-vm-control` first where capable; RDC is
-  limited to central control failure or actual desktop interaction.
+- GitHub 연결 도구가 필요한 작업을 지원하지 않으면 승인된 중앙 Remote Shell을
+  이용할 수 있는지 확인한다. Windows 컴퓨터 작업은 `personal-control-plane`을
+  우선 사용하며, 해당 경로로 처리할 수 없거나 장애 복구가 필요할 때 RDC를 검토한다.
 - For a required active Actions result, observe no faster than every
   30 seconds up to three minutes of Actions execution time. If still
   active, retain run ID, SHA, scope and next action for resumption.
@@ -458,11 +454,9 @@ directly invalidates that fixture's result.
 - Treat full/large fixtures as final acceptance only, with the bounds
   and FAST/STANDARD/FINAL profiles in
   `docs/development/VERIFICATION_PROFILE.md`.
-- `flyExplorer/main` pushes do not automatically trigger Windows CI.
-  Keep `main` and archival `evidence/remote-windows`; delete
-  accepted temporary `work/*` branches. Operational requests are
-  not product history. The privileged central service must never
-  execute untrusted source PR/fork code automatically.
+- `flyExplorer/main` 푸시는 Windows CI를 자동으로 시작하지 않는다. 검증을 마쳐
+  반영된 임시 브랜치는 정리하고, 과거 증거는 기존 문서와 실행 기록에서 확인한다.
+  중앙 서비스는 신뢰되지 않은 소스의 코드를 자동 실행하지 않는다.
 
 ### Source-contract hygiene
 
@@ -779,21 +773,18 @@ owned 5,000-item navigation/sort/progressive-paging evidence are unchanged.
   FlyShellIsolationHelper.exe are required.
 - Potentially blocking Shell/provider behavior stays off the XAML UI thread and
   behind bounded isolation.
-- The dedicated flyExplorer Runner and source-repository Windows workflows
-  were retired on 2026-10-10; a normal main push does not trigger CI.
-  Development/diagnosis uses central Remote Shell (`windows-vm`) after
-  slot/lease preflight. Independent acceptance uses manual registered
-  `personal-control-plane` CI (`desktop-a`, trusted 40-character main
-  SHA, explicit scope).
+- flyExplorer 전용 실행기와 Windows 워크플로는 2026-10-10에 종료됐다. 일반
+  `main` 푸시는 Windows CI를 자동 실행하지 않는다. 개발·진단은 점유 상태를
+  확인한 뒤 중앙 Remote Shell의 `vm-control-fjm09og`를 사용한다. 제품 검증은
+  `personal-control-plane` 등록 CI에서 `desktop-a`, 40자리 `main` SHA와
+  검사 범위를 지정해 수동 실행한다.
 - A resumed task must first check live main HEAD, recent commits, current
   central CI and current status. Historical results are SHA-scoped and
   already accepted logical units must not be restarted.
 - There is no central automatic equivalent of former Debug+Release
   `full`; `gui` covers Release functional GUI, not final-pixel visual
   acceptance. See the central operations and verification documents.
-- For Windows computer management, first check `windows-vm-control`
-  capabilities; central `personal-control-plane` owns the Windows VM
-  execution path and RDC is fallback only when warranted.
+- Windows 컴퓨터 작업은 `personal-control-plane`의 기능을 먼저 확인한다.
 - Earlier `control/remote-shell`, `Remote Windows Task` and
   `Windows VM Build` references are historical evidence, not live
   commands or trigger configurations.

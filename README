@@ -55,18 +55,20 @@ and remaining private-use functional gaps. Since 2026-10-10, flyExplorer no long
 self-hosted Windows Runner, control/remote-shell branch or Windows Actions
 workflows. Normal main pushes do not trigger Windows acceptance.
 
-Use tngkrwlsmd/personal-control-plane for Windows operations. Its Remote Shell
-accepts requests targeting windows-vm; manual central-flyexplorer-ci.yml
-acceptance uses project_id=desktop-a, an exact 40-character commit_sha reachable
-from flyExplorer/main, and an explicit scope (health, source, release, gui or
-gui-probe). Health and gui-probe are not product acceptance; gui proves
-functional GUI, not visual pixels or the former Debug+Release full suite.
-Check active jobs and the request lease before dispatch. The current contract
-is in docs/operations/windows-runner-retirement.md and root AGENTS.md.
+Windows 작업은 tngkrwlsmd/personal-control-plane을 사용합니다. 일회성 원격 명령은
+대상 vm-control-fjm09og와 고유 ID를 사용해
+requests/remote-shell/vm-control-fjm09og/<id>.json에 등록하거나 수동 실행합니다.
+정형 Windows 관리 요청은 requests/windows-vm/<id>.json과 target=windows-vm을
+사용합니다. 실행 전 기존 작업의 점유 상태를 확인합니다.
 
-For flyExplorer, root AGENTS.md overrides the vendored generic branch-first
-Git example: prefer verified logical units directly on main when safe and
-permitted, using short-lived work branches only when required. Preserve
-evidence/remote-windows as a historical evidence archive.
+제품 검증은 central-flyexplorer-ci.yml을 수동 실행합니다. project_id=desktop-a,
+flyExplorer/main에서 찾아갈 수 있는 40자리 commit_sha, 필요한 scope를 지정합니다.
+health와 gui-probe는 진단 범위이며, gui는 Release의 기능 검증 범위입니다. 픽셀
+검증과 이전 Debug+Release 전체 검사는 별개입니다. 자세한 계약은
+docs/operations/windows-runner-retirement.md와 루트 AGENTS.md를 참고합니다.
+
+flyExplorer의 Git 작업은 루트 AGENTS.md를 따릅니다. 권한과 검증을 확인한 변경은
+main에 직접 반영하고, 꼭 필요한 경우에만 단기 작업 브랜치를 사용합니다.
+과거 evidence/remote-windows 기록은 운영 문서의 이력에서 확인합니다.
 
 Personal development only; no public-release or distribution workflow is planned.

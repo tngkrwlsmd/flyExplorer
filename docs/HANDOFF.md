@@ -1,3 +1,10 @@
+# flyExplorer 작업 인계 기록
+
+2026-12-05 기준 새 작업은 최신 `main`, [개발 현황](development/CURRENT_STATUS.md),
+[현재 개발 목표](development/NEXT_DEVELOPMENT_GOALS.md)의 순서로 확인한다. Windows
+작업에 필요한 현재 대상과 요청 형식은 [운영 절차](operations/windows-runner-retirement.md)에
+있다. 아래 날짜별 인계는 당시 실행의 기록이다.
+
 # flyExplorer 작업 인계 — 2026-10-22 P0 Explorer 파일·폴더 위임 수용
 
 ## 2026-10-22 — Windows 기본 탐색기 위임 실측 완료

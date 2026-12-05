@@ -36,15 +36,13 @@ There is no exact current central equivalent for the retired
 Debug+Release `full` scope. If it is required, plan and run its gates
 explicitly using central Remote Shell, and retain scope-specific evidence.
 
-**Ad hoc Windows shell:** The current control plane uses a per-target Remote
-Shell slot, `requests/remote-shell/<target>.json`. At the 2026-11-11 review,
-the Windows VM target is `vm-control-fjm09og` and its slot is
-`requests/remote-shell/vm-control-fjm09og.json`, **not** the retired
-`request.json` or `windows-vm` Remote Shell alias. Before use, verify
-`personal-control-plane/docs/TARGETS.md`, the live workflow and source
-revision, active-job ownership, working directory and preflight; restore only
-the used slot. Structured Windows requests still use a separate
-`target=windows-vm` contract, not the Remote Shell contract.
+**일회성 Windows 원격 명령.** 새 파일 요청은 Remote Shell 대상
+`vm-control-fjm09og`와 `requests/remote-shell/vm-control-fjm09og/<id>.json`을
+사용한다. 수동으로 요청할 때도 같은 대상을 지정한다. 실행 전 제어 저장소의
+`docs/TARGETS.md`와 실제 워크플로, 소스 리비전, 작업 경로와 점유 상태를 확인한다.
+정형 Windows 요청은 `requests/windows-vm/<id>.json`과 `target=windows-vm`을
+사용한다. 고유 요청의 완료 확인과 정리는
+[Windows 운영 절차](../operations/windows-runner-retirement.md)를 따른다.
 
 ## Failure taxonomy
 
@@ -176,15 +174,13 @@ These are current project facts, not generic policy:
 
 ## Archived remote Windows evidence
 
-The historical `evidence/remote-windows` branch stores sanitized
+The historical `evidence/remote-windows` branch stored sanitized
 results under `runs/<run-id>/`. `manifest.json` identifies run and
 source revision; optional `remote-result.json`, `check-result.json`
 and `markers.json` contain bounded, allowlisted fields. Private
 transcripts, user profile data, binaries and unreviewed screenshots
 were never approved Git evidence and remain excluded.
 
-This branch is retained as an independent audit/archive source.
-The current central CI instead uploads bounded private GUI-failure
-artifacts with one-day retention. See
-`docs/operations/windows-runner-retirement.md` for archived runner
-inventory, request commands and exact capability differences.
+현재 중앙 CI는 GUI 실패 산출물을 비공개로 하루 동안 보관한다. 이전 실행기
+현황과 검증 기록은 [Windows 운영 절차](../operations/windows-runner-retirement.md)의
+이력에서 확인한다.

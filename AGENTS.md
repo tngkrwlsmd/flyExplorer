@@ -18,7 +18,7 @@ hand-editing individual generic files. Project facts belong in
 - 구현과 지침이 다르면 실제 `main` 소스·계약 및 정확한 SHA/실행 증거를 먼저 대조한다. 소스에서 확인한 현상, 실제 런타임에서 재현한 결함, 잠재 위험, 의도된 제한 및 단순 제안을 구분한다. 테스트 코드가 있거나 과거 PASS가 있다는 이유로 현재 바이너리·GUI·보안 검증을 완료로 표시하지 않는다.
 - 새 개발 단위의 우선순위는 (1) 사용자 데이터·파일 무결성·소유권 위험, (2) 재현 가능한 현재 결함, (3) 의미 있는 검증 공백, (4) 측정된 성능·유지보수 문제, (5) 선택적 UX 확장의 순으로 판단한다. 기능 변경 전 사용자가 허용한 범위와 `NEXT_DEVELOPMENT_GOALS.md`의 현재 수용 상태를 확인한다.
 - 문서 변경 시 기존 수용 결과와 실패 이력을 소급해서 지우지 않는다. 대형 누적 기록을 본문 중간에서 다시 최신 작업으로 오해하지 않도록, 새 요약을 앞에 두고 완료/미검증/후속 과제를 분리한다. 문서 전용 변경은 변경 문구·경로·계약·충돌을 정적으로 검토하며, 불필요한 제품 빌드/GUI/픽셀 재검증을 실행하지 않는다.
-- 외부 제어 저장소의 경로·대상·스코프는 실행 직전 `personal-control-plane/AGENTS.md`, `docs/TARGETS.md` 및 해당 **실제 워크플로/요청 파일**을 다시 읽어 확정한다. 2026-11-11 확인된 Windows VM Remote Shell 대상은 `vm-control-fjm09og`이고 현재 요청 경로는 `requests/remote-shell/vm-control-fjm09og.json`이다. 이전 문서의 `windows-vm` Remote Shell 별칭과 단일 `requests/remote-shell/request.json`을 새 요청에 재사용하지 않는다. 구조화된 Windows 요청의 `target=windows-vm`은 **별개 계약**이다. 실 Runner 상태·점유 여부는 별도 조회하지 않았다면 UNKNOWN으로 기록한다.
+- 외부 제어 저장소의 경로·대상·스코프는 실행 직전 `personal-control-plane/AGENTS.md`, `docs/TARGETS.md` 및 해당 **실제 워크플로/요청 파일**을 다시 읽어 확정한다. Windows VM Remote Shell 대상은 `vm-control-fjm09og`이며, 새 파일 요청은 `requests/remote-shell/vm-control-fjm09og/<id>.json`에 등록한다. 정형 Windows 요청은 `requests/windows-vm/<id>.json`과 `target=windows-vm`을 사용한다. 실 Runner 상태·점유 여부는 별도 조회하지 않았다면 UNKNOWN으로 기록한다.
 
 ## GitHub 및 개발 기록 한국어 우선 원칙 (2026-11-05, 사용자 지시)
 
@@ -58,7 +58,7 @@ Start development from live `flyExplorer/main`, current instructions, relevant s
 - A **GitHub Actions self-hosted runner** and an **RDC device** are different. Read live runner inventory before saying online/offline; one queued job, old successful job or offline runner does not establish that all runners are offline.
 - Before declaring a GitHub task impossible, check the connector's precise capabilities **and** available approved control-plane Remote Shell/`gh` paths, including actual authentication. RDC is not the default fallback; do not prematurely delegate executable Git steps to the user.
 - For a requested GitHub Release, verify exact source SHA, required CI, the **target repository's** tag-triggered release flow, published assets and final post-release verification. Keep this separate from a flyExplorer product Release build.
-- Report `NOT CHECKED`/`QUEUED`/`OFFLINE`/`PUBLISHED`/`VERIFIED` accurately; cancel stale queued probes and restore their slots. This preflight does **not** authorize additional product build/GUI checks, data changes or tools the user has excluded.
+- `NOT CHECKED`/`QUEUED`/`OFFLINE`/`PUBLISHED`/`VERIFIED`를 정확히 보고한다. 더 이상 필요하지 않은 자신의 대기 중인 상태 확인 작업은 취소하고 요청 형식에 맞게 정리한다. 추가 제품 빌드·GUI 검증, 데이터 변경, 사용자가 제외한 도구는 별도 작업 범위에 따른다.
 
 ## ChatGPT 전담 개발과 이벤트 전달 역할 분리 (2026-11-06 사용자 채택)
 
@@ -483,13 +483,13 @@ Runner, enable a privileged source PR trigger, or queue a job targeting
 
 Use `tngkrwlsmd/personal-control-plane` as the sole Windows VM control path:
 
-- **Development/diagnosis/one-off Git operations:** request through its
-  `requests/remote-shell/<target>.json` slot (currently `vm-control-fjm09og`)
-  or the explicit central Remote Shell manual dispatch. Resolve the live
-  target and schema from the control plane before dispatch. Before submission read
-  current `main`, check active central Remote Shell/CI jobs and inspect
-  the request slot. Never overwrite an active request. Restore the slot
-  to its documented idle command after completion.
+- **개발·진단·일회성 Git 작업:** 새 Remote Shell 요청은
+  `requests/remote-shell/<target>/<id>.json`에 등록한다. Windows VM 대상은
+  `vm-control-fjm09og`다. 명시적 Remote Shell 수동 실행도 지원한다.
+  제출 전 최신 `main`, 대상과 요청 형식, 작업 경로, 대기·실행 중인 중앙 작업을
+  확인한다. 고유 파일 요청은 이미 등록한 파일을 수정하거나 재실행하지 않는다.
+  실행 종료와 결과, 요청 ID가 일치하면 소유한 요청 파일만 정리할 수 있다.
+  기존 고정 슬롯의 복원은 해당 호환 경로를 직접 사용한 작업에만 적용한다.
 - **Independent acceptance:** manually dispatch the central
   `central-flyexplorer-ci.yml` workflow with registered `project_id=desktop-a`,
   exact verified SHA reachable from `flyExplorer/main`, and an explicit
@@ -520,13 +520,12 @@ boundary before a successor run. Prefer the smallest source/native/UIA diagnosti
 before expensive full GUI fixtures. Do not push partially validated product
 changes, debug instrumentation or generated artifacts.
 
-Use the persistent canonical source checkout only after verifying the actual
-origin, `HEAD`, `origin/main` and `git status --short`. Do not reset,
-clean, overwrite or delete unexpected user work. Keep evidence revision-
-and configuration-scoped. Historical, bounded non-secret run metadata remains
-in Git branch `evidence/remote-windows`; active central GUI failures use
-private short-retention Actions artifacts. Never commit credentials, profile
-data, raw machine logs, unreviewed desktop screenshots, or large binaries.
+정본 작업 공간을 사용하기 전에 실제 원격 저장소, `HEAD`, `origin/main`,
+`git status --short`를 확인한다. 소유권을 확인하지 못한 사용자 변경은 보존한다.
+검증 기록에는 해당 리비전과 실행 환경을 명시한다. 과거 `evidence/remote-windows`에
+보관했던 기록은 운영 문서를 참고한다. 현재 중앙 GUI 실패는 단기 보존되는 비공개
+Actions 산출물을 사용한다. 자격증명, 프로필, 원시 로그, 검토하지 않은 데스크톱 화면,
+큰 바이너리를 커밋하지 않는다.
 
 For exact request examples, archive locations, deprecated workflow mappings
 and capability limitations see
