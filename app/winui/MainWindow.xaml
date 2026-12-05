@@ -179,6 +179,11 @@
                         AutomationProperties.Name="현재 활성 패널의 폴더 탭 닫기">
                     <FontIcon Glyph="&#xE711;" FontSize="14"/>
                 </Button>
+                <Button x:Name="DetachFolderTabButton" Style="{StaticResource ExplorerIconButtonStyle}"
+                        Click="OnDetachFolderTabClicked" ToolTipService.ToolTip="현재 폴더 탭을 새 창으로 이동"
+                        AutomationProperties.Name="현재 폴더 탭을 새 창으로 이동">
+                    <FontIcon Glyph="&#xE8A7;" FontSize="14"/>
+                </Button>
                 <Button x:Name="SplitButton" Style="{StaticResource ExplorerIconButtonStyle}"
                         ToolTipService.ToolTip="&#xB4C0;&#xC5BC; &#xD328;&#xB110; &#xC804;&#xD658;"
                         Click="OnSplitClicked"

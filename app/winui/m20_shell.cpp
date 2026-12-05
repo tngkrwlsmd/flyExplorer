@@ -7,7 +7,7 @@ using namespace Microsoft::UI::Xaml;
 namespace winrt::FlyExplorer::implementation {
 void MainWindow::OnThisPCClicked(IInspectable const&,RoutedEventArgs const&){OpenFolder(L"shell:MyComputerFolder");}
 void MainWindow::PersistPreferences(){
-    if(mClosing)return;
+    if(mClosing||mDetachedSession)return;
     if(!mPreferencesCoordinator.canPersist()){
         StatusText().Text(L"기존 화면 설정을 읽지 못해 이번 실행에서는 변경 내용을 저장하지 않습니다. 설정 파일이 정상이라면 앱을 다시 시작하세요.");
         return;

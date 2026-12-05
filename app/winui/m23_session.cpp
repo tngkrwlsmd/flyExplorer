@@ -34,7 +34,7 @@ SessionCoordinator::Post sessionPost(
 
 void MainWindow::InitializePrivateSession()
 {
-    if(!mSessionCoordinator.autoRestoreAllowed())return;
+    if(mDetachedSession||!mSessionCoordinator.autoRestoreAllowed())return;
     // Only an explicitly saved private profile opt-in restores on future
     // default starts. Empty/nonexistent/invalid sessions have no effect.
     LoadPrivateSession(false);
@@ -43,7 +43,7 @@ void MainWindow::InitializePrivateSession()
 void MainWindow::OnSavePrivateSession(
     IInspectable const&,RoutedEventArgs const&)
 {
-    if(mClosing)return;
+    if(mClosing||mDetachedSession)return;
     // Even a save refused during preflight owns its own status message.
     const auto notice=++mSessionNotice;
     const auto windowIdentity=ActiveWindowTab().identity;
@@ -99,6 +99,7 @@ void MainWindow::OnSavePrivateSession(
 
 void MainWindow::LoadPrivateSession(bool explicitRequest)
 {
+    if(mDetachedSession)return;
     if(mSessionCoordinator.hasPendingMutation()){
         if(explicitRequest)StatusText().Text(
             L"개인 세션 저장 또는 삭제가 끝난 뒤 복원하세요.");
@@ -145,7 +146,7 @@ void MainWindow::LoadPrivateSession(bool explicitRequest)
 void MainWindow::OnRestorePrivateSession(
     IInspectable const&,RoutedEventArgs const&)
 {
-    if(mClosing)return;
+    if(mClosing||mDetachedSession)return;
     ++mSessionNotice;
     if(mFileOperations.busy()){
         StatusText().Text(
@@ -158,7 +159,7 @@ void MainWindow::OnRestorePrivateSession(
 void MainWindow::OnClearPrivateSession(
     IInspectable const&,RoutedEventArgs const&)
 {
-    if(mClosing)return;
+    if(mClosing||mDetachedSession)return;
     const auto notice=++mSessionNotice;
     const auto windowIdentity=ActiveWindowTab().identity;
     auto weak=get_weak();

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "App.xaml.g.h"
+#include "folder_tab_detach.h"
+#include <functional>
+#include <vector>
 
 namespace winrt::FlyExplorer::implementation
 {
@@ -28,5 +31,10 @@ namespace winrt::FlyExplorer::implementation
     private:
         G01OwnedNativeExceptionSubscription mG01NativeExceptionSubscription{};
         winrt::Microsoft::UI::Xaml::Window window{ nullptr };
+        // App, not the source window, owns detached top-level windows.
+        std::vector<winrt::Microsoft::UI::Xaml::Window> mDetachedWindows;
+        bool OpenDetachedFolder(fxfile::previewtabs::FolderTabDetach,
+                                std::function<bool(bool)>);
+
     };
 }

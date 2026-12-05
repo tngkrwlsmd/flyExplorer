@@ -343,7 +343,8 @@ namespace winrt::FlyExplorer::implementation
             TraceG01OwnedClose(phase);
     }
 
-    MainWindow::MainWindow()
+    MainWindow::MainWindow():MainWindow(false){}
+    MainWindow::MainWindow(bool detachedSession):mDetachedSession(detachedSession)
     {
         InitializeComponent();
         // Allocate synthetic diagnostic page before starting Shell worker
@@ -1192,6 +1193,14 @@ namespace winrt::FlyExplorer::implementation
             throw winrt::hresult_error(E_FAIL,L"독립 파일 변경 감시를 시작할 수 없습니다.");
         if(startFailure==StartFailure::ShellNamespaceWatcher)
             throw winrt::hresult_error(E_FAIL,L"Shell 폴더 변경 감시를 시작할 수 없습니다.");
+        if(mDetachedSession){
+            // A provisional child is not activated and never restores the
+            // process command line or the primary window's saved session.
+            SaveSessionButton().IsEnabled(false);
+            RestoreSessionButton().IsEnabled(false);
+            ClearSessionButton().IsEnabled(false);
+            return;
+        }
         const auto initial=StartFolder().native();
         bool testLeftDelay=false;
         bool testLeftComDelay=false;
@@ -1681,6 +1690,13 @@ namespace winrt::FlyExplorer::implementation
             return;
         }
         mClosing=true;
+        if(mDetachCompletion){
+            auto completion=std::move(mDetachCompletion);
+            mDetachCompletion={};
+            mInboundDetach.reset();
+            mDetachRequest=mDetachRoute=0;
+            try{completion(false);}catch(...){}
+        }
         // Invalidate asynchronous Share preparations and unlink window events
         // before dismantling the owned XAML tree. Do not touch any files.
         ++mShareRevision;
@@ -2047,8 +2063,15 @@ namespace winrt::FlyExplorer::implementation
         if(mClosing)return;
         using Kind=fxfile::previewnav::ShellNavigationController::CompletionKind;
         using Action=fxfile::shellnav::NavigationAction;
+        const bool detachResult=mDetachRequest&&result.request==mDetachRequest&&
+            result.route==mDetachRoute;
         const auto completed=mShellNavigation->accept(
             ActiveWindowTab().model,std::move(result));
+        if(detachResult&&(completed.kind!=Kind::Applied||completed.side!=0||
+           completed.tab!=0||!completed.active||completed.action!=Action::Open)){
+            FinishDetachedFolder(false);
+            return;
+        }
         if(completed.kind==Kind::Ignored){
             TraceG01OwnedStartup("RESULT_IGNORED");
             return;
@@ -2468,6 +2491,7 @@ namespace winrt::FlyExplorer::implementation
             ScheduleOwnedShellProviderVisualCaptureIfNeeded(completed.side);
         }else RefreshTabs(completed.side);
         continueRestore();
+        if(detachResult)FinishDetachedFolder(true);
     }
     void MainWindow::OnNativeChange(std::uint64_t route,std::uint64_t token)
     {
@@ -5827,6 +5851,108 @@ namespace winrt::FlyExplorer::implementation
         const auto status=mNavigationLoadingRequest?
             hstring(L"새 탭의 폴더를 불러오는 중입니다."):StatusText().Text();
         Refresh(status);
+    }
+    bool MainWindow::CanDetachFolder() const
+    {
+        return !mClosing&&!mFileOperations.busy()&&
+            !mFileOperations.pendingConfirmationToken()&&!mPendingNameEdit&&
+            !mSessionCoordinator.hasPendingMutation()&&
+            !mWorkspaceRestore.active(0)&&!mWorkspaceRestore.active(1);
+    }
+    void MainWindow::OnDetachFolderTabClicked(IInspectable const&,RoutedEventArgs const&)
+    {
+        if(!CanDetachFolder()||mDetachPending||!mDetachLauncher)return;
+        try{
+            auto ticket=DetachSeed::capture(mWorkspace,mSessionCoordinator.restoreEpoch(),
+                mPaneSplitGeneration);
+            if(!ticket){
+                StatusText().Text(L"확정된 파일 시스템 폴더 탭만 이동할 수 있습니다. 원본 패널에 탭 한 개를 남기고 탐색 기록 제한을 확인하세요.");
+                return;
+            }
+            auto weak=get_weak();
+            mDetachPending=true;
+            const auto serial=++mDetachSerial;
+            const bool started=mDetachLauncher(*ticket,
+                [weak,ticket=*ticket,serial](bool accepted){
+                    auto ui=weak.get();
+                    if(!ui||!ui->mDetachPending||ui->mDetachSerial!=serial)return false;
+                    ui->mDetachPending=false;
+                    if(!ui->CanDetachFolder()||!ticket.stillOwns(
+                        ui->mWorkspace,ui->mSessionCoordinator.restoreEpoch(),
+                        ui->mPaneSplitGeneration))return false;
+                    if(!accepted){
+                        ui->StatusText().Text(L"새 창에서 폴더를 열지 못했습니다. 원본 탭은 유지했습니다.");
+                        return false;
+                    }
+                    auto const& pane=ui->ActiveWindowTab().model.panes[ticket.side];
+                    ui->mSessionCoordinator.invalidatePendingRestore();
+                    ui->CloseFolderTab(ticket.side,pane.active);
+                    auto const& surviving=ui->ActiveWindowTab().model.panes[ticket.side].routeIds;
+                    const bool moved=std::find(surviving.begin(),surviving.end(),ticket.route)==surviving.end();
+                    if(moved)ui->StatusText().Text(L"폴더 탭을 새 창으로 옮겼습니다.");
+                    return moved;
+                });
+            if(!started){
+                mDetachPending=false;
+                StatusText().Text(L"새 창을 시작하지 못했습니다. 원본 탭은 유지했습니다.");
+            }
+        }catch(...){
+            mDetachPending=false;
+            StatusText().Text(L"새 창 이동을 시작하지 못했습니다. 원본 탭은 유지했습니다.");
+        }
+    }
+    bool MainWindow::StartDetachedFolder(DetachSeed seed,DetachCompletion completion)
+    {
+        if(!mDetachedSession||mClosing||mInboundDetach)return false;
+        mInboundDetach=std::move(seed);
+        mDetachCompletion=std::move(completion);
+        if(!mWorkspace.dispatch(fxfile::explorerui::Command::ToggleSplit).accepted)
+            return false;
+        ApplyActiveWindowTab(L"새 창에서 폴더를 여는 중입니다.");
+        mDetachRoute=ActiveWindowTab().model.panes[0].routeIds[0];
+        mDetachRequest=QueuePath(0,mInboundDetach->path);
+        // Keep the existing hidden right-pane seed policy. It is not an
+        // acknowledgement for the transferred left folder.
+        if(mDetachRequest)QueuePath(1,mInboundDetach->path);
+        return mDetachRequest!=0;
+    }
+    void MainWindow::FinishDetachedFolder(bool accepted)
+    {
+        if(!mDetachCompletion||!mInboundDetach)return;
+        auto completion=std::move(mDetachCompletion);
+        mDetachCompletion={};
+        auto seed=std::move(*mInboundDetach);
+        mInboundDetach.reset();
+        mDetachRequest=mDetachRoute=0;
+        bool ready=false;
+        try{
+            if(accepted&&!mClosing&&seed.acceptTarget(mWorkspace)){
+                UpdateSort(seed.sort);
+                if(ActiveWindowTab().fileLists[0].sortMode==seed.sort){
+                    fileBar()->SetViewIndex(static_cast<int>(seed.view));
+                    Refresh(L"새 창에 폴더 탭을 열었습니다.");
+                    Activate();
+                    ready=!mClosing;
+                    auto weak=get_weak();
+                    // Focus only this XamlRoot while it owns the foreground.
+                    DispatcherQueue().TryEnqueue([weak]{
+                        if(auto ui=weak.get();ui&&!ui->mClosing&&
+                           ui->mDetailColumnHoverHwnd&&
+                           ::GetForegroundWindow()==ui->mDetailColumnHoverHwnd)
+                            (void)ui->LeftFiles().Focus(FocusState::Keyboard);
+                    });
+                }
+            }
+        }catch(...){ready=false;}
+        ready=ready&&!mClosing;
+        bool moved=false;
+        try{moved=completion(ready);}catch(...){}
+        if(ready){
+            if(!moved)StatusText().Text(L"원본 탭이 바뀌어 새 창에 복사본만 열었습니다.");
+        }else if(!mClosing){
+            PrepareXamlForClose();
+            Close();
+        }
     }
     void MainWindow::CloseFolderTab(int side,std::size_t index)
     {

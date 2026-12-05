@@ -164,6 +164,7 @@
     <ClInclude Include="file_list_state.h" />
     <ClInclude Include="window_tab_state.h" />
     <ClInclude Include="window_workspace_controller.h" />
+    <ClInclude Include="folder_tab_detach.h" />
     <ClInclude Include="session_coordinator.h" />
     <ClInclude Include="shell_navigation_controller.h" />
     <ClInclude Include="file_operation_controller.h" />

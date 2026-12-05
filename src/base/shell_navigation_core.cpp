@@ -1,6 +1,7 @@
 #include "shell_navigation_core.h"
 #include <shlwapi.h>
 #include <new>
+#include <algorithm>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
@@ -276,6 +277,18 @@ bool historyPathsFromLocations(HistoryLocations const& source,
         };
         return append(source.back,out.back)&&append(source.forward,out.forward);
     }catch(...){out={};return false;}
+}
+bool Session::adoptHistoryLocations(HistoryLocations&& history) noexcept {
+    if(!current_.folder.valid()||history.back.size()>16||history.forward.size()>16)
+        return false;
+    const auto valid=[](auto const& locations){
+        return std::all_of(locations.begin(),locations.end(),
+            [](auto const& location){return location.valid();});
+    };
+    if(!valid(history.back)||!valid(history.forward))return false;
+    back_=std::move(history.back);
+    forward_=std::move(history.forward);
+    return true;
 }
 bool Session::restoreHistoryPaths(HistoryPaths const& paths) noexcept {
     if(paths.back.size()>16||paths.forward.size()>16)return false;

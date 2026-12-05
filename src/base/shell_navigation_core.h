@@ -130,6 +130,7 @@ public:
     bool canForward() const noexcept {return !forward_.empty();}
     bool historyLocations(HistoryLocations&) const noexcept;
     bool restoreHistoryPaths(HistoryPaths const&) noexcept;
+    bool adoptHistoryLocations(HistoryLocations&&) noexcept;
 private:
     static std::vector<IndexedItem> buildIndex(Snapshot const& snapshot);
     HRESULT mergeIndexPage(Snapshot const& page) noexcept;

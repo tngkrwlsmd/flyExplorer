@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <algorithm>
 
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
@@ -177,7 +178,49 @@ namespace winrt::FlyExplorer::implementation
     /// <param name="e">Details about the launch request and process.</param>
     void App::OnLaunched([[maybe_unused]] LaunchActivatedEventArgs const& e)
     {
-        window = make<MainWindow>();
+        auto primary=make_self<MainWindow>();
+        window=primary.as<Microsoft::UI::Xaml::Window>();
+        auto weak=get_weak();
+        primary->SetDetachLauncher([weak](auto seed,auto completion){
+                if(auto app=weak.get())return app->OpenDetachedFolder(
+                    std::move(seed),std::move(completion));
+                return false;
+            });
         window.Activate();
+    }
+
+    bool App::OpenDetachedFolder(fxfile::previewtabs::FolderTabDetach seed,
+                                 std::function<bool(bool)> completion)
+    {
+        // Keep a bounded number of independent native windows and workers.
+        if(mDetachedWindows.size()>=10)return false;
+        Microsoft::UI::Xaml::Window child{nullptr};
+        try{
+            auto native=make_self<MainWindow>(true);
+            child=native.as<Microsoft::UI::Xaml::Window>();
+            auto weak=get_weak();
+            native->SetDetachLauncher([weak](auto next,auto done){
+                if(auto app=weak.get())return app->OpenDetachedFolder(
+                    std::move(next),std::move(done));
+                return false;
+            });
+            child.Closed([weak](IInspectable const& sender,WindowEventArgs const&){
+                if(auto app=weak.get()){
+                    auto closed=sender.as<Microsoft::UI::Xaml::Window>();
+                    // Closed itself still owns the sender until returning.
+                    auto& windows=app->mDetachedWindows;
+                    windows.erase(std::remove(windows.begin(),windows.end(),closed),windows.end());
+                }
+            });
+            mDetachedWindows.push_back(child);
+            if(native->StartDetachedFolder(std::move(seed),std::move(completion)))
+                return true;
+        }catch(...){}
+        if(child){
+            try{child.Close();}catch(...){}
+            mDetachedWindows.erase(std::remove(mDetachedWindows.begin(),
+                mDetachedWindows.end(),child),mDetachedWindows.end());
+        }
+        return false;
     }
 }

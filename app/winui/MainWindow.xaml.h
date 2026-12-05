@@ -7,6 +7,8 @@
 #include "StatusFooter.xaml.h"
 #include "file_list_state.h"
 #include "window_workspace_controller.h"
+#include "folder_tab_detach.h"
+#include <functional>
 #include "session_coordinator.h"
 #include "shell_navigation_controller.h"
 #include "file_operation_controller.h"
@@ -41,6 +43,13 @@ namespace winrt::FlyExplorer::implementation
     struct MainWindow : MainWindowT<MainWindow>
     {
         MainWindow();
+        explicit MainWindow(bool detachedSession);
+        using DetachSeed=fxfile::previewtabs::FolderTabDetach;
+        using DetachCompletion=std::function<bool(bool)>;
+        using DetachLauncher=std::function<bool(DetachSeed,DetachCompletion)>;
+        void SetDetachLauncher(DetachLauncher launcher){mDetachLauncher=std::move(launcher);}
+        bool StartDetachedFolder(DetachSeed seed,DetachCompletion completion);
+        void OnDetachFolderTabClicked(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         ~MainWindow();
         int32_t MyProperty();
         void MyProperty(int32_t value);
@@ -244,6 +253,15 @@ namespace winrt::FlyExplorer::implementation
         void OnHeaderSortClicked(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
 
     private:
+        bool mDetachedSession=false;
+        bool mDetachPending=false;
+        std::uint64_t mDetachSerial=0;
+        DetachLauncher mDetachLauncher;
+        std::optional<DetachSeed> mInboundDetach;
+        DetachCompletion mDetachCompletion;
+        std::uint64_t mDetachRequest=0,mDetachRoute=0;
+        bool CanDetachFolder() const;
+        void FinishDetachedFolder(bool accepted);
         fxfile::previewtabs::WindowWorkspaceController mWorkspace{};
         fxfile::sessioncoord::SessionCoordinator mSessionCoordinator{};
         std::uint64_t mSessionNotice=0;

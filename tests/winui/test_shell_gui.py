@@ -67,6 +67,10 @@ owned=Path(tempfile.mkdtemp(prefix="shell-owned-",dir=base))
 left=owned/"Left";right=owned/"Right";inner=left/"Nested";rightinner=right/"Secondary"
 for folder in (inner,rightinner):folder.mkdir(parents=True,exist_ok=True)
 (left/"readme.txt").write_text("owned synthetic only",encoding="utf-8")
+b23_detach_only=os.environ.get("FLY_B23_FOLDER_TAB_DETACH_ONLY")=="YES"
+if b23_detach_only:
+ (inner/"B23-Owned-Detached.txt").write_text(
+     "owned detached marker only",encoding="utf-8")
 file_open_no_association=os.environ.get("FLY_FILE_OPEN_NO_ASSOCIATION_ONLY")=="YES"
 if file_open_no_association:
  no_handler_file=left/("owned-no-app.flytest"+uuid.uuid4().hex)
@@ -617,6 +621,13 @@ try:
   marker=("B22_FOLDER_TAB_RESTART_FOCUSED_GUI_PASS=True" if b22_restart
           else "B22_FOLDER_TAB_VIEW_FOCUSED_GUI_PASS=True")
   print(marker,flush=True)
+  raise SystemExit(0)
+ if b23_detach_only:
+  from test_b23_folder_tab_detach_gui import run as b23_folder_tab_detach
+  b23_folder_tab_detach(win=win,parent_hwnd=hwnd,owned_pid=p.pid,
+                       ownedwindows=ownedwindows,eventually=eventually,
+                       owned=owned,left=left,inner=inner,session_file=session_file)
+  print("B23_FOLDER_TAB_DETACH_FOCUSED_GUI_PASS=True",flush=True)
   raise SystemExit(0)
  if os.environ.get("FLY_V7_WINDOW_TABS_ONLY")=="YES":
   from test_v7_window_tabs_gui import run as v7_tabs_run
