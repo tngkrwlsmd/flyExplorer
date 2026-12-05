@@ -481,18 +481,17 @@ int main(){
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         start = self.handler.index("        bool newlySelectedFile=false;")
-        end = self.handler.index("        UpdateSelectionChrome();", start)
         fixture = Path(__file__).with_name("native_px10_selection_focus.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-selection-owner-") as tmp:
             folder = Path(tmp)
-            (folder / "selection-focus.inc").write_text(self.handler[start:end], encoding="utf-8")
+            (folder / "selection-focus.inc").write_text(self.handler[start:self.handler.rindex("    }")], encoding="utf-8")
             exe = folder / "probe.exe"
             build = subprocess.run([compiler, "-std=c++20", "-I", str(folder), str(fixture),
                                     "-o", str(exe)], capture_output=True, text=True, timeout=40)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertEqual(run.stdout.count("PASS "), 7)
+            self.assertEqual(run.stdout.count("PASS "), 12)
 
 
 if __name__=="__main__":

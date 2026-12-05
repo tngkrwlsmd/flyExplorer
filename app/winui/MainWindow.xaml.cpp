@@ -5143,6 +5143,24 @@ namespace winrt::FlyExplorer::implementation
                view.SelectedItems().IndexOf(candidate,selectedIndex))
                 newlySelectedFile=true;
         }
+        const auto removed=args.RemovedItems();
+        if(!newlySelectedFile&&(args.AddedItems().Size()||removed.Size())){
+            bool removedCurrentFile=false;
+            for(auto const& candidate:removed){
+                auto row=candidate.try_as<ListViewItem>();
+                if(!row||!row.Tag())continue;
+                std::uint32_t currentIndex=0;
+                std::uint32_t selectedIndex=0;
+                if(view.Items().IndexOf(candidate,currentIndex)&&
+                   !view.SelectedItems().IndexOf(candidate,selectedIndex)){
+                    removedCurrentFile=true;
+                    break;
+                }
+            }
+            // Discard a delta for replaced or already reselected rows
+            // without cancelling the current preview or republishing selection.
+            if(!removedCurrentFile)return;
+        }
         if(newlySelectedFile&&ActiveWindowTab().model.activePane!=side){
             ActivatePane(side);
             // Successful activation has already published selection and

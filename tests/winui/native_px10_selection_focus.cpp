@@ -19,10 +19,18 @@ struct RowList {
  }
 };
 struct View {RowList items,selected;auto& Items(){return items;} auto& SelectedItems(){return selected;}};
-struct Args{std::vector<ListViewItem> added;auto& AddedItems(){return added;}};
+struct Items : std::vector<ListViewItem>{
+ Items(std::initializer_list<ListViewItem> v={}):std::vector<ListViewItem>(v){}
+ auto Size()const{return size();}
+};
+struct Args{Items added,removed;auto& AddedItems(){return added;} auto& RemovedItems(){return removed;}};
 struct Window {
  struct Tab {struct Model {int activePane=1;} model;} tab;
  auto& ActiveWindowTab(){return tab;}
+ int chrome=0,footer=0,preview=0;
+ void UpdateSelectionChrome(){++chrome;}
+ void UpdateFooterSummary(){++footer;}
+ void QueueTextPreview(){++preview;}
  void ActivatePane(int side){tab.model.activePane=side;}
  bool recalc(View view,Args args){
   constexpr int side=0;
@@ -46,5 +54,17 @@ int main(){
  test({{{{-1}}},{{{-1}}}},{{{-1}}},false,"group heading");
  test({{{{1}}},{{{1}}}},{{}},false,"clear event");
  test({{{{1},{2}}},{{{2}}}},{{{1},{2}}},true,"mixed event contains current selection");
+ auto doesRefresh=[&](View view,Args args,bool expected,char const* name){
+  Window win;win.tab.model.activePane=0;
+  win.recalc(view,args);
+  const int calls=expected?1:0;
+  const bool pass=win.chrome==calls&&win.footer==calls&&win.preview==calls;
+  std::cout<<(pass?"PASS ":"FAIL ")<<name<<'\n';failed+=!pass;
+ };
+ doesRefresh({{{{2}}},{{{2}}}},{{{1}},{}},false,"detached old addition does not requeue preview");
+ doesRefresh({{{{1},{2}}},{{{2}}}},{{{1}},{}},false,"deselected addition retains current preview");
+ doesRefresh({{{{1}}},{}},{{},{{1}}},true,"live deselection refreshes preview and chrome");
+ doesRefresh({{{{2}}},{{{2}}}},{{},{{1}}},false,"detached old removal does not publish selection");
+ doesRefresh({{{{1},{2}}},{{{2}}}},{{{2}},{{1}}},true,"mixed live changes still refresh current presentation");
  return failed?1:0;
 }
