@@ -5,6 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app" / "winui" / "App.xaml.cpp"
+APP_HEADER = ROOT / "app" / "winui" / "App.xaml.h"
 GUI = ROOT / "tests" / "winui" / "test_owned_g01_shutdown_gui.py"
 
 class G01NativeStackContract(unittest.TestCase):
@@ -12,14 +13,29 @@ class G01NativeStackContract(unittest.TestCase):
         app = APP.read_text(encoding="utf-8")
         start = app.index("if(G01OwnedAppDiagnosticsEnabled()){")
         self.assertLess(start, app.index("AddVectoredExceptionHandler("))
-        self.assertIn("RemoveVectoredExceptionHandler(mG01NativeExceptionHandler)", app)
+        observer = app.split("~G01OwnedNativeExceptionSubscription() noexcept", 1)[1].split("App::App()", 1)[0]
+        self.assertIn("if (handle)", observer)
+        self.assertIn("::RemoveVectoredExceptionHandler(handle)", observer)
+        destruction = app.split("\n    App::~App()", 1)[1].split("App::OnLaunched", 1)[0]
+        self.assertNotIn("RemoveVectoredExceptionHandler", destruction)
+        members = APP_HEADER.read_text(encoding="utf-8")
+        # Reverse member destruction order keeps the observer through window release.
+        self.assertLess(members.index("mG01NativeExceptionSubscription{}"),
+                        members.index("Xaml::Window window"))
         self.assertIn("#if defined(_M_X64)", app)
 
-    def test_only_stowed_status_and_never_handle_exception(self):
+    def test_only_stowed_or_exact_owned_close_fault_and_never_handle_exception(self):
         app = APP.read_text(encoding="utf-8")
         section = app.split("LONG CALLBACK ObserveG01NativeStowed(", 1)[1].split(
             "#endif", 1)[0]
-        self.assertIn("ExceptionRecord->ExceptionCode != 0xC000027B", section)
+        self.assertIn("code == 0xC000027B", section)
+        self.assertIn("code == 0xC0000005", section)
+        self.assertIn("if (!isStowed && !isCloseAv)", section)
+        close = section.split("if (isCloseAv) {", 1)[1].split("auto* claim", 1)[0]
+        self.assertIn('originRva), "XAML") != 0', close)
+        self.assertIn("originRva != 0xAB04Bull", close)
+        self.assertIn("return EXCEPTION_CONTINUE_SEARCH;", close)
+        self.assertLess(section.index("if (isCloseAv) {"), section.index("TraceG01AppLifecycle("))
         self.assertIn("EXCEPTION_CONTINUE_SEARCH", section)
         self.assertNotIn("EXCEPTION_CONTINUE_EXECUTION", section)
         self.assertNotIn("MiniDumpWriteDump", section)
@@ -31,7 +47,8 @@ class G01NativeStackContract(unittest.TestCase):
         for value in ("*exception->ContextRecord", "RtlLookupFunctionEntry",
                       "RtlVirtualUnwind", "RtlPcToFileHeader",
                       "index < 8", "rva <= 0xFFFFFFFFull",
-                      "NATIVE_STOWED_FRAME_%02u_%s_%08X"):
+                      "%s_FRAME_%02u_%s_%08X", "prefix, index, module",
+                      'isStowed ? "NATIVE_STOWED" : "NATIVE_CLOSE_AV"'):
             self.assertIn(value, app if value == "RtlPcToFileHeader" else section)
         self.assertNotIn("ExceptionInformation[", section)
         self.assertNotIn("Message()", section)
