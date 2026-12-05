@@ -54,6 +54,33 @@ class SearchModeGuidanceContract(unittest.TestCase):
             "void MainWindow::OnRunSearch(", 1)[0]
         self.assertIn("UpdateSearchModeGuidance();", toggle)
 
+    def test_editing_any_query_field_rechecks_locate_availability(self):
+        root = ET.fromstring(XAML)
+        name = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
+        fields = {node.get(name): node for node in root.iter() if node.get(name)}
+        for field in ("SearchScopeBox", "SearchTermBox", "SearchExtensionBox",
+                      "SearchContentBox", "SearchMinSizeBox", "SearchMaxSizeBox",
+                      "SearchModifiedAfterBox", "SearchModifiedBeforeBox"):
+            self.assertEqual(fields[field].get("TextChanged"),
+                             "OnSearchContentCriteriaChanged", field)
+        for field in ("SearchModeBox","SearchTargetBox","SearchContentEncodingBox"):
+            self.assertEqual(fields[field].get("SelectionChanged"),
+                             "OnSearchModeCriteriaChanged", field)
+        for field in ("SearchSubfoldersBox","SearchRegexBox","SearchCaseBox",
+                      "SearchContentRegexBox"):
+            for event in ("Checked","Unchecked"):
+                self.assertEqual(fields[field].get(event),
+                                 "OnSearchOptionCriteriaChanged", field)
+        if "SearchRememberBox" in fields:
+            self.assertIsNone(fields["SearchRememberBox"].get("Checked"))
+        guidance = FEATURE.split("void MainWindow::UpdateSearchModeGuidance()",1)[1].split(
+            "void MainWindow::OnSearchModeCriteriaChanged(",1)[0]
+        self.assertLess(guidance.index("UpdateSearchLocateAvailability();"),
+                        guidance.index("if(SearchModeBox().SelectedIndex()!=1)"))
+        availability=FEATURE.split("void MainWindow::UpdateSearchLocateAvailability()",1)[1].split(
+            "void MainWindow::OnSearchMatchSelectionChanged(",1)[0]
+        self.assertIn("!SelectedSearchMatchPath().empty()",availability)
+
     def test_core_remains_authoritative_for_invalid_index_options(self):
         core = CORE.split("SearchQueryValidation validateSearchQuery(", 1)[1].split(
             "bool sameSearchQuery(", 1)[0]

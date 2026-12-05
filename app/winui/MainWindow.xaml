@@ -490,9 +490,11 @@
           <StackPanel Spacing="5" Padding="14,3,14,5">
             <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBox x:Name="SearchScopeBox" Width="315"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="검색할 폴더의 전체 경로"
                          AutomationProperties.Name="검색 폴더 전체 경로"/>
                 <TextBox x:Name="SearchTermBox" Width="210" MaxLength="256"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="이름 검색어 또는 정규식"
                          AutomationProperties.Name="검색어 또는 정규식"/>
                 <CheckBox x:Name="SearchRememberBox" IsChecked="False"
@@ -519,6 +521,8 @@
                     <ComboBoxItem Content="Windows 검색 인덱스"/>
                 </ComboBox>
                 <CheckBox x:Name="SearchSubfoldersBox" IsChecked="True"
+                          Checked="OnSearchOptionCriteriaChanged"
+                          Unchecked="OnSearchOptionCriteriaChanged"
                           Content="하위 폴더 포함"
                           VerticalAlignment="Center"
                           ToolTipService.ToolTip="해제하면 지정한 폴더 안의 항목만 검색합니다."
@@ -549,6 +553,7 @@
                     <ComboBoxItem Content="파일 + 폴더"/>
                 </ComboBox>
                 <TextBox x:Name="SearchExtensionBox" Width="135" MaxLength="32"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="확장자 예: .txt"
                          AutomationProperties.Name="파일 확장자 조건"/>
                 <TextBlock Text="깊이 32 · 최대 20,000개 검사 · 결과 1,000개"
@@ -568,6 +573,7 @@
                           AutomationProperties.Name="파일 내용 정규식 사용"/>
                 <TextBlock Text="인코딩:" VerticalAlignment="Center"/>
                 <ComboBox x:Name="SearchContentEncodingBox" Width="155" SelectedIndex="0"
+                          SelectionChanged="OnSearchModeCriteriaChanged"
                           AutomationProperties.Name="파일 내용 인코딩">
                     <ComboBoxItem Content="자동 UTF"/>
                     <ComboBoxItem Content="한국어 CP949"/>
@@ -579,19 +585,23 @@
             <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="크기(KB):" VerticalAlignment="Center"/>
                 <TextBox x:Name="SearchMinSizeBox" Width="90" MaxLength="20"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="최소"
                          AutomationProperties.Name="최소 파일 크기 KB"/>
                 <TextBlock Text="~" VerticalAlignment="Center"/>
                 <TextBox x:Name="SearchMaxSizeBox" Width="90" MaxLength="20"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="최대"
                          AutomationProperties.Name="최대 파일 크기 KB"/>
                 <TextBlock Text="수정일:" VerticalAlignment="Center"/>
                 <TextBlock Text="이후:" VerticalAlignment="Center" Opacity="{ThemeResource FlyExplorerSecondaryTextOpacity}"/>
                 <TextBox x:Name="SearchModifiedAfterBox" Width="108" MaxLength="10"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="YYYY-MM-DD"
                          AutomationProperties.Name="수정일 이후"/>
                 <TextBlock Text="~ 이전:" VerticalAlignment="Center" Opacity="{ThemeResource FlyExplorerSecondaryTextOpacity}"/>
                 <TextBox x:Name="SearchModifiedBeforeBox" Width="108" MaxLength="10"
+                         TextChanged="OnSearchContentCriteriaChanged"
                          PlaceholderText="YYYY-MM-DD"
                          AutomationProperties.Name="수정일 이전"/>
                 <TextBlock Text="범위 포함" VerticalAlignment="Center" Opacity="{ThemeResource FlyExplorerSubtleTextOpacity}"/>

@@ -828,6 +828,7 @@ void MainWindow::UpdateSearchModeGuidance(){
        !SearchModeGuidanceText()||!SearchModeBox()||
        !SearchRegexBox()||!SearchCaseBox()||!SearchTargetBox()||
        !SearchContentBox()||!SearchContentRegexBox())return;
+    UpdateSearchLocateAvailability();
     if(SearchModeBox().SelectedIndex()!=1){
         SearchModeGuidanceText().Text(
             L"직접 탐색: 파일·폴더·내용과 정규식 검색을 지원합니다. "
@@ -1160,7 +1161,9 @@ std::wstring MainWindow::SelectedSearchMatchPath(){
     return mSearchResultPaths[static_cast<std::size_t>(index)];
 }
 void MainWindow::UpdateSearchLocateAvailability(){
-    SearchLocateButton().IsEnabled(!SelectedSearchMatchPath().empty());
+    if(mClosing)return;
+    if(auto&& locate=SearchLocateButton())
+        locate.IsEnabled(!SelectedSearchMatchPath().empty());
 }
 void MainWindow::OnSearchMatchSelectionChanged(
     IInspectable const&,SelectionChangedEventArgs const&){

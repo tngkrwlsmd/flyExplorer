@@ -790,11 +790,15 @@ int main(){
 #include <string>
 struct IInspectable {};
 struct SelectionChangedEventArgs {};
-struct Button { bool enabled=true; void IsEnabled(bool value){enabled=value;} };
+struct Button {
+ bool enabled=true,available=true;
+ explicit operator bool()const{return available;}
+ void IsEnabled(bool value){enabled=value;}
+};
 struct MainWindow {
  struct Tab { int identity=1; struct {int activePane=0;} model; } tab;
  int mBookmarkButtonsWindow=1,mBookmarkButtonsPane=0;
- bool live=true;
+ bool live=true,mClosing=false;
  Button locate;
  Tab& ActiveWindowTab(){return tab;}
  void RefreshBookmarks(){}
@@ -820,6 +824,14 @@ int main(){
  assert(window.locate.enabled);
  window.live=false;
  window.OnSearchMatchSelectionChanged({},{});
+ assert(!window.locate.enabled);
+ window.live=true;
+ window.locate.available=false;
+ window.UpdateSearchLocateAvailability();
+ assert(!window.locate.enabled);
+ window.locate.available=true;
+ window.mClosing=true;
+ window.UpdateSearchLocateAvailability();
  assert(!window.locate.enabled);
 }
 """
