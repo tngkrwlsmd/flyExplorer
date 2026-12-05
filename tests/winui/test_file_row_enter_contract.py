@@ -17,6 +17,7 @@ class FileRowEnterContract(unittest.TestCase):
         consume = handler.index("args.Handled(true);")
         owns = handler.index("if(!view.Items().IndexOf(sender,currentIndex))return;")
         self.assertLess(handler.index("if(control||shift)return;"), consume)
+        self.assertLess(handler.index("FileListOwnsShortcutInput(view,args)"), consume)
         self.assertLess(consume, owns)
         self.assertLess(owns, handler.index("ui->OpenSelectedFolder(side);"))
         self.assertLess(owns, handler.index("ui->ShowExternalWindowsContextMenu(side,true);"))
@@ -41,7 +42,7 @@ class FileRowEnterContract(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 10)
+            self.assertEqual(result.stdout.count("PASS "), 12)
 
     def test_common_open_keeps_the_selected_live_pane_across_activation(self):
         main = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")

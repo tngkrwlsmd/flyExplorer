@@ -33,11 +33,12 @@ struct View {
  int SelectedItem()const{return selected.rows.empty()?0:selected.rows.front();}
 };
 struct Window {
- bool mClosing{};
+ bool mClosing{},inputOwned=true;
  View left,right;
  int opened{},properties{};
  View& LeftFiles(){return left;}
  View& RightFiles(){return right;}
+ bool FileListOwnsShortcutInput(View const&,Args const&)const{return inputOwned;}
  void OpenSelectedFolder(int side){opened=side+1;}
  void ShowExternalWindowsContextMenu(int side,bool){properties=side+1;}
 };
@@ -55,7 +56,7 @@ void replay(Window& window,int side,int sender,Args const& args){
 }
 int main(){
  int failed=0;
- for(int mode=0;mode<10;++mode){
+ for(int mode=0;mode<12;++mode){
   Window w;
   Args args;
   int side=0,sender=11;
@@ -69,8 +70,10 @@ int main(){
   if(mode==7)args.key=Windows::System::VirtualKey::Other;
   if(mode==8)w.mClosing=true;
   if(mode==9){side=1;w.right.selected.rows={22};}
+  if(mode==10||mode==11)w.inputOwned=false;
+  if(mode==11)modifier=VK_MENU;
   replay(w,side,sender,args);
-  const bool ok=args.handled==(mode!=3&&mode!=7)&&
+  const bool ok=args.handled==(mode!=3&&mode!=7&&mode!=8&&mode<10)&&
       w.opened==(mode==0?1:0)&&w.properties==((mode==4||mode==6)?1:0);
   std::cout<<(ok?"PASS ":"FAIL ")<<mode<<'\n';failed+=!ok;
  }

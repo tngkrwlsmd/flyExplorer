@@ -4235,12 +4235,14 @@ namespace winrt::FlyExplorer::implementation
                 const bool shift=(::GetKeyState(VK_SHIFT)&0x8000)!=0;
                 const bool alt=(::GetKeyState(VK_MENU)&0x8000)!=0;
                 if(control||shift)return;
-                // Consume a late Enter even for a discarded row so it
-                // cannot bubble to the ListView and open its new selection.
-                args.Handled(true);
                 const auto ui=weak.get();
                 if(!ui||ui->mClosing)return;
                 auto view=side==0?ui->LeftFiles():ui->RightFiles();
+                // Leave foreign or editor input to its owner. For events
+                // still owned by this list, consume even a discarded row's
+                // Enter so it cannot open the list's new selection.
+                if(!ui->FileListOwnsShortcutInput(view,args))return;
+                args.Handled(true);
                 std::uint32_t currentIndex=0;
                 if(!view.Items().IndexOf(sender,currentIndex))return;
                 if(alt){
