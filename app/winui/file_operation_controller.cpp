@@ -395,12 +395,14 @@ FileOperationController::StartStatus FileOperationController::launchTransfer(
 
 FileOperationController::TransferDisposition
 FileOperationController::acceptTransfer(
-    TransferCompletion const& completion,Context const& liveContext)
+    TransferCompletion& completion,Context const& liveContext)
 {
     std::lock_guard<std::mutex> lock(state_->mutex);
-    if(state_->closing||completion.ticket!=state_->epoch||
+    if(state_->closing||!state_->busy||!state_->progress||
+       completion.ticket!=state_->epoch||
        state_->restoreInFlight)
         return TransferDisposition::Ignored;
+    const bool cancelRequested=state_->progress->cancel.load();
     state_->busy=false;
     state_->progress.reset();
 
@@ -415,6 +417,13 @@ FileOperationController::acceptTransfer(
        completion.request.collision==fxfile::shelltransfer::Collision::Reject&&
        !completion.report.collisions.empty()&&
        completion.request.kind!=fxfile::shelltransfer::Kind::Recycle){
+        if(cancelRequested){
+            // The rejected preflight performed no transfer. A cancellation
+            // while its reply was queued must not reopen the dialog.
+            completion.report.aborted=true;
+            completion.report.error=ERROR_CANCELLED;
+            return TransferDisposition::Failed;
+        }
         if(!sameTransferConfirmationContext(completion.context,liveContext))
             return TransferDisposition::StaleContext;
         if(state_->confirmationSerial==

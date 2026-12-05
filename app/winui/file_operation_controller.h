@@ -132,7 +132,7 @@ public:
         std::uint64_t expectedToken,Context liveContext,Post post,
         TransferCallback completion,std::size_t& skipped);
     TransferDisposition acceptTransfer(
-        TransferCompletion const& completion,Context const& liveContext);
+        TransferCompletion& completion,Context const& liveContext);
 
     StartStatus startFileCommand(
         fxfile::filecommand::Request request,Context context,

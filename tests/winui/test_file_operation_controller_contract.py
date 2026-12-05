@@ -471,7 +471,7 @@ class FileOperationContracts(unittest.TestCase):
             "payload.paths.size()>MaxItems",
             "CompareStringOrdinal",
             "return ERROR_NOT_SUPPORTED;",
-            "if(answer==ERROR_SUCCESS)answer=::GetLastError();",
+            "return answer==ERROR_SUCCESS?ERROR_WRITE_FAULT:answer;",
         ):
             self.assertIn(token, body)
         for forbidden in ("winrt::", "CWnd"):
