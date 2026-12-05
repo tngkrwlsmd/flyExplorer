@@ -88,7 +88,8 @@ SessionCoordinator::CaptureResult SessionCoordinator::capture(
                 auto const& pane=state.model.panes[side];
                 auto& target=saved.panes[side];
                 target.selected=static_cast<std::uint32_t>(pane.active);
-                if(state.tabSortModes[side].size()!=pane.tabs.size()){
+                if(state.tabSortModes[side].size()!=pane.tabs.size()||
+                   state.tabViewModes[side].size()!=pane.tabs.size()){
                     result.error=CaptureError::InvalidSession;
                     return result;
                 }
@@ -111,6 +112,9 @@ SessionCoordinator::CaptureResult SessionCoordinator::capture(
                     tab.sort=static_cast<std::uint32_t>(
                         i==pane.active?state.fileLists[side].sortMode:
                         state.tabSortModes[side][i]);
+                    tab.view=static_cast<std::uint32_t>(
+                        i==pane.active?state.fileLists[side].viewMode:
+                        state.tabViewModes[side][i]);
                     tab.path=i<pane.filesystemPaths.size()?
                         pane.filesystemPaths[i]:L"";
                     if(tab.path.empty())
@@ -242,6 +246,7 @@ bool SessionCoordinator::load(
                             fxfile::uisession::PaneTab tab{};
                             tab.path=path;
                             tab.sort=legacy.panes[side].sort;
+                            tab.view=legacy.panes[side].view;
                             legacy.panes[side].tabs.push_back(std::move(tab));
                         }
                     }
@@ -274,17 +279,16 @@ bool SessionCoordinator::load(
                     }
                     for(int side=0;ok&&side<2;++side){
                         state.tabSortModes[side].clear();
-                        for(auto const& savedTab:source.panes[side].tabs)
+                        state.tabViewModes[side].clear();
+                        for(auto const& savedTab:source.panes[side].tabs){
                             state.tabSortModes[side].push_back(static_cast<int>(savedTab.sort));
+                            state.tabViewModes[side].push_back(
+                                static_cast<fxfile::previewlist::FileViewMode>(savedTab.view));
+                        }
                         state.fileLists[side].sortMode=
                             state.tabSortModes[side][source.panes[side].selected];
                         state.fileLists[side].viewMode=
-                            static_cast<fxfile::previewlist::FileViewMode>(
-                                source.panes[side].view);
-                        // No format change in the runtime slice. A restored
-                        // pane's legacy view initializes each of its tabs.
-                        state.tabViewModes[side].assign(
-                            counts[side],state.fileLists[side].viewMode);
+                            state.tabViewModes[side][source.panes[side].selected];
                         // Keep the legacy session format readable, but
                         // restore an editable width in today's control range.
                         state.fileLists[side].nameColumnWidth=

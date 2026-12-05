@@ -125,7 +125,7 @@ def run(*,win,element,safe_click,focus,eventually,
     original=profile.read_bytes()
     assert original.startswith(b"FXSESS23")
     if f01d:
-        assert original[8]==3, "F01-D expects private session schema v3"
+        assert original[8:12]==b"\x05\x00\x00\x00", "F01-D expects private session schema v5"
     print("REAL_M23_EXPLICIT_KOREAN_PRIVATE_SESSION_SAVE_WITH_REAL_TABS",True,flush=True)
     # Restart this EXACT owned private-preview binary and explicitly permit
     # the synthetic initial folder override for testing auto restore.

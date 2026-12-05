@@ -124,7 +124,7 @@ class FileDisplayOptionsContract(unittest.TestCase):
                        "listDisplay_(1)", "listDisplay_(2)", "listDisplay_(3)"):
             self.assertIn(needle,toolbar)
 
-    def test_display_options_opt_in_private_session_v4(self):
+    def test_display_options_opt_in_private_session_v5(self):
         session=body("src/base/ui_session.h")
         serial=body("src/base/ui_session.cpp")
         coordinator=body("app/winui/session_coordinator.cpp")
@@ -135,13 +135,13 @@ class FileDisplayOptionsContract(unittest.TestCase):
             self.assertIn(f"target.{field}=state.fileLists[side].{field};",
                           coordinator)
             self.assertIn(f"source.panes[side].{field};",coordinator)
-        for expected in ("encodeV4(", "decodeV2(", "decodeV3(", "decodeV4(",
+        for expected in ("encodeV5(", "decodeV2(", "decodeV3(", "decodeV4(", "decodeV5(",
                          "if(version==3)return decodeV3",
                          "flags&~DisplayMask", "displayFlags(pane)"):
             self.assertIn(expected,serial)
         self.assertIn("legacy_v2_display_options_default_without_data_loss",fixture)
-        self.assertIn("reject_unknown_v4_display_flag_with_valid_checksum",fixture)
-        self.assertIn("f01_v4_flags_distinct_between_window_tabs_and_panes",fixture)
+        self.assertIn("reject_unknown_v5_display_flag_with_valid_checksum",fixture)
+        self.assertIn("f01_v5_flags_distinct_between_window_tabs_and_panes",fixture)
         self.assertIn("if(!mSessionCoordinator.autoRestoreAllowed())return;",
                       body("app/winui/m23_session.cpp"))
         toggler=body("app/winui/MainWindow.xaml.cpp").split(
@@ -155,7 +155,7 @@ class FileDisplayOptionsContract(unittest.TestCase):
         self.assertIn('F01D_REAL_RESTART_TWO_PANES_ALL_FOUR_VIEW_FLAGS=PASS',fixture)
         self.assertIn('expected=(1,1,0,1)',fixture)
         self.assertIn('expected=(0,1,0,0)',fixture)
-        self.assertIn('original[8]==3',fixture)
+        self.assertIn(r'original[8:12]==b"\x05\x00\x00\x00"',fixture)
         self.assertIn('child_window.child_window(auto_id="LeftFiles").click_input()',fixture)
         self.assertIn('owner.value==pid',fixture)
 

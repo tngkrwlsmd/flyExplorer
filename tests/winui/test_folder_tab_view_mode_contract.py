@@ -53,13 +53,11 @@ class FolderTabViewMode(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertIn(marker, run.stdout)
 
-    def test_v4_restore_seeds_all_tabs_and_f14_is_not_reset(self):
+    def test_restore_projects_selected_view_and_f14_is_not_reset(self):
         coordinator = (ROOT / "app/winui/session_coordinator.cpp").read_text(encoding="utf-8")
-        start = coordinator.index("source.panes[side].view);")
-        self.assertIn(
-            "state.tabViewModes[side].assign(\n"
-            "                            counts[side],state.fileLists[side].viewMode);",
-            coordinator[start:],
-        )
+        self.assertIn("i==pane.active?state.fileLists[side].viewMode:", coordinator)
+        self.assertIn("state.tabViewModes[side][i]);", coordinator)
+        self.assertIn("static_cast<fxfile::previewlist::FileViewMode>(savedTab.view)", coordinator)
+        self.assertIn("state.tabViewModes[side][source.panes[side].selected];", coordinator)
         main = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
         self.assertIn("!restoring&&mFolderViews.lookup(path,remembered)", main)

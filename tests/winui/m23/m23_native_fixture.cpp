@@ -126,8 +126,8 @@ int wmain(int argc,wchar_t**argv){
  window1.panes[0].showFileExtensions=false;
  window1.panes[0].showHiddenItems=true;
  window1.panes[1].showFileExtensions=false;
- window1.panes[0].tabs.push_back({left.native(),{},{right.native()},1});
- window1.panes[0].tabs.push_back({right.native(),{left.native()},{},6});
+ window1.panes[0].tabs.push_back({left.native(),{},{right.native()},1,3});
+ window1.panes[0].tabs.push_back({right.native(),{left.native()},{},6,4});
  window1.panes[1].tabs.push_back({right.native(),{left.native()},{}});
  auto window2=window1;window2.split=false;window2.activeSide=0;window2.splitPermille=430;
  window2.panes[0].view=2;window2.panes[0].sort=7;
@@ -137,46 +137,57 @@ int wmain(int argc,wchar_t**argv){
  window2.panes[0].showHiddenItems=false;
  window2.panes[0].tabs[0].path=right.native();
  window2.panes[0].tabs[0].sort=7;
+ window2.panes[0].tabs[0].view=2;
  window2.panes[1].tabs[0].path=left.native();
  multi.windowTabs={window1,window2};
  check(uisession::valid(multi),"v7_multi_window_session_valid");
- check(uisession::save(multi),"v7_multi_window_session_save_v4");
- uisession::Session restoredV4{};
- check(uisession::load(restoredV4)&&restoredV4.windowTabs.size()==2&&
-       restoredV4.activeWindow==1&&restoredV4.windowTabs[0].activeSide==1&&
-       restoredV4.windowTabs[0].panes[0].view==3&&
-       restoredV4.windowTabs[1].split==false&&
-       restoredV4.windowTabs[1].panes[0].sort==7&&
-       restoredV4.windowTabs[0].panes[0].tabs[0].forward.size()==1,
+ check(uisession::save(multi),"v7_multi_window_session_save_v5");
+ uisession::Session restoredV5{};
+ check(uisession::load(restoredV5)&&restoredV5.windowTabs.size()==2&&
+       restoredV5.activeWindow==1&&restoredV5.windowTabs[0].activeSide==1&&
+       restoredV5.windowTabs[0].panes[0].view==3&&
+       restoredV5.windowTabs[1].split==false&&
+       restoredV5.windowTabs[1].panes[0].sort==7&&
+       restoredV5.windowTabs[0].panes[0].tabs[0].forward.size()==1,
        "v7_multi_window_session_roundtrip_history_view_sort_split");
- check(restoredV4.windowTabs.size()==2&&
-       restoredV4.windowTabs[0].panes[0].showSelectionCheckboxes&&
-       restoredV4.windowTabs[0].panes[0].compactRows&&
-       !restoredV4.windowTabs[0].panes[0].showFileExtensions&&
-       restoredV4.windowTabs[0].panes[0].showHiddenItems&&
-       !restoredV4.windowTabs[0].panes[1].showFileExtensions&&
-       !restoredV4.windowTabs[1].panes[0].showSelectionCheckboxes&&
-       !restoredV4.windowTabs[1].panes[0].compactRows&&
-       restoredV4.windowTabs[1].panes[0].showFileExtensions&&
-       !restoredV4.windowTabs[1].panes[0].showHiddenItems,
-       "f01_v4_flags_distinct_between_window_tabs_and_panes");
- check(restoredV4.windowTabs.size()==2&&
-       restoredV4.windowTabs[0].panes[0].tabs.size()==2&&
-       restoredV4.windowTabs[0].panes[0].tabs[0].sort==1&&
-       restoredV4.windowTabs[0].panes[0].tabs[1].sort==6&&
-       restoredV4.windowTabs[1].panes[0].tabs[0].sort==7&&
-       restoredV4.windowTabs[1].panes[0].tabs[1].sort==6,
-       "v4_preserves_distinct_folder_tab_sorts_across_windows");
- // Reject unknown v4 flags even with a correct checksum.
+ check(restoredV5.windowTabs.size()==2&&
+       restoredV5.windowTabs[0].panes[0].showSelectionCheckboxes&&
+       restoredV5.windowTabs[0].panes[0].compactRows&&
+       !restoredV5.windowTabs[0].panes[0].showFileExtensions&&
+       restoredV5.windowTabs[0].panes[0].showHiddenItems&&
+       !restoredV5.windowTabs[0].panes[1].showFileExtensions&&
+       !restoredV5.windowTabs[1].panes[0].showSelectionCheckboxes&&
+       !restoredV5.windowTabs[1].panes[0].compactRows&&
+       restoredV5.windowTabs[1].panes[0].showFileExtensions&&
+       !restoredV5.windowTabs[1].panes[0].showHiddenItems,
+       "f01_v5_flags_distinct_between_window_tabs_and_panes");
+ check(restoredV5.windowTabs.size()==2&&
+       restoredV5.windowTabs[0].panes[0].tabs.size()==2&&
+       restoredV5.windowTabs[0].panes[0].tabs[0].sort==1&&
+       restoredV5.windowTabs[0].panes[0].tabs[1].sort==6&&
+       restoredV5.windowTabs[1].panes[0].tabs[0].sort==7&&
+       restoredV5.windowTabs[1].panes[0].tabs[1].sort==6,
+       "v5_preserves_distinct_folder_tab_sorts_across_windows");
+ check(restoredV5.windowTabs.size()==2&&
+       restoredV5.windowTabs[0].panes[0].tabs.size()==2&&
+       restoredV5.windowTabs[0].panes[0].tabs[0].view==3&&
+       restoredV5.windowTabs[0].panes[0].tabs[1].view==4&&
+       restoredV5.windowTabs[1].panes[0].tabs[0].view==2&&
+       restoredV5.windowTabs[1].panes[0].tabs[1].view==4,
+       "v5_preserves_folder_tab_views_across_windows");
+ auto conflict=multi;
+ conflict.windowTabs[0].panes[0].tabs[0].view=6;
+ check(!uisession::save(conflict),"reject_v5_selected_view_conflict_before_writing");
+ // Reject unknown v5 flags even with a correct checksum.
  std::ifstream saved(uisession::privatePath(),std::ios::binary);
  std::vector<unsigned char> savedBytes{
      std::istreambuf_iterator<char>(saved),std::istreambuf_iterator<char>()};
  saved.close();
- check(savedBytes.size()>64&&savedBytes[8]==4u,
-       "f01_private_session_v4_wire_written");
+ check(savedBytes.size()>64&&savedBytes[8]==5u,
+       "f01_private_session_v5_wire_written");
  if(savedBytes.size()>64){
   auto bad=savedBytes;
-  // magic=8, v4 common header=20, window header=12, pane fields=16.
+  // magic=8, v5 common header=20, window header=12, pane fields=16.
   bad[56]|=0x10u;
   std::uint32_t sum=2166136261u;
   for(std::size_t i=0;i<bad.size()-4;++i)sum=(sum^bad[i])*16777619u;
@@ -189,10 +200,10 @@ int wmain(int argc,wchar_t**argv){
   }
   uisession::Session invalidFlags{};
   check(!uisession::load(invalidFlags),
-        "reject_unknown_v4_display_flag_with_valid_checksum");
+        "reject_unknown_v5_display_flag_with_valid_checksum");
  }
  // Compose actual legacy wire versions, independent of the current writer.
- for(std::uint32_t version:{2u,3u}){
+ for(std::uint32_t version:{2u,3u,4u}){
   std::vector<unsigned char> older{'F','X','S','E','S','S','2','3'};
   auto put32=[&](std::uint32_t n){
    for(int j=0;j<4;++j)older.push_back(
@@ -206,11 +217,12 @@ int wmain(int argc,wchar_t**argv){
   put32(version);put32(1280);put32(820);put32(0);put32(1);
   put32(1);put32(500);put32(0);
   for(unsigned side=0;side<2;++side){
-   put32(side?0:1);put32(side?6:3);put32(0);put32(176);
-   if(version==3)put32(side?4:11);
+   put32(side?0:1);put32(side?6:3);put32(side?3:4);put32(176);
+   if(version>=3)put32(side?4:11);
    put32(side?1:2);
    for(unsigned tab=0;tab<(side?1u:2u);++tab){
     putPath(side||tab?right.native():left.native());
+    if(version==4)put32(side?6:tab?7:3);
     put32(1);putPath(right.native());
     put32(1);putPath(left.native());
    }
@@ -232,24 +244,32 @@ int wmain(int argc,wchar_t**argv){
         legacy.windowTabs[0].panes[0].tabs[0].back==std::vector<std::wstring>{right.native()}&&
         legacy.windowTabs[0].panes[0].tabs[1].forward==std::vector<std::wstring>{left.native()},
         version==2?"legacy_v2_paths_selection_history_preserved":
-                   "legacy_v3_paths_selection_history_preserved");
+                   version==3?"legacy_v3_paths_selection_history_preserved":
+                              "legacy_v4_paths_selection_history_preserved");
   check(loaded&&legacy.windowTabs[0].panes[0].tabs.size()==2&&
         legacy.windowTabs[0].panes[0].tabs[0].sort==3&&
-        legacy.windowTabs[0].panes[0].tabs[1].sort==3&&
+        legacy.windowTabs[0].panes[0].tabs[1].sort==(version==4?7u:3u)&&
         legacy.windowTabs[0].panes[1].tabs[0].sort==6,
         version==2?"legacy_v2_all_tabs_inherit_pane_sort":
-                   "legacy_v3_all_tabs_inherit_pane_sort");
+                   version==3?"legacy_v3_all_tabs_inherit_pane_sort":
+                              "legacy_v4_keeps_tab_sort");
   check(loaded&&
-        legacy.windowTabs[0].panes[0].showSelectionCheckboxes==(version==3)&&
-        legacy.windowTabs[0].panes[0].compactRows==(version==3)&&
+        legacy.windowTabs[0].panes[0].showSelectionCheckboxes==(version>=3)&&
+        legacy.windowTabs[0].panes[0].compactRows==(version>=3)&&
         legacy.windowTabs[0].panes[0].showFileExtensions==(version==2)&&
-        legacy.windowTabs[0].panes[0].showHiddenItems==(version==3)&&
+        legacy.windowTabs[0].panes[0].showHiddenItems==(version>=3)&&
         legacy.windowTabs[0].panes[1].showFileExtensions,
         version==2?"legacy_v2_display_options_default_without_data_loss":
-                   "legacy_v3_display_options_preserved");
+                   version==3?"legacy_v3_display_options_preserved":
+                              "legacy_v4_display_options_preserved");
+  check(loaded&&legacy.windowTabs[0].panes[0].tabs.size()==2&&
+        legacy.windowTabs[0].panes[0].tabs[0].view==4&&
+        legacy.windowTabs[0].panes[0].tabs[1].view==4&&
+        legacy.windowTabs[0].panes[1].tabs[0].view==3,
+        "legacy_v2_to_v4_tabs_inherit_pane_view");
  }
  check(uisession::save(multi),
-       "restore_v4_owned_private_profile_after_legacy_tests");
+       "restore_v5_owned_private_profile_after_legacy_tests");
 
  auto rejectedSession=session;
  rejectedSession.width=10;

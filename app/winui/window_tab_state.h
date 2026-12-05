@@ -16,11 +16,11 @@ struct WindowTabState final {
     // mode is projected here from the active folder tab.
     std::array<fxfile::previewlist::PaneState,2> fileLists{};
     // The active PaneTab sort is fileLists[side].sortMode; inactive PaneTab
-    // sorts remain here until the next folder-tab transition or v4 save.
+    // sorts remain here until the next folder-tab transition or private session save.
     std::array<std::vector<int>,2> tabSortModes{{std::vector<int>{0},std::vector<int>{0}}};
-    // B22 runtime slice: inactive folder tabs keep their own mode. The
-    // active entry is refreshed from fileLists when leaving that tab;
-    // legacy session restore seeds every folder tab from the pane value.
+    // B22: inactive folder tabs keep their own mode. The active entry
+    // is refreshed from fileLists when leaving that tab; session v5
+    // captures the live value of the active tab directly.
     using ViewMode=fxfile::previewlist::FileViewMode;
     std::array<std::vector<ViewMode>,2> tabViewModes{{
         std::vector<ViewMode>{ViewMode::Details},

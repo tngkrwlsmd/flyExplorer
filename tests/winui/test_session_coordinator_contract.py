@@ -61,7 +61,8 @@ class SessionCoordinatorContract(unittest.TestCase):
             self.assertEqual(built.returncode,0,built.stdout+built.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),10,ran.stdout)
+            self.assertEqual(ran.stdout.count("PASS "),11,ran.stdout)
+            self.assertIn("PASS per-tab restoration projects the selected view into each pane",ran.stdout)
 
     def test_split_layout_never_persists_stale_grid_measurements(self):
         compiler=shutil.which("g++")
@@ -371,6 +372,7 @@ int main(){
         self.assertIn("if(version==2)return decodeV2",session_cpp)
         self.assertIn("if(version==3)return decodeV3",session_cpp)
         self.assertIn("if(version==4)return decodeV4",session_cpp)
+        self.assertIn("if(version==5)return decodeV5",session_cpp)
         for path in (ROOT/"src"/"base").glob("ui_session.*"):
             body=read(path)
             self.assertNotIn("Microsoft::UI::Xaml",body)
@@ -391,7 +393,8 @@ int main(){
                       "if(version==1)return decodeV1",
                       "if(version==2)return decodeV2",
                       "if(version==3)return decodeV3",
-                      "if(version==4)return decodeV4"):
+                      "if(version==4)return decodeV4",
+                      "if(version==5)return decodeV5"):
             self.assertIn(token,body)
         self.assertIn("winui-session-v1.bin",body)
         self.assertIn("MOVEFILE_WRITE_THROUGH",body)

@@ -90,8 +90,9 @@ bool validLegacy(Session const& value){
 bool validPane(PaneState const& pane){
  if(pane.tabs.empty()||pane.tabs.size()>MaxPaneTabs||pane.selected>=pane.tabs.size()||
     pane.sort>7||pane.view>7||pane.nameColumnWidth<80||pane.nameColumnWidth>600)return false;
+ if(pane.tabs[pane.selected].view!=pane.view)return false;
  for(auto const& tab:pane.tabs){
-  if(tab.sort>7||!allowed(tab.path)||tab.back.size()>MaxHistory||tab.forward.size()>MaxHistory)return false;
+  if(tab.sort>7||tab.view>7||!allowed(tab.path)||tab.back.size()>MaxHistory||tab.forward.size()>MaxHistory)return false;
   for(auto const& p:tab.back)if(!allowed(p))return false;
   for(auto const& p:tab.forward)if(!allowed(p))return false;
  }
@@ -120,10 +121,10 @@ bool encodeLegacy(Session const& state,std::vector<unsigned char>& bytes){
  if(bytes.size()+4>MaxSize)return false;
  u32(bytes,checksum(bytes,bytes.size()));return true;
 }
-bool encodeV4(Session const& state,std::vector<unsigned char>& bytes){
+bool encodeV5(Session const& state,std::vector<unsigned char>& bytes){
  if(!validV2(state))return false;
  bytes.assign(std::begin(Magic),std::end(Magic));
- for(auto item:{4u,state.width,state.height,state.activeWindow,
+ for(auto item:{5u,state.width,state.height,state.activeWindow,
                 static_cast<std::uint32_t>(state.windowTabs.size())})u32(bytes,item);
  for(auto const& window:state.windowTabs){
   u32(bytes,window.split?1u:0u);u32(bytes,window.splitPermille);u32(bytes,window.activeSide);
@@ -133,6 +134,7 @@ bool encodeV4(Session const& state,std::vector<unsigned char>& bytes){
    for(auto const& tab:pane.tabs){
     putString(bytes,tab.path);
     u32(bytes,tab.sort);
+    u32(bytes,tab.view);
     u32(bytes,static_cast<std::uint32_t>(tab.back.size()));
     for(auto const& p:tab.back)putString(bytes,p);
     u32(bytes,static_cast<std::uint32_t>(tab.forward.size()));
@@ -161,7 +163,7 @@ bool decodeV1(std::vector<unsigned char> const& bytes,size_t pos,Session& out){
  out=std::move(value);return true;
 }
 bool decodeWindowTabs(std::vector<unsigned char> const& bytes,size_t pos,
-                      Session& out,bool hasDisplayFlags,bool hasTabSort){
+                      Session& out,bool hasDisplayFlags,bool hasTabSort,bool hasTabView){
  Session value{};std::uint32_t count=0;
  if(!read32(bytes,pos,value.width)||!read32(bytes,pos,value.height)||
     !read32(bytes,pos,value.activeWindow)||!read32(bytes,pos,count)||
@@ -189,6 +191,9 @@ bool decodeWindowTabs(std::vector<unsigned char> const& bytes,size_t pos,
     if(hasTabSort){
      if(!read32(bytes,pos,tab.sort)||tab.sort>7)return false;
     }else tab.sort=pane.sort; // Read v2/v3 as legacy shared sort.
+    if(hasTabView){
+     if(!read32(bytes,pos,tab.view)||tab.view>7)return false;
+    }else tab.view=pane.view; // Read v2/v3/v4 as legacy shared view.
     if(!read32(bytes,pos,n)||n>MaxHistory)return false;
     for(std::uint32_t j=0;j<n;++j){std::wstring p;if(!getString(bytes,pos,p))return false;tab.back.push_back(std::move(p));}
     if(!read32(bytes,pos,n)||n>MaxHistory)return false;
@@ -202,13 +207,16 @@ bool decodeWindowTabs(std::vector<unsigned char> const& bytes,size_t pos,
  out=std::move(value);return true;
 }
 bool decodeV2(std::vector<unsigned char> const& bytes,size_t pos,Session& out){
- return decodeWindowTabs(bytes,pos,out,false,false);
+ return decodeWindowTabs(bytes,pos,out,false,false,false);
 }
 bool decodeV3(std::vector<unsigned char> const& bytes,size_t pos,Session& out){
- return decodeWindowTabs(bytes,pos,out,true,false);
+ return decodeWindowTabs(bytes,pos,out,true,false,false);
 }
 bool decodeV4(std::vector<unsigned char> const& bytes,size_t pos,Session& out){
- return decodeWindowTabs(bytes,pos,out,true,true);
+ return decodeWindowTabs(bytes,pos,out,true,true,false);
+}
+bool decodeV5(std::vector<unsigned char> const& bytes,size_t pos,Session& out){
+ return decodeWindowTabs(bytes,pos,out,true,true,true);
 }
 }
 std::wstring privatePath(){auto const dir=folder();return dir.empty()?L"":dir+L"\\winui-session-v1.bin";}
@@ -216,7 +224,7 @@ bool valid(Session const& value) noexcept{try{return value.windowTabs.empty()?va
 bool save(Session const& state) noexcept{
  try{
   std::vector<unsigned char> bytes{};
-  if(!(state.windowTabs.empty()?encodeLegacy(state,bytes):encodeV4(state,bytes)))return false;
+  if(!(state.windowTabs.empty()?encodeLegacy(state,bytes):encodeV5(state,bytes)))return false;
   const auto dir=folder();if(dir.empty()||dir.size()>MAX_PATH-45)return false;
   if(!::CreateDirectoryW(dir.c_str(),nullptr)&&::GetLastError()!=ERROR_ALREADY_EXISTS)return false;
   auto attr=::GetFileAttributesW(dir.c_str());
@@ -247,6 +255,7 @@ bool load(Session& out) noexcept{
   if(version==2)return decodeV2(bytes,pos,out);
   if(version==3)return decodeV3(bytes,pos,out);
   if(version==4)return decodeV4(bytes,pos,out);
+  if(version==5)return decodeV5(bytes,pos,out);
   return false;
  }catch(...){return false;}
 }

@@ -1,8 +1,8 @@
-"""Owned live B22 folder-tab view switch; does not save or restore a session."""
+"""Owned B22 folder-tab view switching and optional isolated relaunch."""
 from pathlib import Path
 
 
-def run(*, win, element, safe_click, eventually, left, owned_pid):
+def run(*, win, element, safe_click, eventually, left, owned_pid, restart=None):
     from pywinauto import Desktop
     from pywinauto.uia_defines import NoPatternInterfaceError
 
@@ -68,8 +68,8 @@ def run(*, win, element, safe_click, eventually, left, owned_pid):
                 safe_click(item)
         check_view(details, "B22 view command did not update the file list")
 
-    def same_owned_folder_rows():
-        files = owned_element("LeftFiles")
+    def same_owned_folder_rows(side="LeftFiles"):
+        files = owned_element(side)
         return any("readme.txt" in owned_peer(row).window_text()
                    for row in files.descendants(control_type="ListItem"))
 
@@ -95,6 +95,96 @@ def run(*, win, element, safe_click, eventually, left, owned_pid):
     select_tab(1)
     check_view(False, "B22 tab B lost large icons after revisiting A")
     print("B22_SAME_PANE_FOLDER_TAB_DISTINCT_VIEW=PASS", flush=True)
+
+    if restart is not None:
+        import ctypes
+        from ctypes import wintypes
+        import subprocess
+        import psutil
+
+        process, parent_args, localdata, env, exe = restart
+        exe = Path(exe).resolve()
+        profile = localdata / "flyExplorer" / "winui-session-v1.bin"
+        assert Path(env["LOCALAPPDATA"]).resolve() == localdata.resolve()
+        assert Path(left).resolve().parent == localdata.resolve().parent
+        assert not profile.exists(), "B22 expected an unused owned session profile"
+        eventually(lambda: same_owned_folder_rows("RightFiles"),
+                   "B22 right pane has no owned folder to save", 12)
+        invoke("WorkspacePanelButton")
+        eventually(lambda: visible("SaveSessionButton"),
+                   "B22 owned save command not exposed", 8)
+        invoke("SaveSessionButton")
+        eventually(lambda: profile.is_file() and profile.stat().st_size > 64
+                   and "저장했습니다" in owned_element("StatusText").window_text(),
+                   "B22 did not save the private session", 15)
+        saved = profile.read_bytes()
+        assert saved[:12] == b"FXSESS23\x05\x00\x00\x00", "B22 expected schema v5"
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetWindowThreadProcessId.argtypes = (
+            wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+        user32.PostMessageW.argtypes = (
+            wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.PostMessageW.restype = wintypes.BOOL
+
+        def exact_process(proc, argv):
+            observed = psutil.Process(proc.pid)
+            assert Path(observed.exe()).resolve() == exe
+            assert observed.cmdline()[1:] == argv[1:]
+
+        def close_owned(proc, argv, hwnd):
+            exact_process(proc, argv)
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            assert owner.value == proc.pid, "B22 refuses to close a foreign window"
+            assert user32.PostMessageW(hwnd, 0x10, 0, 0)
+            assert proc.wait(timeout=15) == 0
+
+        # Exit the old process before reading the saved state in a new one.
+        close_owned(process, parent_args, win.wrapper_object().handle)
+        assert profile.read_bytes() == saved, "B22 session changed during shutdown"
+        child_args = [str(exe), str(left), "--m23-owned-auto-restore"]
+        child = subprocess.Popen(
+            child_args, cwd=exe.parent,
+            env={**env, "FLY_M23_OWNED_SESSION": "YES"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        child_hwnd = None
+        try:
+            def find_child():
+                assert child.poll() is None, ("B22 restarted app exited", child.returncode)
+                exact_process(child, child_args)
+                matches = [w for w in desktop.windows(process=child.pid)
+                           if "flyExplorer" in w.window_text()]
+                return matches[0] if len(matches) == 1 else None
+
+            candidate = eventually(find_child, "B22 owned restarted app did not open a window", 25)
+            child_hwnd = candidate.handle
+            win = desktop.window(handle=child_hwnd)
+            owned_pid = child.pid
+            element = lambda name: win.child_window(auto_id=name)
+            assert win.wrapper_object().element_info.process_id == child.pid
+            eventually(lambda: len(tabs()) == 2 and selected_index() == 1
+                       and owned_element("AddressBox").get_value() == address,
+                       "B22 relaunched app did not restore tab B of the same folder", 25)
+            check_view(False, "B22 did not restore tab B's icon view")
+            select_tab(0)
+            check_view(True, "B22 did not restore tab A's Details view")
+            select_tab(1)
+            check_view(False, "B22 relaunched tab B lost the restored icon view")
+            assert profile.read_bytes() == saved, "B22 automatic restore modified the session"
+        finally:
+            if child.poll() is None:
+                try:
+                    if child_hwnd is not None:
+                        close_owned(child, child_args, child_hwnd)
+                finally:
+                    if child.poll() is None:
+                        # This Popen handle is the exact owned process launched above.
+                        child.terminate()
+                        child.wait(timeout=8)
+        assert child.returncode == 0, ("B22 restarted app did not close normally", child.returncode)
+        print("B22_V5_OWNED_RELAUNCH_RESTORES_DISTINCT_TAB_VIEWS=PASS", flush=True)
+        return
 
     invoke("CloseTabButton")
     eventually(lambda: len(tabs()) == 1 and selected_index() == 0,

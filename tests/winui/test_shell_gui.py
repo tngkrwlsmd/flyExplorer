@@ -608,11 +608,15 @@ try:
                   base=base,owned=owned,left=left,right=right)
   print("F01_INTERACTION_FOCUSED_GUI_PASS",True,flush=True)
   raise SystemExit(0)
- if os.environ.get("FLY_B22_FOLDER_TAB_VIEW_ONLY")=="YES":
+ b22_restart=os.environ.get("FLY_B22_FOLDER_TAB_RESTART_ONLY")=="YES"
+ if b22_restart or os.environ.get("FLY_B22_FOLDER_TAB_VIEW_ONLY")=="YES":
   from test_b22_folder_tab_view_gui import run as b22_folder_tab_view
   b22_folder_tab_view(win=win,element=element,safe_click=safe_click,
-                      eventually=eventually,left=left,owned_pid=p.pid)
-  print("B22_FOLDER_TAB_VIEW_FOCUSED_GUI_PASS=True",flush=True)
+                      eventually=eventually,left=left,owned_pid=p.pid,
+                      restart=(p,args,localdata,env,EXE) if b22_restart else None)
+  marker=("B22_FOLDER_TAB_RESTART_FOCUSED_GUI_PASS=True" if b22_restart
+          else "B22_FOLDER_TAB_VIEW_FOCUSED_GUI_PASS=True")
+  print(marker,flush=True)
   raise SystemExit(0)
  if os.environ.get("FLY_V7_WINDOW_TABS_ONLY")=="YES":
   from test_v7_window_tabs_gui import run as v7_tabs_run

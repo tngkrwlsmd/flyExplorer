@@ -226,5 +226,29 @@ int main(){
         check(t.restoreFailed&&t.shown==L"open folder"&&disk.has_value(),
               "one missing saved folder leaves the current workspace and saved data intact");
     }
+    {
+        Test t;
+        auto& panes=disk->windowTabs[0].panes;
+        panes[0].tabs.push_back(panes[0].tabs.front());
+        panes[0].tabs[0].view=2;
+        panes[0].tabs[1].view=5;
+        panes[0].selected=1;
+        panes[0].view=5;
+        panes[1].tabs[0].view=4;
+        panes[1].view=4;
+        bool matched=false;
+        if(!t.controller.load(1,Test::post,[&](auto payload){
+            if(!payload||payload->states.size()!=1)return;
+            auto const& state=payload->states[0];
+            matched=state.tabViewModes[0].size()==2&&
+                    state.tabViewModes[1].size()==1&&
+                    static_cast<unsigned>(state.tabViewModes[0][0])==2&&
+                    static_cast<unsigned>(state.tabViewModes[0][1])==5&&
+                    static_cast<unsigned>(state.fileLists[0].viewMode)==5&&
+                    static_cast<unsigned>(state.fileLists[1].viewMode)==4;
+        }))return 2;
+        runFirst();
+        check(matched,"per-tab restoration projects the selected view into each pane");
+    }
     return failed!=0;
 }
