@@ -19,12 +19,16 @@ class R12aDetailsViewEntry(unittest.TestCase):
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         source = read("app/winui/FileToolbar.xaml.cpp")
-        start = source.index("void FileToolbar::ChooseView(")
+        start = source.find("bool FileToolbar::OwnsOpenViewMenu(")
+        if start < 0:
+            start = source.index("void FileToolbar::ChooseView(")
         end = source.index("void FileToolbar::BeginNameEdit(", start)
+        display = source[source.index("void FileToolbar::OnViewFileExtensions("):
+                         source.index("void FileToolbar::OnViewGroupByType(")]
         fixture = Path(__file__).with_name("native_view_menu_owner.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-view-menu-owner-") as folder:
             tmp = Path(folder)
-            (tmp / "view-menu-owner.inc").write_text(source[start:end], encoding="utf-8")
+            (tmp / "view-menu-owner.inc").write_text(source[start:end] + display, encoding="utf-8")
             exe = tmp / "probe.exe"
             result = subprocess.run([compiler, "-std=c++20", "-I", str(tmp),
                                      str(fixture), "-o", str(exe)], text=True,
@@ -32,7 +36,7 @@ class R12aDetailsViewEntry(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 9)
+            self.assertEqual(result.stdout.count("PASS "), 21)
 
     def test_toolbar_reuses_existing_details_pane_and_all_view_modes(self):
         xaml=read("app/winui/FileToolbar.xaml")

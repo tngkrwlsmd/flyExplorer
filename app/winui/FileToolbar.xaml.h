@@ -74,6 +74,7 @@ struct FileToolbar : FileToolbarT<FileToolbar> {
  void OnSortChanged(IInspectable const&,Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
 private:
  void ChooseSort(int index);
+ bool OwnsOpenViewMenu();
  void ChooseView(int index);
  std::function<void(int)> action_;
  std::function<std::optional<std::uint64_t>()> fileInfoPaneContext_;
