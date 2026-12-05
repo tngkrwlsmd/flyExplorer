@@ -663,7 +663,7 @@ int main(){
  acceptedWithNotice.QueuePidl(1,{true},NavigationAction::Open);
  check(acceptedWithNotice.mWorkspaceRestore.resets[1]==1&&
        acceptedWithNotice.mWorkspaceRestore.resets[0]==0&&
-       acceptedWithNotice.tab.fileOperationNotice.empty(),
+       acceptedWithNotice.tab.fileOperationNotice==L"partial operation",
        "accepted navigation replaces only its own workspace recovery");
  MainWindow refreshWithNotice;refreshWithNotice.tab.fileOperationNotice=L"partial operation";
  refreshWithNotice.QueuePidl(0,{true},NavigationAction::Refresh);
@@ -729,7 +729,7 @@ int main(){
        "same-folder search refresh must preserve the previous file warning");
  MainWindow changedPathNotice;changedPathNotice.tab.fileOperationNotice=L"partial operation";
  changedPathNotice.QueuePath(0,L"C:/new",false);
- check(changedPathNotice.tab.fileOperationNotice.empty(),
+ check(changedPathNotice.tab.fileOperationNotice==L"partial operation",
        "accepted path change retires the previous file warning");
  MainWindow opaque;opaque.tab.textPreviewEnabled=false;opaque.QueuePath(0,L"C:/another",false);
  check(opaque.previewBody.value==L"original"&&opaque.mTextPreviewSuspendedNavigation==0,

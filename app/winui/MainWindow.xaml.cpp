@@ -1740,7 +1740,6 @@ namespace winrt::FlyExplorer::implementation
 #endif
                 id=mShellNavigation->submitParsing(
                     model,side,pane.active,std::move(path),true);
-            if(id)ActiveWindowTab().fileOperationNotice.clear();
         }
         if(side==0)TraceG01OwnedStartup(id?
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
@@ -1781,9 +1780,7 @@ namespace winrt::FlyExplorer::implementation
         }
         const auto id=mShellNavigation->submitActive(
             ActiveWindowTab().model,side,std::move(target),action);
-        // A refused navigation leaves the current workspace and its warning intact.
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh){
-            ActiveWindowTab().fileOperationNotice.clear();
             mWorkspaceRestore.reset(side);
             mFileOperations.invalidateRenameOwnerOnNavigation();
         }
@@ -2135,8 +2132,11 @@ namespace winrt::FlyExplorer::implementation
             }
             if(ownsLoadingNotice&&completed.active&&!continuation&&
                !acceptedSearchLocate&&completed.side==ActiveWindowTab().model.activePane&&
-               StatusText().Text()==L"폴더를 불러오는 중입니다.")
-                StatusText().Text(L"현재 폴더가 이미 열려 있습니다.");
+               StatusText().Text()==L"폴더를 불러오는 중입니다."){
+                auto const& prior=ActiveWindowTab().fileOperationNotice;
+                StatusText().Text(prior.empty()?
+                    hstring(L"현재 폴더가 이미 열려 있습니다."):hstring(prior));
+            }
             continueRestore();
             return;
         }
@@ -2146,9 +2146,8 @@ namespace winrt::FlyExplorer::implementation
             completed.side==ActiveWindowTab().model.activePane;
         auto showNavigationFailure=[&](wchar_t const* message){
             auto const& prior=ActiveWindowTab().fileOperationNotice;
-            // Refresh retains the folder, including an unresolved file
-            // operation warning. Show both warnings instead of hiding one.
-            if(completed.action==Action::Refresh&&!prior.empty())
+            // A failed navigation retains the folder and its operation warning.
+            if(!prior.empty())
                 StatusText().Text(hstring(prior+L" · "+message));
             else StatusText().Text(message);
         };
@@ -2350,6 +2349,9 @@ namespace winrt::FlyExplorer::implementation
             hstring activeStatus=StatusText().Text();
             const bool ownsAddress=completed.side==ActiveWindowTab().model.activePane;
             if(ownsAddress){
+                if(completed.kind==Kind::Applied&&!continuation&&!restoring&&
+                   completed.action!=Action::Refresh)
+                    ActiveWindowTab().fileOperationNotice.clear();
                 // Recovery is shared by a bounded timeout retry and the
                 // G01 broken-pipe retry: do not describe both as a delay.
                 activeStatus=completed.recovered?
@@ -2364,7 +2366,7 @@ namespace winrt::FlyExplorer::implementation
             // Navigation refresh is asynchronous and can replace the
             // file-operation warning. Reassert it after presenting the
             // touched folder; do not mistake a partial transfer for success.
-            if(completed.action==Action::Refresh&&
+            if(ownsAddress&&completed.action==Action::Refresh&&
                !ActiveWindowTab().fileOperationNotice.empty())
                 StatusText().Text(hstring(ActiveWindowTab().fileOperationNotice));
             UpdateWatch(completed.side,true);

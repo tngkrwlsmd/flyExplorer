@@ -237,7 +237,12 @@ class FileOperationContracts(unittest.TestCase):
             "StatusText().Text(hstring(ActiveWindowTab().fileOperationNotice));",
             ui
         )
-        self.assertIn("ActiveWindowTab().fileOperationNotice.clear();", ui)
+        applied=ui.split("hstring activeStatus=StatusText().Text();",1)[1].split(
+            "Refresh(activeStatus,",1)[0]
+        self.assertIn("if(ownsAddress){",applied)
+        self.assertIn("completed.kind==Kind::Applied&&!continuation&&!restoring&&",applied)
+        self.assertIn("completed.action!=Action::Refresh)",applied)
+        self.assertIn("ActiveWindowTab().fileOperationNotice.clear();",applied)
         self.assertIn("if(!state.fileOperationNotice.empty())", ui)
 
     def test_selected_row_activates_command_pane(self):

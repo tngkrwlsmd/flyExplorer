@@ -38,6 +38,7 @@ struct Window {
  void UpdateFooterSummary(){}
  void UpdateNavigationChrome(){}
  void ScheduleFileMetadata(int){}
+ void ScheduleFileDetails(int){}
  void ResumeTextPreviewAfterNavigation(std::uint64_t request){if(request==7)++previewResumes;}
  void complete(Completion completed, bool staleSearchPresentation){
   const bool continuation=completed.action==Action::Continue;
@@ -78,10 +79,10 @@ int main(){
  check({Kind::Rejected, Action::Open, 1, true,false,false,7,E_INVALIDARG},true,0,
        "invalid stale search cannot replace notice");
  auto refresh=[&](const char* name,Kind kind,int side,bool stale,bool hasNotice,
-                  bool timedOut=false){
+                  bool timedOut=false,Action action=Action::Refresh){
   Window w;
   if(hasNotice)w.tab.fileOperationNotice=L"파일 작업이 일부 실패했습니다.";
-  w.complete({kind,Action::Refresh,side,true,timedOut,false,7,E_INVALIDARG},stale);
+  w.complete({kind,action,side,true,timedOut,false,7,E_INVALIDARG},stale);
   const auto& prior=w.tab.fileOperationNotice;
   const bool silent=side!=1||stale;
   const auto failure=kind==Kind::Rejected?L"폴더 목록을 확인할 수 없어":
@@ -99,5 +100,8 @@ int main(){
  refresh("no stored warning retains normal failure",Kind::Failed,1,false,false);
  refresh("background warning never leaks",Kind::Failed,0,false,true);
  refresh("stale search rejection keeps live status",Kind::Rejected,1,true,true);
+ refresh("failed new folder keeps existing warning",Kind::Failed,1,false,true,false,Action::Open);
+ refresh("failed back navigation keeps existing warning",Kind::Failed,1,false,true,false,Action::Back);
+ refresh("rejected forward navigation keeps existing warning",Kind::Rejected,1,false,true,false,Action::Forward);
  return failed?1:0;
 }
