@@ -5814,6 +5814,7 @@ namespace winrt::FlyExplorer::implementation
         const auto windowIdentity=ActiveWindowTab().identity;
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::SelectTab,0,
                  static_cast<size_t>(view.SelectedIndex())).accepted)return;
+        mSessionCoordinator.invalidatePendingRestore();
         mFileOperations.invalidateRenameOwnerOnNavigation();
         mSearchController.invalidate();
         ResetInterruptedSearchPresentation(
@@ -5850,6 +5851,7 @@ namespace winrt::FlyExplorer::implementation
         const auto windowIdentity=ActiveWindowTab().identity;
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::SelectTab,1,
                  static_cast<size_t>(view.SelectedIndex())).accepted)return;
+        mSessionCoordinator.invalidatePendingRestore();
         mFileOperations.invalidateRenameOwnerOnNavigation();
         mSearchController.invalidate();
         ResetInterruptedSearchPresentation(

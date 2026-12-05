@@ -162,6 +162,66 @@ int main() {
         close=read(APP/"MainWindow.xaml.cpp")
         self.assertIn("mSessionCoordinator.prepareForClose();",close)
 
+    def test_accepted_folder_tab_selection_retires_late_restore_delivery(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        main=read(APP/"MainWindow.xaml.cpp")
+        coordinator=read(APP/"session_coordinator.cpp")
+        invalidate=coordinator.split("void SessionCoordinator::invalidatePendingRestore()",1)[1].split(
+            "void SessionCoordinator::prepareForClose()",1)[0]
+        code=r"""
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+using std::size_t;
+namespace fxfile::explorerui {enum class Command {SelectTab};}
+struct Restore {
+ struct State {std::atomic<unsigned> epoch{9},revision{4};} state;
+ State* state_=&state;
+ void invalidatePendingRestore()
+""" + invalidate + r"""
+};
+struct Workspace {
+ bool allow=false;
+ struct Result {bool accepted;};
+ Result dispatch(fxfile::explorerui::Command,int,size_t){return {allow};}
+};
+struct View {int SelectedIndex(){return 1;}};
+struct Window {
+ Restore mSessionCoordinator;
+ Workspace mWorkspace;
+"""
+        for side,label in enumerate(("Left","Right")):
+            handler=main.split(f"void MainWindow::On{label}TabSelectionChanged(",1)[1]
+            gate=handler.split("        if(!mWorkspace.dispatch(",1)[1].split(
+                "        mFileOperations.invalidateRenameOwnerOnNavigation();",1)[0]
+            code+=f" void choose{side}(View view){{\n        if(!mWorkspace.dispatch("+gate+" }\n"
+        code+=r"""
+};
+int main(){
+ for(int side=0;side<2;++side){
+  Window w; const auto old=w.mSessionCoordinator.state.epoch.load();
+  auto select=[&]{if(side==0)w.choose0({});else w.choose1({});};
+  select();
+  if(w.mSessionCoordinator.state.epoch.load()!=old)return 1;
+  w.mWorkspace.allow=true;select();
+  if(w.mSessionCoordinator.state.epoch.load()==old)return 2;
+  if(w.mSessionCoordinator.state.revision.load()!=4)return 3;
+ }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-session-tab-owner-") as tmp:
+            root=Path(tmp)
+            unit,exe=root/"probe.cpp",root/"probe"
+            unit.write_text(code,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"restore delivery owner case {run.returncode}")
+
     def test_save_notice_is_owned_even_when_preflight_fails(self):
         surface=read(APP/"m23_session.cpp")
         save=surface.split("void MainWindow::OnSavePrivateSession(",1)[1].split(
