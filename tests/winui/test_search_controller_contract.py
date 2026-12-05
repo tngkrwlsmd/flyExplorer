@@ -747,6 +747,7 @@ struct MainWindow {
  struct Search{int invalidations=0;void invalidate(){++invalidations;}} mSearchController;
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
  struct Restore{int resets[2]{};void reset(int side){++resets[side];}} mWorkspaceRestore;
+ struct Recent {std::uint64_t ids[2]{};void trackFolderNavigation(int side,std::uint64_t id){ids[side]=id;}} mRecentActivity;
  std::uint64_t mNavigationLoadingRequest=0;
  struct {std::uint64_t route=5;} mAddressSuggestionOwner;
  void HideAddressSuggestions(){mAddressSuggestionOwner.route=0;}
@@ -821,13 +822,13 @@ int main(){
  check(hidden.mSearchController.invalidations==1&&still(hidden),"hidden panel is untouched");
  MainWindow typed;typed.QueuePath(0,L"C:/another",false);
  check(typed.mSearchController.invalidations==1&&typed.run.value&&!typed.cancel.value&&
-       typed.nav.parsing==1,"typed active location");
+       typed.nav.parsing==1&&typed.mRecentActivity.ids[0]==88,"typed active location");
  MainWindow refused;refused.nav.id=0;refused.QueuePath(0,L"C:/another",false);
  check(refused.mSearchController.invalidations==0&&still(refused),"rejected typed location");
  MainWindow background;background.QueuePath(1,L"C:/another",false);
  check(background.mSearchController.invalidations==0&&still(background),"background path");
  MainWindow same;same.QueuePath(0,L"C:/owned",true);
- check(same.mSearchController.invalidations==0&&still(same)&&same.nav.refresh==1&&same.nav.parsing==0,
+ check(same.mSearchController.invalidations==0&&still(same)&&same.nav.refresh==1&&same.nav.parsing==0&&same.mRecentActivity.ids[0]==0,
        "locate command retains its same-folder refresh before closing the panel");
  MainWindow locate;locate.QueuePath(0,L"C:/another",true);
  check(locate.mSearchController.invalidations==0&&still(locate)&&locate.nav.parsing==1,

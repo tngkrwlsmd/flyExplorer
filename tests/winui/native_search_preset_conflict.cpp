@@ -9,7 +9,8 @@ constexpr HANDLE INVALID_HANDLE_VALUE=-1;
 constexpr DWORD GENERIC_READ=1,GENERIC_WRITE=2,OPEN_ALWAYS=4,FILE_FLAG_OPEN_REPARSE_POINT=8;
 struct BY_HANDLE_FILE_INFORMATION { DWORD dwFileAttributes=0; };
 bool lockBusy=false,lockReparse=false,profileExists=true,arriveDuringFlush=false;
-bool tempOwned=false,flushFails=false;
+bool tempOwned=false,flushFails=false,readDenied=false;
+int existingDuringFlush=0;
 std::string temp;
 DWORD lastError=2;
 constexpr DWORD CREATE_NEW=32,FILE_ATTRIBUTE_NORMAL=128,FALSE=0;
@@ -43,7 +44,7 @@ namespace fxfile::searchpresets {
 std::wstring directory(){return L"dir";}
 std::wstring Store::privatePath(){return L"dummy";}
 std::vector<Preset> disk;
-bool Store::loadFrom(std::wstring const&) noexcept {mItems=disk; mPersistedItems.reset(); return true;}
+bool Store::loadFrom(std::wstring const&) noexcept {if(readDenied)return false;mItems=disk; mPersistedItems.reset(); return true;}
 bool toUtf8(std::wstring const& text,std::string& utf8){utf8.assign(text.begin(),text.end());return true;}
 MutationResult Store::add(Preset p) noexcept{mItems.push_back(std::move(p));return MutationResult::Applied;}
 #include "search-preset-atomic.inc"
@@ -51,10 +52,15 @@ bool Store::erase(std::size_t index) noexcept {if(index>=mItems.size())return fa
 #include "search-preset-conflict.inc"
 }
 bool FlushFileBuffers(HANDLE){
+ using fxfile::searchpresets::disk;
  if(arriveDuringFlush){
   arriveDuringFlush=false;profileExists=true;
   fxfile::searchpresets::disk={{L"external",L"first-writer"}};
  }
+ if(existingDuringFlush==1)disk={{L"outside",L"concurrent"}};
+ if(existingDuringFlush==2){profileExists=false;disk.clear();}
+ if(existingDuringFlush==3)readDenied=true;
+ existingDuringFlush=0;
  return !flushFails;
 }
 bool MoveFileExW(const wchar_t*,const wchar_t*,DWORD flags){
@@ -113,6 +119,21 @@ profileExists=false;disk.clear();
        "ordinary flush failure is not mislabeled as a conflict");
  flushFails=false;
  check(refused.save()&&profileExists,"later successful first save is possible");
+ for(int mode=1;mode<=3;++mode){
+  profileExists=true;disk={{L"profile",L"original"}};
+  Store editing;
+  if(!editing.load()||editing.add({L"draft",L"typed"})!=MutationResult::Applied)return 2;
+  existingDuringFlush=mode;
+  const bool saved=editing.save();
+  const bool untouched=mode==1?disk.size()==1&&disk[0].term==L"concurrent":
+     mode==2?!profileExists&&disk.empty():
+     disk.size()==1&&disk[0].term==L"original";
+  check(!saved&&untouched&&!tempOwned&&!lockBusy&&editing.items().size()==2&&
+        editing.lastSaveConflicted()==(mode!=3),
+        mode==1?"external replacement during flush preserved":
+        mode==2?"external deletion during flush preserved":"unreadable profile during flush preserved");
+  readDenied=false;
+ }
  Store exportFile;
  check(exportFile.add({L"export",L"replacement"})==MutationResult::Applied&&
        exportFile.saveTo(L"export-path")&&disk.size()==1&&disk[0].term==L"replacement",

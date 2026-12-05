@@ -195,7 +195,7 @@ bool Store::loadFrom(std::wstring const&) noexcept {
  mItems.front().name=L"valid on disk";
  return true;
 }
-bool Store::saveToImpl(std::wstring const&,bool*) const noexcept {++writes;state=0;shadow=L"replacement";return true;}
+bool Store::saveToImpl(std::wstring const&,bool*,std::vector<Preset> const*) const noexcept {++writes;state=0;shadow=L"replacement";return true;}
 #include "safe-save.inc"
 }
 int main(){
@@ -349,7 +349,7 @@ int main(){
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),21)
+            self.assertEqual(result.stdout.count("PASS "),24)
 
     def test_search_preset_rejects_a_truncated_final_record(self):
         cc = shutil.which("g++")

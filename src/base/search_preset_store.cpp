@@ -81,7 +81,7 @@ bool readBytes(std::wstring const& path,std::vector<unsigned char>& bytes){
     ::CloseHandle(h);return good;
 }
 bool writeAtomic(std::wstring const& path,std::string const& body,
-                 bool* firstSaveConflict){
+                 bool* conflict,std::vector<Preset> const* expectedExisting){
     const auto tmp=path+L".tmp."+std::to_wstring(::GetCurrentProcessId())+
                    L"."+std::to_wstring(::GetTickCount64());
     HANDLE h=::CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,
@@ -93,13 +93,33 @@ bool writeAtomic(std::wstring const& path,std::string const& body,
                      &used,nullptr)!=FALSE&&used==body.size());
     if(good)good=::FlushFileBuffers(h)!=FALSE;
     if(!::CloseHandle(h))good=false;
+    if(good&&expectedExisting){
+        // The profile lock coordinates our windows. An outside writer can
+        // still change the destination while the staged file is flushed.
+        const DWORD attrs=::GetFileAttributesW(path.c_str());
+        if(attrs==INVALID_FILE_ATTRIBUTES){
+            const DWORD error=::GetLastError();
+            if(error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND)*conflict=true;
+            good=false;
+        }else if(attrs&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)){
+            good=false;
+        }else{
+            Store current;
+            good=current.loadFrom(path);
+            if(good&&current.items()!=*expectedExisting){
+                *conflict=true;
+                good=false;
+            }
+        }
+    }
     if(good){
-        const DWORD flags=firstSaveConflict?MOVEFILE_WRITE_THROUGH:
+        const bool firstPublication=conflict&&!expectedExisting;
+        const DWORD flags=firstPublication?MOVEFILE_WRITE_THROUGH:
             MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH;
         good=::MoveFileExW(tmp.c_str(),path.c_str(),flags)!=FALSE;
-        if(!good&&firstSaveConflict){
+        if(!good&&firstPublication){
             const DWORD error=::GetLastError();
-            *firstSaveConflict=error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS;
+            *conflict=error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS;
         }
     }
     if(!good)::DeleteFileW(tmp.c_str());
@@ -221,7 +241,8 @@ bool Store::saveTo(std::wstring const& path) const noexcept{
     return saveToImpl(path,nullptr);
 }
 
-bool Store::saveToImpl(std::wstring const& path,bool* firstSaveConflict) const noexcept{
+bool Store::saveToImpl(std::wstring const& path,bool* conflict,
+                       std::vector<Preset> const* expectedExisting) const noexcept{
     try{
         Store checked;
         for(auto const& p:mItems)
@@ -239,7 +260,7 @@ bool Store::saveToImpl(std::wstring const& path,bool* firstSaveConflict) const n
                 p.modifiedAfter+L"\t"+p.modifiedBefore+L"\r\n";
         }
         std::string utf8;
-        return toUtf8(text,utf8)&&writeAtomic(path,utf8,firstSaveConflict);
+        return toUtf8(text,utf8)&&writeAtomic(path,utf8,conflict,expectedExisting);
     }catch(...){return false;}
 }
 
@@ -320,7 +341,8 @@ bool Store::save() noexcept
         auto nextBaseline = mItems;
         // On first publication the final name must still be absent,
         // even if an outside writer did not acquire our profile lock.
-        if (!saveToImpl(path,mProfileExists?nullptr:&mSaveConflicted)) return false;
+        if (!saveToImpl(path,&mSaveConflicted,
+                        mProfileExists?&*mPersistedItems:nullptr)) return false;
         mPersistedItems->swap(nextBaseline);
         mProfileExists = true;
         return true;
