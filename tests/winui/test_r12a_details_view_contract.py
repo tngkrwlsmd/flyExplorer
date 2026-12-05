@@ -36,7 +36,7 @@ class R12aDetailsViewEntry(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 21)
+            self.assertEqual(result.stdout.count("PASS "), 25)
 
     def test_toolbar_reuses_existing_details_pane_and_all_view_modes(self):
         xaml=read("app/winui/FileToolbar.xaml")

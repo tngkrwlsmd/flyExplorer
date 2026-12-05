@@ -122,6 +122,9 @@ void FileToolbar::SetAction(std::function<void(int)> action){action_=std::move(a
 void FileToolbar::SetFileInfoPaneContext(std::function<std::optional<std::uint64_t>()> context){
  fileInfoPaneContext_=std::move(context);
 }
+void FileToolbar::SetViewMenuContext(std::function<std::optional<ViewMenuContext>()> context){
+ viewMenuContext_=std::move(context);
+}
 void FileToolbar::SetSort(std::function<void(int)> sort){sort_=std::move(sort);}
 void FileToolbar::SetSortIndex(int value){
  restoring_=true;SortPicker().SelectedIndex(value);restoring_=false;
@@ -158,10 +161,12 @@ void FileToolbar::SetFileInfoPaneState(bool visible){
 }
 void FileToolbar::ChooseSort(int index){SetSortIndex(index);if(sort_)sort_(index);}
 bool FileToolbar::OwnsOpenViewMenu(){
- // The shared toolbar cannot apply an old menu choice to a new WindowTab.
+ // Folder display commands are narrower than the window-wide Details toggle.
  return IsLoaded()&&viewFlyoutOpen_&&fileInfoPaneContext_&&
         fileInfoPaneOpenIdentity_&&
-        fileInfoPaneContext_()==fileInfoPaneOpenIdentity_;
+        fileInfoPaneContext_()==fileInfoPaneOpenIdentity_&&
+        viewMenuContext_&&viewMenuOpenContext_&&
+        viewMenuContext_()==viewMenuOpenContext_;
 }
 void FileToolbar::ChooseView(int index){
  if(index<0||index>7||!view_||!OwnsOpenViewMenu())return;
@@ -222,6 +227,7 @@ void FileToolbar::OnViewFlyoutOpening(IInspectable const&,IInspectable const&){
  viewFileInfoPaneClaimed_=false;
  pendingFileInfoPaneToggle_=false;
  fileInfoPaneOpenIdentity_=fileInfoPaneContext_?fileInfoPaneContext_():std::nullopt;
+ viewMenuOpenContext_=viewMenuContext_?viewMenuContext_():std::nullopt;
  R12EventTrace("flyout_open",fileInfoPaneVisible_?1:0);
  ViewFileInfoPaneItem().IsChecked(fileInfoPaneVisible_);
  auto item=ViewFileInfoPaneItem();
@@ -267,6 +273,7 @@ void FileToolbar::OnViewFileInfoPaneTapped(
 }
 void FileToolbar::OnViewFlyoutClosed(IInspectable const&,IInspectable const&){
  viewFlyoutOpen_=false;
+ viewMenuOpenContext_.reset();
  viewFileInfoPaneClaimed_=true;
  const bool requested=pendingFileInfoPaneToggle_;
  R12EventTrace("flyout_closed",requested?1:0);

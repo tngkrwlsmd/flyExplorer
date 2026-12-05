@@ -2,12 +2,21 @@
 #include <functional>
 #include <iostream>
 #include <optional>
+#include <string>
 struct IInspectable {};
 struct RoutedEventArgs {};
 struct FileToolbar {
  bool viewFlyoutOpen_=true,loaded=true;
  std::optional<std::uint64_t> fileInfoPaneOpenIdentity_=0,current=0;
  std::function<std::optional<std::uint64_t>()> fileInfoPaneContext_=[this]{return current;};
+ struct Context {
+  std::uint64_t window=5,route=81;
+  int side=0;
+  std::wstring folder=L"original";
+  bool operator==(Context const&)const=default;
+ };
+ std::optional<Context> viewMenuOpenContext_=Context{},liveContext=Context{};
+ std::function<std::optional<Context>()> viewMenuContext_=[this]{return liveContext;};
  std::function<void(int)> view_=[this](int index){++updates;last=index;};
  std::function<void(int)> listDisplay_=[this](int index){++updates;last=index;};
  bool OwnsOpenViewMenu();
@@ -21,7 +30,7 @@ struct FileToolbar {
 #include "view-menu-owner.inc"
 int main(){
  int failed=0;
- for(int mode=0;mode<9;++mode){
+ for(int mode=0;mode<13;++mode){
   FileToolbar tb;
   int modeIndex=3;
   if(mode==1)tb.viewFlyoutOpen_=false;
@@ -32,6 +41,10 @@ int main(){
   if(mode==6)tb.loaded=false;
   if(mode==7)tb.view_={};
   if(mode==8)modeIndex=8;
+  if(mode==9)tb.liveContext->side=1;
+  if(mode==10)tb.liveContext->route=82;
+  if(mode==11)tb.liveContext->folder=L"replacement";
+  if(mode==12)tb.liveContext.reset();
   tb.ChooseView(modeIndex);
   const bool ok=mode==0?tb.updates==1&&tb.checked==3&&tb.last==3:
       tb.updates==0&&tb.checked==-1;

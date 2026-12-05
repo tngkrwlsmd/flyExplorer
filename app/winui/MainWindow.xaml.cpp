@@ -1092,6 +1092,23 @@ namespace winrt::FlyExplorer::implementation
             }
             return std::nullopt;
         });
+        using ViewMenuContext=winrt::FlyExplorer::implementation::FileToolbar::ViewMenuContext;
+        fileBar()->SetViewMenuContext([nativeWeak]()->std::optional<ViewMenuContext>{
+            if(auto ui=nativeWeak.get();ui&&!ui->mClosing){
+                auto const& window=ui->ActiveWindowTab();
+                const int side=window.model.activePane;
+                if(side<0||side>1||(side==1&&!window.model.split))return std::nullopt;
+                auto const& pane=window.model.panes[side];
+                const auto tab=pane.active;
+                if(tab>=pane.tabs.size()||tab>=pane.routeIds.size()||
+                   tab>=pane.pending.size()||!pane.routeIds[tab]||pane.pending[tab])
+                    return std::nullopt;
+                auto const& folder=pane.tabs[tab].snapshot().parsingName;
+                if(!folder.empty())
+                    return ViewMenuContext{window.identity,pane.routeIds[tab],side,folder};
+            }
+            return std::nullopt;
+        });
         fileBar()->SetSort([nativeWeak](int index){
             if(auto ui=nativeWeak.get())ui->UpdateSort(index);
         });

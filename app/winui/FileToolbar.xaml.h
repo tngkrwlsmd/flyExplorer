@@ -3,11 +3,19 @@
 #include <functional>
 #include <cstdint>
 #include <optional>
+#include <string>
 namespace winrt::FlyExplorer::implementation {
 struct FileToolbar : FileToolbarT<FileToolbar> {
  FileToolbar();
  void SetAction(std::function<void(int)> action);
  void SetFileInfoPaneContext(std::function<std::optional<std::uint64_t>()> context);
+ struct ViewMenuContext {
+  std::uint64_t window,route;
+  int side;
+  std::wstring folder;
+  bool operator==(ViewMenuContext const&)const=default;
+ };
+ void SetViewMenuContext(std::function<std::optional<ViewMenuContext>()> context);
  void SetSort(std::function<void(int)> change);
  void SetSortIndex(int selection);
  void SetView(std::function<void(int)> change);
@@ -92,6 +100,8 @@ private:
  bool viewFileInfoPaneClaimed_=false;
  std::uint64_t viewFlyoutGeneration_=0;
  std::optional<std::uint64_t> fileInfoPaneOpenIdentity_;
+ std::function<std::optional<ViewMenuContext>()> viewMenuContext_;
+ std::optional<ViewMenuContext> viewMenuOpenContext_;
 };
 }
 namespace winrt::FlyExplorer::factory_implementation { struct FileToolbar : FileToolbarT<FileToolbar,implementation::FileToolbar>{}; }
