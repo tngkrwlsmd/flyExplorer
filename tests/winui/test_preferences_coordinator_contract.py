@@ -64,7 +64,7 @@ class PreferencesCoordinatorContract(unittest.TestCase):
         handlers=main[main.index("void MainWindow::OnApplyShortcuts("):
                       main.index("void MainWindow::RefreshWindowTabs()")]
         persist=surface[surface.index("void MainWindow::PersistPreferences()"):
-                        surface.index("void MainWindow::ApplyThemeChoice(")]
+                        surface.index("void MainWindow::UpdateCaptionButtonTheme(")]
         fixture=Path(__file__).with_name("native_shortcut_persistence_notice.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-preferences-notice-") as tmp:
             scratch=Path(tmp)
@@ -76,7 +76,7 @@ class PreferencesCoordinatorContract(unittest.TestCase):
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
-            self.assertEqual(run.stdout.count("PASS "),9)
+            self.assertEqual(run.stdout.count("PASS "),14)
         update_view=surface.split("void MainWindow::UpdateView(",1)[1]
         self.assertLess(update_view.index("StatusText().Text("),
                         update_view.index("PersistPreferences();"))

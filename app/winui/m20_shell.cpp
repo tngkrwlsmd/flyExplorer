@@ -28,9 +28,16 @@ void MainWindow::PersistPreferences(){
         StatusText().Text(L"\uD654\uBA74 \uC124\uC815 \uC800\uC7A5 \uC791\uC5C5\uC744 \uC2DC\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
 }
 void MainWindow::ApplyThemeChoice(int selection){
-    using Theme=fxfile::uisettings::Theme;if(selection<0||selection>2)return;
+    using Theme=fxfile::uisettings::Theme;
+    if(mClosing||selection<0||selection>2)return;
     const auto chosen=selection==2?Theme::Dark:selection==1?Theme::Light:Theme::System;
-    mPreferencesCoordinator.setTheme(chosen);RootShell().RequestedTheme(chosen==Theme::Dark?ElementTheme::Dark:chosen==Theme::Light?ElementTheme::Light:ElementTheme::Default);PersistPreferences();
+    mPreferencesCoordinator.setTheme(chosen);
+    RootShell().RequestedTheme(chosen==Theme::Dark?ElementTheme::Dark:
+        chosen==Theme::Light?ElementTheme::Light:ElementTheme::Default);
+    // Applying the theme is immediate. Persistence failures can replace
+    // this notice, but a successful retry must not leave the old warning.
+    StatusText().Text(L"화면 테마를 적용했습니다.");
+    PersistPreferences();
 }
 void MainWindow::UpdateCaptionButtonTheme(){
     if(mClosing||!Microsoft::UI::Windowing::AppWindowTitleBar::IsCustomizationSupported())return;
