@@ -170,8 +170,8 @@ class MigrationContracts(unittest.TestCase):
   self.assertIn("state.tabSortModes[side]",controller)
   self.assertIn("modes[previous]=current;",controller)
 
- def test_px11_existing_sort_and_pane_view_ownership_contract(self):
-  # Preserve the accepted v4 PaneTab sort and the distinct pane-view scope.
+ def test_px11_sort_and_runtime_folder_tab_view_ownership(self):
+  # Keep the v4 persisted contract while giving runtime views a tab owner.
   winstate=text("window_tab_state.h")
   filelist=text("file_list_state.h")
   controller=text("window_workspace_controller.cpp")
@@ -192,7 +192,12 @@ class MigrationContracts(unittest.TestCase):
                "double nameColumnWidth=168.0;",
                "fxfile::filegroup::TabGrouping groupTabCache{};"):
    self.assertIn(term,filelist)
-  self.assertIn("ActiveWindowTab().fileLists[side].viewMode=",view)
+  self.assertIn("std::array<std::vector<ViewMode>,2> tabViewModes",winstate)
+  for term in ("views[previous]=currentView;", "views.push_back(currentView);",
+               "views.erase(", "state.fileLists[side].viewMode=views[pane.active];"):
+   self.assertIn(term,controller)
+  self.assertIn("auto& list=ActiveWindowTab().fileLists[side];",view)
+  self.assertIn("list.viewMode=next;",view)
   self.assertIn("mFolderViews.remember(folder,",view)
   self.assertIn("state.groupTabCache.switchTo(nextRoute,pane.active,side)",gui)
   for term in ("target.view=static_cast<std::uint32_t>(",

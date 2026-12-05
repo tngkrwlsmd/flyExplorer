@@ -55,7 +55,7 @@ class MarkdownCreationContract(unittest.TestCase):
         validator=native.split('bool validMarkdownDocumentLeaf(',1)[1].split('Result execute(',1)[0]
         for token in ('validLeaf(name)&&name.size()>3', 'name.size()-3,3,L".md",3,TRUE'):
             self.assertIn(token,validator)
-        branch=native.split('if(task.kind==Kind::CreateTextFile||task.kind==Kind::CreateMarkdownFile)',1)[1].split('if(task.kind!=Kind::RenameSelected)',1)[0]
+        branch=native.split('if(task.kind==Kind::CreateTextFile||task.kind==Kind::CreateMarkdownFile||',1)[1].split('if(task.kind!=Kind::RenameSelected)',1)[0]
         for token in ('validTextDocumentLeaf(task.name)', 'validMarkdownDocumentLeaf(task.name)',
                       'FILE_ATTRIBUTE_REPARSE_POINT','CREATE_NEW', '::CreateFileW(',
                       'drive!=DRIVE_FIXED&&drive!=DRIVE_REMOVABLE'):

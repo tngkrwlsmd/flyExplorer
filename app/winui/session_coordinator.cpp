@@ -281,6 +281,10 @@ bool SessionCoordinator::load(
                         state.fileLists[side].viewMode=
                             static_cast<fxfile::previewlist::FileViewMode>(
                                 source.panes[side].view);
+                        // No format change in the runtime slice. A restored
+                        // pane's legacy view initializes each of its tabs.
+                        state.tabViewModes[side].assign(
+                            counts[side],state.fileLists[side].viewMode);
                         // Keep the legacy session format readable, but
                         // restore an editable width in today's control range.
                         state.fileLists[side].nameColumnWidth=

@@ -32,6 +32,7 @@ struct FileToolbar : FileToolbarT<FileToolbar> {
  void OnCreateFolder(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
  void OnNewFolderMenu(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
  void OnNewTextFileMenu(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+ void OnNewCsvFileMenu(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
  void OnNewMarkdownFileMenu(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
  void OnClearFileSelection(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
  void OnInvertFileSelection(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);

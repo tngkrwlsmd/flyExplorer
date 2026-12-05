@@ -87,7 +87,8 @@ class RenameSelectionContract(unittest.TestCase):
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
-            self.assertEqual(run.stdout.count("PASS "),6)
+            self.assertEqual(run.stdout.count("PASS "),7)
+            self.assertIn("PASS CSV edit anchors without selection",run.stdout)
 
     def test_name_command_resolves_selected_index_only_in_the_live_list(self):
         commands=(APP / "m21_commands.cpp").read_text(encoding="utf-8-sig")

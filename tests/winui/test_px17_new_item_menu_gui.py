@@ -20,13 +20,17 @@ from profile_guard import snapshot_legacy_profile, assert_legacy_profile_unchang
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase",choices=("before","after"),required=True)
+    parser.add_argument("--csv-only",action="store_true",
+                        help="Test only the owned CSV menu and its file operation")
     args=parser.parse_args()
+    if args.csv_only and args.phase!="after":
+        parser.error("--csv-only requires --phase after")
     from pywinauto import Desktop, keyboard
     from PIL import ImageGrab
     from uia_polling import wait_until
     import psutil
     exe=app_exe("Release")
-    base=ROOT/"logs"/"px17-caption-owned"
+    base=ROOT/"logs"/("b27-csv-owned" if args.csv_only else "px17-caption-owned")
     base.mkdir(parents=True,exist_ok=True)
     owned=Path(tempfile.mkdtemp(prefix=args.phase+"-",dir=base)).resolve()
     fixture=owned/"fixture"
@@ -77,10 +81,71 @@ def main():
             r.window_text() for r in element("LeftFiles").descendants(control_type="ListItem")),
             "owned folder not rendered")
         win.set_focus()
-        user.MoveWindow(hwnd,60,60,960,519,True)
+        if not args.csv_only:user.MoveWindow(hwnd,60,60,960,519,True)
 
         def guard():
             assert pid(user.GetForegroundWindow())==app.pid,"foreign foreground"
+
+        if args.csv_only:
+            edit=element("FileNameBox")
+            original=fixture/"owned-duplicate.csv"
+            content=b"a,b\r\n1,2\r\n"
+            original.write_bytes(content)
+
+            def item(test):
+                return next((node for top in Desktop(backend="uia").windows(process=app.pid)
+                             for node in top.descendants(control_type="MenuItem")
+                             if node.element_info.process_id==app.pid and test(node)),None)
+
+            def new_csv():
+                guard()
+                keyboard.send_keys("{ESC}{ESC}")
+                element("MoreButton").invoke()
+                parent=wait(lambda:item(lambda node:
+                    node.window_text()=="현재 폴더에 새 항목 만들기"),
+                    "owned New submenu unavailable",8)
+                parent.iface_expand_collapse.Expand()
+                entry=wait(lambda:item(lambda node:
+                    node.element_info.automation_id=="NewCsvFileMenuItem"),
+                    "owned CSV item unavailable",8)
+                entry.invoke()
+                wait(lambda:edit.is_visible() and edit.get_value()=="새 CSV 문서.csv",
+                     "CSV name editor unavailable",8)
+
+            def key(name, sequence="{ENTER}"):
+                guard()
+                edit.set_edit_text(name)
+                guard()
+                edit.type_keys(sequence)
+
+            new_csv()
+            assert not (fixture/"새 CSV 문서.csv").exists(), "menu created before confirmation"
+            key("새 표.CSV")
+            created=fixture/"새 표.CSV"
+            wait(lambda:created.is_file() and "CSV 문서를 만들었습니다" in
+                 element("StatusText").window_text(),"CSV creation did not finish")
+            assert created.read_bytes()==b"" and not (fixture/"Nested"/created.name).exists()
+            print("B27_CSV_CREATE=PASS",flush=True)
+
+            new_csv()
+            key(original.name)
+            wait(lambda:"이미 존재" in element("StatusText").window_text(),
+                 "CSV collision not reported")
+            assert original.read_bytes()==content
+            print("B27_CSV_COLLISION=PASS",flush=True)
+
+            new_csv()
+            key("wrong.txt")
+            wait(lambda:".csv 확장자로만" in element("StatusText").window_text(),
+                 "wrong extension not rejected")
+            assert not (fixture/"wrong.txt").exists()
+            key("cancel.csv","{ESC}")
+            wait(lambda:not edit.is_visible() or edit.get_value()=="","CSV cancel not applied")
+            assert not (fixture/"cancel.csv").exists()
+            print("B27_CSV_SUFFIX_AND_CANCEL=PASS",flush=True)
+            result["b27_csv_creation_collision_suffix_cancel"]=True
+            completed=True
+            return 0
 
         def capture(label,caption=False):
             guard()
@@ -214,6 +279,8 @@ def main():
             shutil.rmtree(owned)
             result["owned_fixture_profiles_removed"]=True
         print("PX17_CAPTION_RESULT="+json.dumps(result),flush=True)
+        if args.csv_only:
+            assert completed and result["normal_exit"]
         for label,path in screenshots:
             print("OWNED_PNG_"+args.phase+"_"+label+"="+
                   base64.b64encode(path.read_bytes()).decode("ascii"),flush=True)

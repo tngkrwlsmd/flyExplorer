@@ -59,6 +59,7 @@ struct WindowTabState {
     PaneModel model;
     std::array<FileList,2> fileLists;
     std::array<std::vector<int>,2> tabSortModes;
+    std::array<std::vector<fxfile::previewlist::FileViewMode>,2> tabViewModes;
 };
 struct WindowWorkspaceController {
     static constexpr std::uint64_t kMaxWindowTabIdentity=1000;

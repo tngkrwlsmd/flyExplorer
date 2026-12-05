@@ -722,6 +722,32 @@ int wmain(int argc,wchar_t**argv){
  }
  chk(markdownNamesRejected,"markdown_rejects_unsafe_or_other_suffix_names");
 
+ // B27: CSV uses the empty, no-replace local document path.
+ req.parent=dir.native();req.kind=filecommand::Kind::CreateCsvFile;
+ req.name=L"새 표.CSV";
+ chk(filecommand::execute(req).error==ERROR_SUCCESS&&
+     std::filesystem::is_regular_file(dir/req.name)&&
+     std::filesystem::file_size(dir/req.name)==0,
+     "create_empty_unicode_csv_uppercase_extension");
+ { std::ofstream existing(dir/req.name,std::ios::binary);existing<<"a,b\r\n1,2\r\n"; }
+ const auto duplicateCsv=filecommand::execute(req);
+ { std::ifstream existing(dir/req.name,std::ios::binary);
+   std::string retained((std::istreambuf_iterator<char>(existing)),
+                        std::istreambuf_iterator<char>{});
+   chk(duplicateCsv.error!=ERROR_SUCCESS&&retained=="a,b\r\n1,2\r\n",
+       "csv_never_overwrites_existing"); }
+ bool csvNamesRejected=true;
+ for(auto const* leaf:{L".csv",L"wrong.txt",L"..\\escape.csv",L"CON.csv",
+                       L"a.csv ",L"a.csv.exe",L"file.csv:stream"}){
+  req.name=leaf;
+  csvNamesRejected=csvNamesRejected&&
+     filecommand::execute(req).error==ERROR_INVALID_NAME;
+ }
+ chk(csvNamesRejected,"csv_rejects_unsafe_or_other_suffix_names");
+ req.parent=L"shell:MyComputerFolder";req.name=L"virtual.csv";
+ chk(filecommand::execute(req).error!=ERROR_SUCCESS,"csv_rejects_virtual_parent");
+ req.parent=dir.native();
+
  // R04 selected file shortcut: preserve source and never replace a link.
  req.parent=dir.native();req.kind=filecommand::Kind::CreateShortcut;
  req.source=(dir/L"메모.MD").native();req.name=L"메모 - 바로 가기.lnk";

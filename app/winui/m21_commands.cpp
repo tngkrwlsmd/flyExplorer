@@ -447,6 +447,7 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
  if(kind!=fxfile::filecommand::Kind::CreateFolder&&
     kind!=fxfile::filecommand::Kind::CreateTextFile&&
     kind!=fxfile::filecommand::Kind::CreateMarkdownFile&&
+    kind!=fxfile::filecommand::Kind::CreateCsvFile&&
     kind!=fxfile::filecommand::Kind::CreateShortcut&&
     kind!=fxfile::filecommand::Kind::RenameSelected)return;
  // The toolbar is shared by all workspaces. Every new edit supersedes
@@ -478,6 +479,8 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
   initial=L"새 텍스트 문서.txt";
  if(kind==fxfile::filecommand::Kind::CreateMarkdownFile)
   initial=L"새 Markdown 문서.md";
+ if(kind==fxfile::filecommand::Kind::CreateCsvFile)
+  initial=L"새 CSV 문서.csv";
  if(kind==fxfile::filecommand::Kind::RenameSelected||
     kind==fxfile::filecommand::Kind::CreateShortcut){
   const int side=ActiveWindowTab().model.activePane;
@@ -531,6 +534,7 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
      kind==fxfile::filecommand::Kind::CreateFolder?0:
      kind==fxfile::filecommand::Kind::CreateShortcut?4:
      kind==fxfile::filecommand::Kind::CreateMarkdownFile?3:
+     kind==fxfile::filecommand::Kind::CreateCsvFile?5:
      kind==fxfile::filecommand::Kind::CreateTextFile?2:1,
      hstring(initial),renameFolder);
  StatusText().Text(kind==fxfile::filecommand::Kind::CreateFolder?
@@ -539,6 +543,8 @@ void MainWindow::BeginFileNameCommand(fxfile::filecommand::Kind kind){
   L"새 텍스트 문서의 .txt 파일 이름을 입력하세요. Enter 확정, Esc 취소.":
   kind==fxfile::filecommand::Kind::CreateMarkdownFile?
   L"새 Markdown 문서의 .md 파일 이름을 입력하세요. Enter 확정, Esc 취소.":
+  kind==fxfile::filecommand::Kind::CreateCsvFile?
+  L"새 CSV 문서의 .csv 파일 이름을 입력하세요. Enter 확정, Esc 취소.":
   kind==fxfile::filecommand::Kind::CreateShortcut?
   L"선택 항목의 .lnk 바로 가기 이름을 입력하세요. Enter 확정, Esc 취소.":
   hstring(L"이름 변경 대상: "+initial+
@@ -583,6 +589,8 @@ void MainWindow::ExecuteFileCommand(fxfile::filecommand::Kind kind){
      request.name=L"새 텍스트 문서.txt";
  if(request.name.empty()&&kind==fxfile::filecommand::Kind::CreateMarkdownFile)
      request.name=L"새 Markdown 문서.md";
+ if(request.name.empty()&&kind==fxfile::filecommand::Kind::CreateCsvFile)
+     request.name=L"새 CSV 문서.csv";
  if(!fxfile::filecommand::validLeaf(request.name)){
      StatusText().Text(L"파일 이름만 입력하세요. 경로나 특수 문자는 사용할 수 없습니다.");
      return;
@@ -595,6 +603,11 @@ void MainWindow::ExecuteFileCommand(fxfile::filecommand::Kind kind){
  if(kind==fxfile::filecommand::Kind::CreateMarkdownFile&&
     !fxfile::filecommand::validMarkdownDocumentLeaf(request.name)){
      StatusText().Text(L"새 Markdown 문서는 .md 확장자로만 만들 수 있습니다.");
+     return;
+ }
+ if(kind==fxfile::filecommand::Kind::CreateCsvFile&&
+    !fxfile::filecommand::validCsvDocumentLeaf(request.name)){
+     StatusText().Text(L"새 CSV 문서는 .csv 확장자로만 만들 수 있습니다.");
      return;
  }
  if(kind==fxfile::filecommand::Kind::CreateShortcut&&
@@ -854,6 +867,8 @@ void MainWindow::OnFileCommandCompleted(
      L"새 텍스트 문서를 만들었습니다.":
      completion.kind==fxfile::filecommand::Kind::CreateMarkdownFile?
      L"새 Markdown 문서를 만들었습니다.":
+     completion.kind==fxfile::filecommand::Kind::CreateCsvFile?
+     L"새 CSV 문서를 만들었습니다.":
      completion.kind==fxfile::filecommand::Kind::CreateShortcut?
      L"선택 항목의 바로 가기를 만들었습니다.":L"이름을 변경했습니다.";
  // A matching Shell Refresh can replace the footer text; retain the

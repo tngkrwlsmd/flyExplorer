@@ -310,6 +310,10 @@ bool validMarkdownDocumentLeaf(std::wstring const& name) noexcept{
  return validLeaf(name)&&name.size()>3&&
   ::CompareStringOrdinal(name.c_str()+name.size()-3,3,L".md",3,TRUE)==CSTR_EQUAL;
 }
+bool validCsvDocumentLeaf(std::wstring const& name) noexcept{
+ return validLeaf(name)&&name.size()>4&&
+  ::CompareStringOrdinal(name.c_str()+name.size()-4,4,L".csv",4,TRUE)==CSTR_EQUAL;
+}
 bool validShortcutLeaf(std::wstring const& name) noexcept{
  return validLeaf(name)&&name.size()>4&&
   ::CompareStringOrdinal(name.c_str()+name.size()-4,4,L".lnk",4,TRUE)==CSTR_EQUAL;
@@ -340,9 +344,12 @@ Result execute(Request const& task) noexcept{
    else result.error=::GetLastError();
    return result;
   }
-  if(task.kind==Kind::CreateTextFile||task.kind==Kind::CreateMarkdownFile){
-   if(task.kind==Kind::CreateTextFile?!validTextDocumentLeaf(task.name):
-                                    !validMarkdownDocumentLeaf(task.name)){
+  if(task.kind==Kind::CreateTextFile||task.kind==Kind::CreateMarkdownFile||
+     task.kind==Kind::CreateCsvFile){
+   const bool validDocument=task.kind==Kind::CreateTextFile?validTextDocumentLeaf(task.name):
+       task.kind==Kind::CreateMarkdownFile?validMarkdownDocumentLeaf(task.name):
+       validCsvDocumentLeaf(task.name);
+   if(!validDocument){
     result.error=ERROR_INVALID_NAME;return result;
    }
    // Limit creation to a local drive and reject reparse ancestors. No UNC,

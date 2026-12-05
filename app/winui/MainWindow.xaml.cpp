@@ -1077,6 +1077,10 @@ namespace winrt::FlyExplorer::implementation
                 else if(command==23&&!ui->mFileOperations.busy()&&
                         !ui->mFileOperations.pendingConfirmationToken())
                     ui->OnToggleFileInfoPane(nullptr,nullptr);
+                else if(command==24)ui->ExecuteFileCommand(
+                    fxfile::filecommand::Kind::CreateCsvFile);
+                else if(command==25)ui->BeginFileNameCommand(
+                    fxfile::filecommand::Kind::CreateCsvFile);
                 else if(command>=11&&command<=13){
                     const int theme=command-11;
                     ui->ApplyThemeChoice(theme);

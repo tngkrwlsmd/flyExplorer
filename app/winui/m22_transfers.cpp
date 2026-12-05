@@ -641,6 +641,11 @@ void MainWindow::ShowAppBackgroundContextMenu(
        *focusNameEditAfterClose=true;
        ui.BeginFileNameCommand(fxfile::filecommand::Kind::CreateMarkdownFile);
       }));
+ create.Items().Append(make(L"CSV 문서 (.csv)",L"\uE8A5",localFolder,
+     [focusNameEditAfterClose](MainWindow& ui){
+       *focusNameEditAfterClose=true;
+       ui.BeginFileNameCommand(fxfile::filecommand::Kind::CreateCsvFile);
+      }));
  menu.Items().Append(create);
  menu.Closed([weak,menuGeneration,focusNameEditAfterClose](
      IInspectable const&,IInspectable const&){

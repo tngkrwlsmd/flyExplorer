@@ -8,7 +8,7 @@
 #include <vector>
 using hstring=std::wstring;
 namespace fxfile {
-namespace filecommand { enum class Kind {CreateFolder,CreateTextFile,CreateMarkdownFile,CreateShortcut,RenameSelected}; }
+namespace filecommand { enum class Kind {CreateFolder,CreateTextFile,CreateMarkdownFile,CreateShortcut,CreateCsvFile,RenameSelected}; }
 namespace nameedit {
 bool sameRenderedSource(int,std::wstring const&,std::uint64_t,std::wstring const&){return true;}
 }}
@@ -24,9 +24,9 @@ struct MainWindow {
  struct PendingNameEdit {Kind kind;Context context;std::wstring source;};
  std::optional<PendingNameEdit> mPendingNameEdit{PendingNameEdit{Kind::CreateFolder,{0,L"fixture"},{}}};
  struct Bar {
-  bool visible=true;int ends=0;int starts=0;
+  bool visible=true;int ends=0;int starts=0;int mode=-1;hstring initial;
   void EndNameEdit(){visible=false;++ends;}
-  void BeginNameEdit(int,hstring const&,bool){visible=true;++starts;}
+  void BeginNameEdit(int value,hstring const& name,bool){visible=true;++starts;mode=value;initial=name;}
  } bar;
  struct Tab {
   struct Item {std::wstring parsingName=L"fixture.txt",label=L"fixture.txt";
@@ -79,5 +79,9 @@ int main(){
  check(first.bar.ends==0&&first.bar.starts==1,"first edit has no redundant close");
  MainWindow busy;busy.mFileOperations.locked=true;busy.BeginFileNameCommand(Kind::RenameSelected);
  check(busy.mPendingNameEdit&&busy.bar.visible&&busy.bar.ends==0,"busy response does not supersede edit");
+ MainWindow csv;csv.view.count=0;csv.BeginFileNameCommand(Kind::CreateCsvFile);
+ check(csv.mPendingNameEdit&&csv.mPendingNameEdit->kind==Kind::CreateCsvFile&&
+       csv.mPendingNameEdit->context.side==0&&csv.mPendingNameEdit->source.empty()&&
+       csv.bar.mode==5&&csv.bar.initial==L"새 CSV 문서.csv","CSV edit anchors without selection");
  return failures?1:0;
 }

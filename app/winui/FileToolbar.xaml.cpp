@@ -188,7 +188,7 @@ void FileToolbar::BeginNameEdit(int action,hstring const& initial,bool isFolder)
  // Select entire names for folders, dotfiles, trailing dots and extensionless files.
  const auto name=std::wstring_view{initial.c_str()};
  const auto dot=name.find_last_of(L'.');
- if(((action==1||action==2||action==3)&&!isFolder||action==4)&&dot!=std::wstring_view::npos&&
+ if(((action==1||action==2||action==3)&&!isFolder||action==4||action==5)&&dot!=std::wstring_view::npos&&
     dot>0&&dot+1<name.size())
      box.Select(0,static_cast<int>(dot));
  else box.SelectAll();
@@ -209,6 +209,7 @@ void FileToolbar::EndNameEdit(){nameFocusAfterMoreClosed_=false;pendingNameActio
 void FileToolbar::OnCreateFolder(IInspectable const&,RoutedEventArgs const&){if(!action_)return;const auto box=FileNameBox();if((box.Opacity()>=0.5&&pendingNameAction_==0)||(box.Opacity()<0.5&&!box.Text().empty()))action_(9);else action_(0);}
 void FileToolbar::OnNewFolderMenu(IInspectable const&,RoutedEventArgs const&){if(action_)action_(0);}
 void FileToolbar::OnNewTextFileMenu(IInspectable const&,RoutedEventArgs const&){if(action_)action_(17);}
+void FileToolbar::OnNewCsvFileMenu(IInspectable const&,RoutedEventArgs const&){if(action_)action_(25);}
 void FileToolbar::OnNewMarkdownFileMenu(IInspectable const&,RoutedEventArgs const&){if(action_)action_(21);}
 void FileToolbar::OnClearFileSelection(IInspectable const&,RoutedEventArgs const&){if(action_)action_(18);}
 void FileToolbar::OnInvertFileSelection(IInspectable const&,RoutedEventArgs const&){if(action_)action_(19);}
@@ -224,7 +225,7 @@ void FileToolbar::OnNameKeyDown(
  if(args.Key()!=VirtualKey::Enter)return;
  if(action_){
   const int cmd=pendingNameAction_==0?9:pendingNameAction_==1?10:
-      pendingNameAction_==4?22:pendingNameAction_==3?20:pendingNameAction_==2?16:-1;
+      pendingNameAction_==5?24:pendingNameAction_==4?22:pendingNameAction_==3?20:pendingNameAction_==2?16:-1;
   if(cmd>=0)action_(cmd);
  }
  args.Handled(true);

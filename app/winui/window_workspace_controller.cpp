@@ -3,6 +3,14 @@
 #include <utility>
 
 namespace fxfile::previewtabs {
+namespace {
+bool validViewMode(WindowTabState::ViewMode mode) noexcept
+{
+    return mode>=WindowTabState::ViewMode::Details&&
+           mode<=WindowTabState::ViewMode::Content;
+}
+}
+
 
 WindowWorkspaceController::WindowWorkspaceController()
 {
@@ -91,23 +99,39 @@ fxfile::explorerui::Change WindowWorkspaceController::dispatch(
     if(side<0||side>1)return {};
     auto& pane=state.model.panes[side];
     auto& modes=state.tabSortModes[side];
-    if(modes.size()!=pane.tabs.size()||pane.active>=modes.size())return {};
+    auto& views=state.tabViewModes[side];
+    if(modes.size()!=pane.tabs.size()||views.size()!=pane.tabs.size()||
+       pane.active>=modes.size()||!validViewMode(state.fileLists[side].viewMode))
+        return {};
     const auto previous=pane.active;
     const bool targetedClose=
         command==fxfile::explorerui::Command::CloseTabAt;
     const auto closing=targetedClose?tab:previous;
     if(targetedClose&&closing>=modes.size())return {};
     const int current=state.fileLists[side].sortMode;
+    const auto currentView=state.fileLists[side].viewMode;
+    // Ensure projection growth cannot fail after the model accepts AddTab.
+    if(command==fxfile::explorerui::Command::AddTab&&
+       pane.tabs.size()<fxfile::explorerui::kMaxTabsPerPane){
+        try{
+            modes.reserve(modes.size()+1);
+            views.reserve(views.size()+1);
+        }catch(...){return {};}
+    }
     const auto result=state.model.dispatch(command,side,tab);
     if(!result.accepted)return result;
     modes[previous]=current;
+    views[previous]=currentView;
     if(command==fxfile::explorerui::Command::AddTab){
         modes.push_back(0);
+        views.push_back(currentView); // same initial view as the source pane
     }else if(command==fxfile::explorerui::Command::CloseTab||targetedClose){
         modes.erase(modes.begin()+static_cast<std::ptrdiff_t>(closing));
+        views.erase(views.begin()+static_cast<std::ptrdiff_t>(closing));
         state.fileLists[side].onTabClosed(closing,result.releasedRoute,side);
     }
     state.fileLists[side].sortMode=modes[pane.active];
+    state.fileLists[side].viewMode=views[pane.active];
     return result;
 }
 
@@ -119,6 +143,7 @@ bool WindowWorkspaceController::resetActive(
     if(!state.model.reset(split,counts,selected))return false;
     for(int side=0;side<2;++side){
         state.tabSortModes[side].assign(counts[side],0);
+        state.tabViewModes[side].assign(counts[side],state.fileLists[side].viewMode);
         state.fileLists[side].sortMode=0;
     }
     return true;
@@ -147,6 +172,10 @@ bool WindowWorkspaceController::replace(
         for(int side=0;side<2;++side){
             auto const& pane=states[i].model.panes[side];
             auto const& modes=states[i].tabSortModes[side];
+            auto const& views=states[i].tabViewModes[side];
+            if(views.size()!=pane.tabs.size()||pane.active>=views.size()||
+               views[pane.active]!=states[i].fileLists[side].viewMode||
+               !std::all_of(views.begin(),views.end(),validViewMode))return false;
             if(modes.size()!=pane.tabs.size()||pane.active>=modes.size()||
                modes[pane.active]!=states[i].fileLists[side].sortMode)
                 return false;

@@ -149,6 +149,7 @@ int main()
         assert(model.reset(false,{{2,1}},{{1,0}}));
         model.panes[0].filesystemPaths[1]=L"owned-folder";
         states.front().tabSortModes[0]={0,6};
+        states.front().tabViewModes[0].assign(2,WindowTabState::ViewMode::Details);
         states.front().fileLists[0].sortMode=6;
         return states;
     };
