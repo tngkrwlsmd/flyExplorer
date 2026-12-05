@@ -14,7 +14,7 @@ class F06AddressCandidateLabelContract(unittest.TestCase):
         compiler = shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
-        body=SOURCE.split("void MainWindow::UpdateAddressSuggestions()",1)[1]
+        body=SOURCE.split("MainWindow::CollectAddressSuggestions(",1)[1]
         begin=body.index("auto prefix=draft;")
         end=body.index("if(prefix.size()<3",begin)
         code=r"""
@@ -93,7 +93,7 @@ int main(){
             "void MainWindow::OnAddressTextChanged(", 1)[0]
         self.assertEqual(render.count("const int activeSide=model.activePane;"), 1)
         self.assertIn("activePane.routeIds[activePane.active],activeSide", render)
-        self.assertLess(render.index("offerChildren(activeSide,activePane.active)"),
+        self.assertLess(render.index("CollectAddressSuggestions(draft)"),
                         render.index("mAddressSuggestionOwner={draft"))
 
     def test_candidate_tail_visible_and_full_path_preserved(self):
@@ -112,8 +112,10 @@ int main(){
             'button,L"주소 후보: "+hstring(path)',
         ):
             self.assertIn(token,source)
-        self.assertIn("const auto limit=(std::min)(known.size(),static_cast<size_t>(2048));",source)
-        self.assertIn("if(choices.size()>=8",source)
+        cache=SOURCE.split("MainWindow::CollectAddressSuggestions(",1)[1].split(
+            "void MainWindow::UpdateAddressSuggestions()",1)[0]
+        self.assertIn("const auto limit=(std::min)(known.size(),static_cast<size_t>(2048));",cache)
+        self.assertIn("const size_t choiceLimit=exactTarget?1:8;",cache)
 
 
     def test_px12_keyboard_up_down_never_leaves_bounded_candidates(self):

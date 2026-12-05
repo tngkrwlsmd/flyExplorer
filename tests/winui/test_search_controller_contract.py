@@ -607,6 +607,8 @@ struct MainWindow {
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
  struct Restore{int resets[2]{};void reset(int side){++resets[side];}} mWorkspaceRestore;
  std::uint64_t mNavigationLoadingRequest=0;
+ struct {std::uint64_t route=5;} mAddressSuggestionOwner;
+ void HideAddressSuggestions(){mAddressSuggestionOwner.route=0;}
  int previewCancels=0,previewRestarts=0;
  std::uint64_t mTextPreviewSuspendedNavigation=0;
  Label previewBody,previewStatus;
@@ -638,6 +640,7 @@ int main(){
  };
  auto still=[](const MainWindow& w){return !w.run.value&&w.cancel.value&&w.scope.value==L"original";};
  MainWindow active;active.QueuePidl(0,{true},NavigationAction::Open);
+ check(active.mAddressSuggestionOwner.route==0,"accepted foreground nav retires candidate ownership");
  check(active.mSearchController.invalidations==1&&active.run.value&&!active.cancel.value&&
        active.count.value!=L"original"&&active.scope.value!=L"original","accepted active navigation");
  MainWindow rejected;rejected.nav.id=0;rejected.QueuePidl(0,{true},NavigationAction::Open);
@@ -648,6 +651,8 @@ int main(){
  check(other.mSearchController.invalidations==0&&still(other),"opposite pane");
  MainWindow refresh;refresh.QueuePidl(0,{true},NavigationAction::Refresh);
  check(refresh.mSearchController.invalidations==0&&still(refresh),"refresh");
+ check(refresh.mAddressSuggestionOwner.route&&rejected.mAddressSuggestionOwner.route&&
+       other.mAddressSuggestionOwner.route,"refresh, rejection and background keep candidate ownership");
  MainWindow refusedWithNotice;refusedWithNotice.nav.id=0;
  refusedWithNotice.tab.fileOperationNotice=L"partial operation";
  refusedWithNotice.QueuePidl(0,{true},NavigationAction::Open);
@@ -876,8 +881,10 @@ struct MainWindow {
  struct Work { bool allow=true; struct Result { bool accepted; };
   Result dispatch(fxfile::explorerui::Command,int){return {allow};} } mWorkspace;
  Panel panel; Button run{true},cancel{false}; Label count,scope;
- int previewCancels=0;
+ int previewCancels=0,addressRetirements=0;
  void CancelTextPreview(){++previewCancels;}
+ void HideAddressSuggestions(){++addressRetirements;}
+
  auto& SearchPanel(){return panel;}
  auto& SearchRunButton(){return run;}
  auto& SearchCancelButton(){return cancel;}
@@ -895,10 +902,10 @@ int main(){
  };
  auto busy=[](MainWindow& w){w.run.value=false;w.cancel.value=true;};
  MainWindow switched;busy(switched);switched.ActivatePane(1);
- check(switched.previewCancels==1&&switched.mSearchController.invalidations==1&&switched.run.value&&!switched.cancel.value&&
+ check(switched.addressRetirements==1&&switched.previewCancels==1&&switched.mSearchController.invalidations==1&&switched.run.value&&!switched.cancel.value&&
        switched.count.value!=L"original"&&switched.scope.value!=L"original","running visible search");
  MainWindow same;busy(same);same.ActivatePane(0);
- check(same.previewCancels==1&&same.mSearchController.invalidations==0&&!same.run.value&&same.cancel.value&&
+ check(same.addressRetirements==0&&same.previewCancels==1&&same.mSearchController.invalidations==0&&!same.run.value&&same.cancel.value&&
        same.scope.value==L"original","unchanged pane must keep its search");
  MainWindow idle;idle.ActivatePane(1);
  check(idle.mSearchController.invalidations==1&&idle.run.value&&!idle.cancel.value&&
@@ -1053,7 +1060,8 @@ class SearchLocatePresentationContract(unittest.TestCase):
         self.assertIn("QueuePath(mSearchResultContext.side,containingFolder,true)",features)
         queue=ui.split("std::uint64_t MainWindow::QueuePath(",1)[1].split(
             "void MainWindow::QueuePidl(",1)[0]
-        self.assertIn("if(current&&current->folder.valid()",queue)
+        self.assertIn("const bool refreshCurrent=current&&current->folder.valid()",queue)
+        self.assertIn("if(refreshCurrent){",queue)
         self.assertIn("current->parsingName==path||pane.filesystemPaths[pane.active]==path",queue)
         self.assertIn("fxfile::shellnav::NavigationAction::Refresh",queue)
         self.assertIn("mShellNavigation->submitParsing(",queue)

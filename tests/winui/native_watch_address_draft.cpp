@@ -35,6 +35,7 @@ struct Input {
  EditorHandle AddressBox(){return {editor};}
  Panel& AddressSuggestionPanel(){return panel;}
  bool AddressSuggestionsMatchEdit() const{return matches;}
+ void HideAddressSuggestions(){panel.state=Visibility::Collapsed;}
  hstring FriendlyAddress(hstring const& address) const{return L"display:"+address;}
  void UpdateBreadcrumb(hstring const& address){breadcrumb=address;}
  enum class Action {Open, Refresh};

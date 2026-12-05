@@ -10,8 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def gathering():
     source = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
-    update = source.split("void MainWindow::UpdateAddressSuggestions()", 1)[1].split("void MainWindow::OnAddressTextChanged(", 1)[0]
-    return "std::vector<std::wstring> choices;" + update.split("std::vector<std::wstring> choices;", 1)[1].split("for(std::size_t candidateIndex=0;", 1)[0]
+    if "MainWindow::CollectAddressSuggestions(" in source:
+        collect=source.split("MainWindow::CollectAddressSuggestions(",1)[1].split(
+            "void MainWindow::UpdateAddressSuggestions()",1)[0]
+        return "std::vector<std::wstring> choices;" + collect.split(
+            "std::vector<std::wstring> choices;",1)[1].split("return choices;",1)[0]
+    update=source.split("void MainWindow::UpdateAddressSuggestions()",1)[1]
+    return "std::vector<std::wstring> choices;" + update.split(
+        "std::vector<std::wstring> choices;",1)[1].split("for(std::size_t candidateIndex=0;",1)[0]
 
 
 class AddressCachedTabsContract(unittest.TestCase):
@@ -28,7 +34,7 @@ class AddressCachedTabsContract(unittest.TestCase):
         code = gathering()
         self.assertIn("size_t inspected=0;", code)
         self.assertIn("++i,++inspected", code)
-        self.assertIn("choices.size()<8&&inspected<2048", code)
+        self.assertIn("choices.size()<choiceLimit&&inspected<2048", code)
         self.assertIn("prefix.size()>folder.size()", code)
         self.assertIn("prefix[folder.size()]!=L'\\\\'", code)
 
@@ -66,7 +72,8 @@ struct Pane {std::vector<Tab> tabs;std::vector<unsigned long long> pending;size_
 struct Model {std::array<Pane,2> panes;bool split=true;int activePane=0;};
 struct Window {Model model;};
 struct Output {std::vector<std::wstring> choices;size_t inspected;};
-Output gather(Window const& w,std::wstring const& prefix){
+Output gather(Window const& w,std::wstring const& prefix,
+              [[maybe_unused]] std::wstring const* exactTarget=nullptr){
  auto ActiveWindowTab=[&]() -> Window const& {return w;};
 ''' + gathering() + r'''
  return {choices,inspected};
@@ -90,7 +97,12 @@ int main(){
  w.model.panes[0].active=1;
  w.model.panes[1].tabs.push_back(tab(L"c:\\sibling",{{L"c:\\sibling\\docs"}}));
  r=gather(w,L"C:\\Sibling\\Do");
- assert(r.choices.size()==1&&r.choices[0]==L"C:\\Sibling\\Docs");
+ assert(r.choices.size()==2&&r.choices[0]==L"C:\\Sibling\\Docs"&&
+        r.choices[1]==L"c:\\sibling\\docs");
+ const std::wstring lowercase=L"c:\\sibling\\docs";
+ assert(gather(w,L"C:\\Sibling\\Do",&lowercase).choices.size()==1);
+ w.model.panes[1].tabs.pop_back();
+ assert(gather(w,L"C:\\Sibling\\Do",&lowercase).choices.empty());
  Window limited;
  limited.model.panes[0].tabs.push_back(tab(L"C:\\Bound",std::vector<Item>(2048,{L"file",false,true})));
  limited.model.panes[0].tabs.push_back(tab(L"C:\\Bound",{{L"C:\\Bound\\Hit"}}));
@@ -101,6 +113,12 @@ int main(){
  for(int i=0;i<12;++i)many.model.panes[0].tabs[0].names.push_back({L"C:\\Many\\Child"+std::to_wstring(i)});
  r=gather(many,L"C:\\Many\\Ch");
  assert(r.choices.size()==8&&r.inspected==8);
+ const std::wstring beyondDisplay=L"C:\\Many\\Child10";
+ r=gather(many,L"C:\\Many\\Ch",&beyondDisplay);
+ assert(r.choices.size()==1&&r.choices.front()==beyondDisplay&&r.inspected==11);
+ const std::wstring beyondBudget=L"C:\\Bound\\Hit";
+ r=gather(limited,L"C:\\Bound\\Hi",&beyondBudget);
+ assert(r.choices.empty()&&r.inspected==2048);
  Window boundary;
  boundary.model.panes[0].tabs.push_back(tab(L"C:\\Foo",{{L"C:\\Foobar\\ChildBogus"}}));
  boundary.model.panes[1].tabs.push_back(tab(L"C:\\Foobar",{{L"C:\\Foobar\\ChildReal"}}));

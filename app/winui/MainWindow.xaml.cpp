@@ -1723,8 +1723,9 @@ namespace winrt::FlyExplorer::implementation
         const auto* current=refreshSearchTarget&&
             pane.active<pane.tabs.size()&&pane.active<pane.filesystemPaths.size()?
             &pane.tabs[pane.active].snapshot():nullptr;
-        if(current&&current->folder.valid()&&
-           (current->parsingName==path||pane.filesystemPaths[pane.active]==path)){
+        const bool refreshCurrent=current&&current->folder.valid()&&
+            (current->parsingName==path||pane.filesystemPaths[pane.active]==path);
+        if(refreshCurrent){
             // A same-folder Open can be a no-op and keep old rows. Refresh
             // this known folder without changing its address or history.
             id=mShellNavigation->submitActive(
@@ -1745,8 +1746,10 @@ namespace winrt::FlyExplorer::implementation
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
         else if(side==1)TraceG01OwnedStartup(id?
             "RIGHT_SUBMIT_ACCEPTED":"RIGHT_SUBMIT_REJECTED");
-        if(id&&side==model.activePane)
+        if(id&&side==model.activePane){
+            if(!refreshCurrent&&mAddressSuggestionOwner.route)HideAddressSuggestions();
             mSessionCoordinator.invalidatePendingRestore();
+        }
         // A search locate command closes its own panel after this call
         // accepts the request, including its same-folder refresh path.
         if(id&&!refreshSearchTarget&&side==ActiveWindowTab().model.activePane){
@@ -1786,6 +1789,7 @@ namespace winrt::FlyExplorer::implementation
         }
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh&&
            side==ActiveWindowTab().model.activePane){
+            if(mAddressSuggestionOwner.route)HideAddressSuggestions();
             mSessionCoordinator.invalidatePendingRestore();
             mSearchController.invalidate();
             ResetInterruptedSearchPresentation(
@@ -4500,6 +4504,8 @@ namespace winrt::FlyExplorer::implementation
         auto editor=AddressBox();
         // Same-folder refresh and background navigation rebuild lists
         // without superseding an address edit in the active pane.
+        if(AddressSuggestionPanel().Visibility()==Visibility::Visible&&
+           !AddressSuggestionsMatchEdit())HideAddressSuggestions();
         const bool keepDraft=preserveAddressDraft&&editor.Opacity()>0.5&&
             (editor.FocusState()!=FocusState::Unfocused||
              (AddressSuggestionPanel().Visibility()==Visibility::Visible&&
@@ -4558,6 +4564,7 @@ namespace winrt::FlyExplorer::implementation
         CancelTextPreview();
         if(changed)mFileOperations.invalidateRenameOwnerOnNavigation();
         if(changed){
+            HideAddressSuggestions();
             mSearchController.invalidate();
             ResetInterruptedSearchPresentation(
                 L"활성 창이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
@@ -5090,6 +5097,76 @@ namespace winrt::FlyExplorer::implementation
         mAddressSuggestionOwner={};
         AddressSuggestionPanel().Visibility(Visibility::Collapsed);
     }
+    std::optional<std::vector<std::wstring>> MainWindow::CollectAddressSuggestions(
+        std::wstring const& draft,std::wstring const* exactTarget)
+    {
+        auto prefix=draft;
+        const auto first=prefix.find_first_not_of(L" \t\r\n");
+        if(first!=std::wstring::npos&&prefix[first]==L'"')prefix.erase(0,first+1);
+        if(prefix.size()<3||prefix.size()>1024)return std::nullopt;
+        std::vector<std::wstring> choices;
+        const size_t choiceLimit=exactTarget?1:8;
+        choices.reserve(choiceLimit);
+        auto offer=[&](std::wstring const& path){
+            if(choices.size()>=choiceLimit||path.empty()||path.size()>32767||
+               path.rfind(L"shell:",0)==0||path.size()<=prefix.size())return;
+            if(::CompareStringOrdinal(path.c_str(),
+                       static_cast<int>(prefix.size()),prefix.c_str(),
+                       static_cast<int>(prefix.size()),TRUE)!=CSTR_EQUAL)return;
+            // Case-insensitive prefix matching does not identify a target path.
+            if(exactTarget&&path!=*exactTarget)return;
+            if(std::find(choices.begin(),choices.end(),path)!=choices.end())return;
+            choices.push_back(path);
+        };
+        // No disk, network, Shell or provider work runs while typing.
+        auto const& model=ActiveWindowTab().model;
+        for(int side=0;side<2&&choices.size()<choiceLimit;++side){
+            if(side==1&&!model.split)continue;
+            auto const& pane=model.panes[static_cast<size_t>(side)];
+            for(auto const& tab:pane.tabs){
+                offer(tab.snapshot().parsingName);
+                if(choices.size()==choiceLimit)break;
+            }
+        }
+        // Reuse committed snapshots from other open folder tabs as well.
+        // Only inspect caches whose folder can overlap the typed prefix;
+        // unrelated active folders must not exhaust the shared work budget.
+        size_t inspected=0;
+        auto offerChildren=[&](int side,size_t tab){
+            if(choices.size()>=choiceLimit||inspected>=2048||
+               (side==1&&!model.split))return;
+            auto const& pane=model.panes[static_cast<size_t>(side)];
+            if(tab>=pane.tabs.size()||
+               (tab<pane.pending.size()&&pane.pending[tab]))return;
+            auto const& folder=pane.tabs[tab].snapshot().parsingName;
+            if(folder.empty()||folder.rfind(L"shell:",0)==0)return;
+            const auto shared=(std::min)(prefix.size(),folder.size());
+            if(::CompareStringOrdinal(folder.c_str(),static_cast<int>(shared),
+                prefix.c_str(),static_cast<int>(shared),TRUE)!=CSTR_EQUAL)return;
+            if(prefix.size()>folder.size()&&folder.back()!=L'\\'&&
+               folder.back()!=L'/'&&prefix[folder.size()]!=L'\\'&&
+               prefix[folder.size()]!=L'/')return;
+            auto const& known=pane.tabs[tab].nameIndex();
+            const auto limit=(std::min)(known.size(),static_cast<size_t>(2048));
+            for(size_t i=0;i<limit&&choices.size()<choiceLimit&&inspected<2048;
+                ++i,++inspected)
+                if(known[i].isFolder()&&known[i].isFileSystem())
+                    offer(known[i].parsingName);
+        };
+        const int activeSide=model.activePane;
+        auto const& activePane=model.panes[static_cast<size_t>(activeSide)];
+        offerChildren(activeSide,activePane.active);
+        for(int side=0;side<2&&choices.size()<choiceLimit&&inspected<2048;++side){
+            if(side==1&&!model.split)continue;
+            auto const& pane=model.panes[static_cast<size_t>(side)];
+            for(size_t tab=0;tab<pane.tabs.size()&&
+                choices.size()<choiceLimit&&inspected<2048;++tab){
+                if(side==activeSide&&tab==activePane.active)continue;
+                offerChildren(side,tab);
+            }
+        }
+        return choices;
+    }
     void MainWindow::UpdateAddressSuggestions()
     {
         if(mClosing)return;
@@ -5105,74 +5182,15 @@ namespace winrt::FlyExplorer::implementation
             return;
         }
         const std::wstring draft(editor.Text().c_str());
-        auto prefix=draft;
-        const auto first=prefix.find_first_not_of(L" \t\r\n");
-        if(first!=std::wstring::npos&&prefix[first]==L'"')prefix.erase(0,first+1);
-        if(prefix.size()<3||prefix.size()>1024){
+        auto available=CollectAddressSuggestions(draft);
+        if(!available){
             panel.Visibility(Visibility::Collapsed);
             return;
         }
-        std::vector<std::wstring> choices;
-        choices.reserve(8);
-        auto offer=[&](std::wstring const& path){
-            if(choices.size()>=8||path.empty()||path.size()>32767||
-               path.rfind(L"shell:",0)==0||path.size()<=prefix.size())return;
-            if(::CompareStringOrdinal(path.c_str(),
-                       static_cast<int>(prefix.size()),prefix.c_str(),
-                       static_cast<int>(prefix.size()),TRUE)!=CSTR_EQUAL)return;
-            if(std::find_if(choices.begin(),choices.end(),[&](auto const& old){
-                return ::CompareStringOrdinal(old.c_str(),-1,
-                          path.c_str(),-1,TRUE)==CSTR_EQUAL;
-            })!=choices.end())return;
-            choices.push_back(path);
-        };
-        // No disk, network, Shell or provider work runs while typing.
+        auto const& choices=*available;
         auto const& model=ActiveWindowTab().model;
-        for(int side=0;side<2&&choices.size()<8;++side){
-            if(side==1&&!model.split)continue;
-            auto const& pane=model.panes[static_cast<size_t>(side)];
-            for(auto const& tab:pane.tabs){
-                offer(tab.snapshot().parsingName);
-                if(choices.size()==8)break;
-            }
-        }
-        // Reuse committed snapshots from other open folder tabs as well.
-        // Only inspect caches whose folder can overlap the typed prefix;
-        // unrelated active folders must not exhaust the shared work budget.
-        size_t inspected=0;
-        auto offerChildren=[&](int side,size_t tab){
-            if(choices.size()>=8||inspected>=2048||
-               (side==1&&!model.split))return;
-            auto const& pane=model.panes[static_cast<size_t>(side)];
-            if(tab>=pane.tabs.size()||
-               (tab<pane.pending.size()&&pane.pending[tab]))return;
-            auto const& folder=pane.tabs[tab].snapshot().parsingName;
-            if(folder.empty()||folder.rfind(L"shell:",0)==0)return;
-            const auto shared=(std::min)(prefix.size(),folder.size());
-            if(::CompareStringOrdinal(folder.c_str(),static_cast<int>(shared),
-                prefix.c_str(),static_cast<int>(shared),TRUE)!=CSTR_EQUAL)return;
-            if(prefix.size()>folder.size()&&folder.back()!=L'\\'&&
-               folder.back()!=L'/'&&prefix[folder.size()]!=L'\\'&&
-               prefix[folder.size()]!=L'/')return;
-            auto const& known=pane.tabs[tab].nameIndex();
-            const auto limit=(std::min)(known.size(),static_cast<size_t>(2048));
-            for(size_t i=0;i<limit&&choices.size()<8&&inspected<2048;
-                ++i,++inspected)
-                if(known[i].isFolder()&&known[i].isFileSystem())
-                    offer(known[i].parsingName);
-        };
         const int activeSide=model.activePane;
         auto const& activePane=model.panes[static_cast<size_t>(activeSide)];
-        offerChildren(activeSide,activePane.active);
-        for(int side=0;side<2&&choices.size()<8&&inspected<2048;++side){
-            if(side==1&&!model.split)continue;
-            auto const& pane=model.panes[static_cast<size_t>(side)];
-            for(size_t tab=0;tab<pane.tabs.size()&&
-                choices.size()<8&&inspected<2048;++tab){
-                if(side==activeSide&&tab==activePane.active)continue;
-                offerChildren(side,tab);
-            }
-        }
         for(std::size_t candidateIndex=0;candidateIndex<choices.size();++candidateIndex){
             auto const& path=choices[candidateIndex];
             Button button;
@@ -5282,6 +5300,13 @@ namespace winrt::FlyExplorer::implementation
         std::uint32_t liveIndex=0;
         if(!AddressSuggestionRows().Children().IndexOf(button,liveIndex))return;
         const auto path=std::wstring(unbox_value<hstring>(button.Tag()).c_str());
+        // The owning draft may still match after a cached folder changes.
+        auto const available=CollectAddressSuggestions(mAddressSuggestionOwner.draft,&path);
+        if(!available||available->empty()){
+            AddressBox().Focus(FocusState::Programmatic);
+            UpdateAddressSuggestions();
+            return;
+        }
         const bool submitted=OpenFolder(path);
         if(!submitted){
             AddressBox().Focus(FocusState::Programmatic);

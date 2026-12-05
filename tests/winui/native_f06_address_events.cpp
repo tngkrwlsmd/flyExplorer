@@ -1,3 +1,4 @@
+#include <optional>
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -109,6 +110,14 @@ struct MainWindow {
   lastOpened=s;return 9;
  }
  void HideAddressSuggestions(){panel.value=Visibility::Collapsed;rows.values.clear();}
+ bool cachedCandidate=true;
+ int candidateRebuilds=0;
+ std::optional<std::vector<std::wstring>> CollectAddressSuggestions(
+     std::wstring const&,std::wstring const* exact){
+  return cachedCandidate?std::vector<std::wstring>{*exact}:std::vector<std::wstring>{};
+ }
+ void UpdateAddressSuggestions(){++candidateRebuilds;}
+
  void OnAddressKeyDown(IInspectable const&,Input::KeyRoutedEventArgs const&);
  void OnAddressGotFocus(IInspectable const&,RoutedEventArgs const&);
  void OnAddressLostFocus(IInspectable const&,RoutedEventArgs const&);
@@ -362,6 +371,13 @@ int main(){
   Input::KeyRoutedEventArgs late{Key::Enter};
   z.OnAddressKeyDown(nullptr,late);
   check(z.folderAttempts==0,"display-only address accepted Enter");
+ }
+ {
+  MainWindow z;z.box.text=L"new draft";z.rows.values={{2,L"gone",&z.focused}};
+  z.cachedCandidate=false;
+  z.OnAddressSuggestionClicked(z.rows.GetAt(0),nullptr);
+  check(z.folderAttempts==0&&z.candidateRebuilds==1&&z.box.text==L"new draft",
+        "removed cached candidate submitted or discarded the draft");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";

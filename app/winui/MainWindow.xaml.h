@@ -574,6 +574,8 @@ namespace winrt::FlyExplorer::implementation
         void UpdateSortPresentation(int side);
         void UpdateBreadcrumb(std::wstring const& address);
         bool IsLiveBreadcrumbButton(Microsoft::UI::Xaml::Controls::Button const&);
+        std::optional<std::vector<std::wstring>> CollectAddressSuggestions(
+            std::wstring const& draft,std::wstring const* exactTarget=nullptr);
         void UpdateAddressSuggestions();
         bool AddressSuggestionsMatchEdit();
         void HideAddressSuggestions();
