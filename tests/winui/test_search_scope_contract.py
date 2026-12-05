@@ -195,7 +195,7 @@ bool Store::loadFrom(std::wstring const&) noexcept {
  mItems.front().name=L"valid on disk";
  return true;
 }
-bool Store::saveTo(std::wstring const&) const noexcept {++writes;state=0;shadow=L"replacement";return true;}
+bool Store::saveToImpl(std::wstring const&,bool*) const noexcept {++writes;state=0;shadow=L"replacement";return true;}
 #include "safe-save.inc"
 }
 int main(){
@@ -339,6 +339,9 @@ int main(){
         fixture=Path(__file__).with_name("native_search_preset_conflict.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-search-preset-conflict-") as directory:
             root=Path(directory)
+            atomic = store[store.index("bool writeAtomic("):store.index("// The on-disk selector")]
+            encode = store[store.index("bool Store::saveTo("):start]
+            (root/"search-preset-atomic.inc").write_text(atomic+encode,encoding="utf-8")
             (root/"search-preset-conflict.inc").write_text(store[start:stop],encoding="utf-8")
             exe=root/"probe"
             build=subprocess.run([cc,"-std=c++17","-I",str(ROOT/"src/base"),"-I",str(root),
@@ -346,7 +349,7 @@ int main(){
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),13)
+            self.assertEqual(result.stdout.count("PASS "),21)
 
     def test_search_preset_rejects_a_truncated_final_record(self):
         cc = shutil.which("g++")

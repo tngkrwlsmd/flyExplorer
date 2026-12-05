@@ -80,7 +80,8 @@ bool readBytes(std::wstring const& path,std::vector<unsigned char>& bytes){
                     &used,nullptr)!=FALSE&&used==bytes.size());
     ::CloseHandle(h);return good;
 }
-bool writeAtomic(std::wstring const& path,std::string const& body){
+bool writeAtomic(std::wstring const& path,std::string const& body,
+                 bool* firstSaveConflict){
     const auto tmp=path+L".tmp."+std::to_wstring(::GetCurrentProcessId())+
                    L"."+std::to_wstring(::GetTickCount64());
     HANDLE h=::CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,
@@ -92,9 +93,15 @@ bool writeAtomic(std::wstring const& path,std::string const& body){
                      &used,nullptr)!=FALSE&&used==body.size());
     if(good)good=::FlushFileBuffers(h)!=FALSE;
     if(!::CloseHandle(h))good=false;
-    if(good)good=::MoveFileExW(
-        tmp.c_str(),path.c_str(),
-        MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=FALSE;
+    if(good){
+        const DWORD flags=firstSaveConflict?MOVEFILE_WRITE_THROUGH:
+            MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH;
+        good=::MoveFileExW(tmp.c_str(),path.c_str(),flags)!=FALSE;
+        if(!good&&firstSaveConflict){
+            const DWORD error=::GetLastError();
+            *firstSaveConflict=error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS;
+        }
+    }
     if(!good)::DeleteFileW(tmp.c_str());
     return good;
 }
@@ -211,6 +218,10 @@ bool Store::loadFrom(std::wstring const& path) noexcept{
 }
 
 bool Store::saveTo(std::wstring const& path) const noexcept{
+    return saveToImpl(path,nullptr);
+}
+
+bool Store::saveToImpl(std::wstring const& path,bool* firstSaveConflict) const noexcept{
     try{
         Store checked;
         for(auto const& p:mItems)
@@ -228,7 +239,7 @@ bool Store::saveTo(std::wstring const& path) const noexcept{
                 p.modifiedAfter+L"\t"+p.modifiedBefore+L"\r\n";
         }
         std::string utf8;
-        return toUtf8(text,utf8)&&writeAtomic(path,utf8);
+        return toUtf8(text,utf8)&&writeAtomic(path,utf8,firstSaveConflict);
     }catch(...){return false;}
 }
 
@@ -307,7 +318,9 @@ bool Store::save() noexcept
         }
         // Prepare the next baseline before replacing the file.
         auto nextBaseline = mItems;
-        if (!saveTo(path)) return false;
+        // On first publication the final name must still be absent,
+        // even if an outside writer did not acquire our profile lock.
+        if (!saveToImpl(path,mProfileExists?nullptr:&mSaveConflicted)) return false;
         mPersistedItems->swap(nextBaseline);
         mProfileExists = true;
         return true;

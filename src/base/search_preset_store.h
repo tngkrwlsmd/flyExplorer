@@ -58,6 +58,7 @@ public:
     static std::wstring privatePath();
 
 private:
+    bool saveToImpl(std::wstring const& path,bool* firstSaveConflict) const noexcept;
     std::vector<Preset> mItems;
     std::optional<std::vector<Preset>> mPersistedItems;
     bool mProfileExists=false;
