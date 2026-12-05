@@ -19,6 +19,7 @@ struct Window {
         struct{struct{bool afterRefresh=false;}fileCommandReveal;}fileLists[2];
     } tab;
     std::uint64_t mNavigationLoadingRequest=7;
+    bool selectedSearchRow=false;
     int chrome=0,metadata=0,reveal=0,restore=0,previewResumes=0;
     Tab& ActiveWindowTab(){return tab;}
     TextBlock& StatusText(){return status;}
@@ -31,14 +32,16 @@ struct Window {
     void UpdateFooterSummary(){}
     void Replay(Completion completed,bool continuation=false) {
         const bool acceptedSearchLocate=tab.fileLists[completed.side].fileCommandReveal.afterRefresh;
-        auto reportSearchTargetNotShown=[&]{status.text=L"search result unavailable";};
+        auto reportSearchTargetNotShown=[&]{
+            if(acceptedSearchLocate&&!selectedSearchRow)status.text=L"search result unavailable";
+        };
         auto continueRestore=[&]{++restore;};
 #include "navigation-nochange.inc"
     }
 };
 int main(){
     int failures=0;
-    for(int i=0;i<9;++i){
+    for(int i=0;i<12;++i){
         Window w;
         Window::Completion c;
         if(i==1)c.active=false;
@@ -49,13 +52,20 @@ int main(){
         if(i==6)w.mNavigationLoadingRequest=0;
         if(i==7)c.kind=Window::Kind::Failed;
         if(i==8)w.tab.fileOperationNotice=L"existing file warning";
+        if(i>=9){
+            w.tab.fileLists[0].fileCommandReveal.afterRefresh=true;
+            w.selectedSearchRow=true;
+        }
+        if(i==10)w.tab.fileOperationNotice=L"existing file warning";
+        if(i==11)w.status.text=L"new notice";
         const auto initial=w.status.text;
         w.Replay(c,i==6);
         const bool okStatus=i==0?w.status.text==L"현재 폴더가 이미 열려 있습니다.":
             i==5?w.status.text==L"search result unavailable":
-            i==8?w.status.text==L"existing file warning":w.status.text==initial;
+            (i==8||i==10)?w.status.text==L"existing file warning":
+            i==9?w.status.text==L"검색 결과를 선택했습니다.":w.status.text==initial;
         const bool okTicket=w.mNavigationLoadingRequest==(i==3?7:0);
-        const bool okPreview=w.previewResumes==(i==0||i==4||i==5||i==8?1:0);
+        const bool okPreview=w.previewResumes==(i==0||i==4||i==5||i>=8?1:0);
         const bool ok=okStatus&&okTicket&&okPreview&&(i==7||w.restore==1);
         std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failures+=!ok;
     }

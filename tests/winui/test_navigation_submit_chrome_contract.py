@@ -52,7 +52,7 @@ class NavigationSubmitChrome(unittest.TestCase):
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
-            self.assertEqual(run.stdout.count("PASS "),9)
+            self.assertEqual(run.stdout.count("PASS "),12)
 
     def test_delayed_toolbar_navigation_respects_confirmation_and_close(self):
         compiler = shutil.which("g++")

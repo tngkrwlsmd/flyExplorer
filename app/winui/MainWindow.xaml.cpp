@@ -2131,11 +2131,14 @@ namespace winrt::FlyExplorer::implementation
                     ResumeTextPreviewAfterNavigation(completed.request);
             }
             if(ownsLoadingNotice&&completed.active&&!continuation&&
-               !acceptedSearchLocate&&completed.side==ActiveWindowTab().model.activePane&&
+               completed.side==ActiveWindowTab().model.activePane&&
                StatusText().Text()==L"폴더를 불러오는 중입니다."){
+                // An unavailable result already replaced the loading text.
+                // A successful same-folder reveal still owns that notice.
                 auto const& prior=ActiveWindowTab().fileOperationNotice;
                 StatusText().Text(prior.empty()?
-                    hstring(L"현재 폴더가 이미 열려 있습니다."):hstring(prior));
+                    hstring(acceptedSearchLocate?L"검색 결과를 선택했습니다.":
+                        L"현재 폴더가 이미 열려 있습니다."):hstring(prior));
             }
             continueRestore();
             return;
