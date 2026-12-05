@@ -5810,6 +5810,7 @@ namespace winrt::FlyExplorer::implementation
         // panel tab or replaced TabViewItem after the synchronous refresh.
         if(!mClosing&&
            ActiveWindowTab().identity==windowIdentity&&
+           ActiveWindowTab().model.activePane==0&&
            ActiveWindowTab().model.panes[0].active==index&&
            view.SelectedIndex()==static_cast<int32_t>(index)&&
            view.TabItems().Size()>index){
@@ -5845,6 +5846,7 @@ namespace winrt::FlyExplorer::implementation
         // panel tab or replaced TabViewItem after the synchronous refresh.
         if(!mClosing&&
            ActiveWindowTab().identity==windowIdentity&&
+           ActiveWindowTab().model.activePane==1&&
            ActiveWindowTab().model.panes[1].active==index&&
            view.SelectedIndex()==static_cast<int32_t>(index)&&
            view.TabItems().Size()>index){

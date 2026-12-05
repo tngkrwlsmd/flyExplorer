@@ -559,6 +559,32 @@ class ShortcutSemanticsContract(unittest.TestCase):
         self.assertIn("folder-tab activation lost keyboard focus", gui)
         self.assertIn("CurrentHasKeyboardFocus", gui)
 
+    def test_folder_tab_focus_restore_keeps_newer_active_pane(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source = WINDOW.read_text(encoding="utf-8")
+        fixture = Path(__file__).with_name("native_folder_tab_focus_restore.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-tab-focus-") as tmp:
+            folder = Path(tmp)
+            for label, end in (("Left", "OnRightTabSelectionChanged"),
+                               ("Right", "OpenSelectedFolder")):
+                handler = source.split(
+                    f"void MainWindow::On{label}TabSelectionChanged(", 1
+                )[1].split(f"void MainWindow::{end}(", 1)[0]
+                gate = handler[handler.index("        if(!mClosing&&"):handler.rfind("    }")]
+                (folder / f"{label}.inc").write_text(gate, encoding="utf-8")
+            binary = folder / "probe.exe"
+            build = subprocess.run(
+                [compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                 "-I", tmp, str(fixture), "-o", str(binary)],
+                capture_output=True, text=True, timeout=40,
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.count("PASS "), 18)
+
     def test_full_gui_profile_covers_real_shortcut_keyboard(self):
         orchestrator = compact(
             (ROOT / "tools" / "winui" / "run_checks.py").read_text(
