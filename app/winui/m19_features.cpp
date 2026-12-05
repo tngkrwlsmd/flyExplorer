@@ -925,6 +925,7 @@ void MainWindow::OnToggleSearch(
 }
 void MainWindow::OnRunSearch(
     IInspectable const&,RoutedEventArgs const&) {
+    if(mClosing||!SearchPanel()||SearchPanel().Visibility()!=Visibility::Visible)return;
     // A new submission owns this panel even when validation fails.
     // Cancel the old worker before it can overwrite the new error state.
     mSearchController.invalidate();
@@ -1252,6 +1253,7 @@ void MainWindow::OnSelectSearchRecent(
 }
 void MainWindow::OnClearSearchRecent(
     IInspectable const&,RoutedEventArgs const&){
+    if(mClosing||!SearchPanel()||SearchPanel().Visibility()!=Visibility::Visible)return;
     const bool saved=mSearchController.clearRecent();
     if(saved)RefreshRecentSearchOptions();
     if(saved)

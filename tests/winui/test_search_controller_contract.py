@@ -13,6 +13,84 @@ def src(path):
 
 
 class SearchControllerContracts(unittest.TestCase):
+    def test_hidden_search_panel_cannot_start_or_clear_recent(self):
+        cc=shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        source=src("app/winui/m19_features.cpp")
+        start=source.index("void MainWindow::OnRunSearch(")
+        before_worker=source.index("    SearchController::Request request",start)
+        clear=source.index("void MainWindow::OnClearSearchRecent(")
+        end=source.index("} // winrt",clear)
+        code=r"""
+#include <iostream>
+#include <string>
+#include <vector>
+struct IInspectable{};
+struct RoutedEventArgs{};
+enum class Visibility{Visible,Collapsed};
+struct MainWindow{
+ struct Panel {
+  bool present=true,visible=true;
+  explicit operator bool()const{return present;}
+  auto Visibility()const -> ::Visibility{return visible?::Visibility::Visible : ::Visibility::Collapsed;}
+ } panel;
+ struct Control{int* mutations;
+  Control Items()const{return *this;}
+  void Clear()const{++*mutations;}
+  void Text(wchar_t const*)const{++*mutations;}
+  void IsEnabled(bool)const{++*mutations;}
+ };
+ struct Controller{
+  int cancelled=0,cleared=0;
+  void invalidate(){++cancelled;}
+  bool clearRecent(){++cleared;return true;}
+ } mSearchController;
+ bool mClosing=false,mSearchResultValid=true;
+ int mutations=0;
+ std::vector<std::wstring> mSearchResultPaths{L"owned"};
+ Panel SearchPanel()const{return panel;}
+ Control StatusText(){return {&mutations};}
+ Control SearchMatches(){return {&mutations};}
+ Control SearchLocateButton(){return {&mutations};}
+ void RefreshRecentSearchOptions(){++mutations;}
+ void OnRunSearch(IInspectable const&,RoutedEventArgs const&);
+ void OnClearSearchRecent(IInspectable const&,RoutedEventArgs const&);
+};
+""" + source[start:before_worker] + "}\n" + source[clear:end] + r"""
+int main(){
+ int fails=0;
+ auto verify=[&](int caseNo,bool allowed,bool clear,char const* name){
+  MainWindow w;
+  w.panel.visible=caseNo!=1;w.mClosing=caseNo==2;w.panel.present=caseNo!=3;
+  if(clear)w.OnClearSearchRecent({},{});else w.OnRunSearch({},{});
+  const bool pass=(w.mSearchController.cancelled==(!clear&&allowed))&&
+   (w.mSearchController.cleared==(clear&&allowed))&&w.mutations==(allowed?2:0)&&
+   (w.mSearchResultValid==(clear||!allowed))&&
+   (w.mSearchResultPaths.empty()==(!clear&&allowed));
+  std::cout<<(pass?"PASS ":"FAIL ")<<name<<'\n';fails+=!pass;
+ };
+ verify(0,true,false,"visible submit clears and begins new request");
+ verify(0,true,true,"visible clear request still goes through");
+ verify(1,false,false,"hidden submit leaves old results intact");
+ verify(2,false,false,"closing submit leaves old results intact");
+ verify(3,false,false,"uninitialized submit cannot mutate state");
+ verify(1,false,true,"hidden clear cannot erase recent scopes");
+ verify(2,false,true,"closing clear cannot erase recent scopes");
+ verify(3,false,true,"uninitialized clear cannot erase recent scopes");
+ return fails?1:0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-panel-owner-") as tmp:
+            cpp,exe=Path(tmp)/"probe.cpp",Path(tmp)/"probe.exe"
+            cpp.write_text(code,encoding="utf-8")
+            build=subprocess.run([cc,"-std=c++20",str(cpp),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),8)
+
     def test_m19_clear_recent_uses_owned_visible_physical_button(self):
         gui=src("tests/winui/test_m19_winui_features.py")
         section=gui.split("# Win.set_focus() can restore",1)[1].split(
