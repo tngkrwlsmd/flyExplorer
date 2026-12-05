@@ -2141,6 +2141,14 @@ namespace winrt::FlyExplorer::implementation
         // A background pane can still settle data, but not the shared status.
         const bool pageStatusOwner=completed.active&&
             completed.side==ActiveWindowTab().model.activePane;
+        auto showNavigationFailure=[&](wchar_t const* message){
+            auto const& prior=ActiveWindowTab().fileOperationNotice;
+            // Refresh retains the folder, including an unresolved file
+            // operation warning. Show both warnings instead of hiding one.
+            if(completed.action==Action::Refresh&&!prior.empty())
+                StatusText().Text(hstring(prior+L" · "+message));
+            else StatusText().Text(message);
+        };
         if(completed.kind==Kind::Failed){
             if(completed.active&&continuation){
                 auto& state=ActiveWindowTab().fileLists[completed.side];
@@ -2160,15 +2168,15 @@ namespace winrt::FlyExplorer::implementation
             }
             if(pageStatusOwner&&!staleSearchPresentation){
                 if(completed.timedOut)
-                    StatusText().Text(
+                    showNavigationFailure(
                         L"Shell 폴더가 4.5초씩 두 번 응답하지 않았습니다. "
                         L"기존 폴더는 유지됩니다. 다시 시도하거나 다른 폴더를 선택하세요.");
                 else if(completed.networkRequest)
-                    StatusText().Text(
+                    showNavigationFailure(
                         L"네트워크 폴더에 접근할 수 없거나 권한이 없습니다. "
                         L"기존 폴더는 유지됩니다.");
                 else
-                    StatusText().Text(
+                    showNavigationFailure(
                         L"Shell 폴더를 열지 못했습니다. "
                         L"기존 폴더는 유지됩니다.");
             }
@@ -2195,7 +2203,7 @@ namespace winrt::FlyExplorer::implementation
             }
             if(continuation)return; // An inactive folder tab has no page status.
             if(pageStatusOwner&&!staleSearchPresentation)
-                StatusText().Text(completed.hr==E_INVALIDARG?
+                showNavigationFailure(completed.hr==E_INVALIDARG?
                     L"폴더 목록을 확인할 수 없어 기존 폴더를 유지합니다. 다시 시도하세요.":
                     L"이전 탐색 결과를 무시했습니다.");
             if(completed.active){

@@ -69,7 +69,7 @@ class SearchRevealContracts(unittest.TestCase):
         # Both rejection reasons must remain behind the same owner guard.
         self.assertIn(
             'if(pageStatusOwner&&!staleSearchPresentation)\n'
-            '                StatusText().Text(completed.hr==E_INVALIDARG?\n'
+            '                showNavigationFailure(completed.hr==E_INVALIDARG?\n'
             '                    L"폴더 목록을 확인할 수 없어 기존 폴더를 유지합니다. 다시 시도하세요.":\n'
             '                    L"이전 탐색 결과를 무시했습니다.");',rejected)
         self.assertIn("continueRestore();",terminal)

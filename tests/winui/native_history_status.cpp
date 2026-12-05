@@ -2,9 +2,10 @@
 #include <cstdint>
 #include <algorithm>
 #include <iostream>
+using hstring=std::wstring;
 constexpr std::int32_t E_INVALIDARG=-2147024809;
 enum class Kind { Failed, Rejected };
-enum class Action { Open, Back, Forward, Up, Continue };
+enum class Action { Open, Back, Forward, Up, Continue, Refresh };
 struct Completion {
  Kind kind; Action action; int side; bool active;
  bool timedOut=false,networkRequest=false;
@@ -23,6 +24,7 @@ struct Tab {
  } model;
  struct List { bool streamToComplete=false,indexToComplete=false; std::size_t visibleCount=1; };
  List fileLists[2];
+ std::wstring fileOperationNotice;
 };
 struct Window {
  Tab tab;
@@ -31,7 +33,7 @@ struct Window {
  std::wstring status=L"현재 창";
  Tab& ActiveWindowTab(){return tab;}
  Window& StatusText(){return *this;}
- void Text(wchar_t const* text){status=text;++writes;}
+ void Text(std::wstring const& text){status=text;++writes;}
  void FillFiles(int){}
  void UpdateFooterSummary(){}
  void UpdateNavigationChrome(){}
@@ -75,5 +77,27 @@ int main(){
        "invalid background folder cannot replace notice");
  check({Kind::Rejected, Action::Open, 1, true,false,false,7,E_INVALIDARG},true,0,
        "invalid stale search cannot replace notice");
+ auto refresh=[&](const char* name,Kind kind,int side,bool stale,bool hasNotice,
+                  bool timedOut=false){
+  Window w;
+  if(hasNotice)w.tab.fileOperationNotice=L"파일 작업이 일부 실패했습니다.";
+  w.complete({kind,Action::Refresh,side,true,timedOut,false,7,E_INVALIDARG},stale);
+  const auto& prior=w.tab.fileOperationNotice;
+  const bool silent=side!=1||stale;
+  const auto failure=kind==Kind::Rejected?L"폴더 목록을 확인할 수 없어":
+     timedOut?L"Shell 폴더가 4.5초씩":L"Shell 폴더를 열지 못했습니다.";
+  const bool both=prior.empty()||
+    (w.status.starts_with(prior+L" · ")&&w.status.find(failure)!=std::wstring::npos);
+  const bool ok=silent?(w.writes==0&&w.status==L"현재 창"):
+    (w.writes==1&&w.status.find(failure)!=std::wstring::npos&&both);
+  std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';
+  failed+=!ok;
+ };
+ refresh("current refresh failure shows operation and refresh warnings",Kind::Failed,1,false,true);
+ refresh("current refresh rejection shows both warnings",Kind::Rejected,1,false,true);
+ refresh("timeout keeps operation warning plus timeout",Kind::Failed,1,false,true,true);
+ refresh("no stored warning retains normal failure",Kind::Failed,1,false,false);
+ refresh("background warning never leaks",Kind::Failed,0,false,true);
+ refresh("stale search rejection keeps live status",Kind::Rejected,1,true,true);
  return failed?1:0;
 }

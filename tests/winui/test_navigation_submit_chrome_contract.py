@@ -91,7 +91,7 @@ class NavigationSubmitChrome(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 16)
+            self.assertEqual(result.stdout.count("PASS "), 22)
 
 
 if __name__=='__main__':unittest.main()
