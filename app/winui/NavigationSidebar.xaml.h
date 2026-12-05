@@ -11,6 +11,8 @@ namespace winrt::FlyExplorer::implementation {
  struct NavigationSidebar : NavigationSidebarT<NavigationSidebar> {
   NavigationSidebar();
   void SetNavigateCallback(std::function<void(int)> handler);
+  void SetQuickLinkSelectionCallback(std::function<int()> selected);
+  void SyncQuickLinkSelection();
   // Called before the WinUI tree is dismantled; does not touch XAML.
   void PrepareForClose() noexcept;
   void OnHomeClicked(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -45,6 +47,7 @@ namespace winrt::FlyExplorer::implementation {
   void ApplyKnownFolderArtwork(std::wstring const& key,
       std::vector<unsigned char> const& bgra,
       std::uint32_t width,std::uint32_t height);
+  std::function<int()> mQuickLinkSelection;
   std::function<void(int)> mHandler; // 0 home, 1 docs, 2 downloads, 3 This PC, 4..7 known profile folders
   struct TreeEntry final {
     Microsoft::UI::Xaml::Controls::TreeViewNode node{nullptr};

@@ -30,12 +30,19 @@ void NavigationSidebar::PrepareForClose() noexcept{
  mTreeLoadingPath.clear();
  // Drop callbacks into MainWindow before XAML/window ownership is released.
  mHandler={};
+ mQuickLinkSelection={};
  mTreeCurrent={};
  mTreeNavigate={};
 }
 void NavigationSidebar::SetNavigateCallback(std::function<void(int)> handler){
  if(mClosing)return;
  mHandler=std::move(handler);
+}
+void NavigationSidebar::SetQuickLinkSelectionCallback(std::function<int()> selected){
+ if(!mClosing)mQuickLinkSelection=std::move(selected);
+}
+void NavigationSidebar::SyncQuickLinkSelection(){
+ if(!mClosing&&mQuickLinkSelection)SetSelected(mQuickLinkSelection());
 }
 void NavigationSidebar::LoadKnownFolderArtwork(){
  wchar_t exe[32768]{};
@@ -107,42 +114,34 @@ void NavigationSidebar::SetSelected(int target){
 }
 void NavigationSidebar::OnHomeClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(0);
  if(mHandler)mHandler(0);
 }
 void NavigationSidebar::OnDocumentsClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(1);
  if(mHandler)mHandler(1);
 }
 void NavigationSidebar::OnDownloadsClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(2);
  if(mHandler)mHandler(2);
 }
 void NavigationSidebar::OnThisPCClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(3);
  if(mHandler)mHandler(3);
 }
 void NavigationSidebar::OnDesktopClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(4);
  if(mHandler)mHandler(4);
 }
 void NavigationSidebar::OnPicturesClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(5);
  if(mHandler)mHandler(5);
 }
 void NavigationSidebar::OnMusicClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(6);
  if(mHandler)mHandler(6);
 }
 void NavigationSidebar::OnVideosClicked(IInspectable const&,RoutedEventArgs const&){
  if(mClosing)return;
- SetSelected(7);
  if(mHandler)mHandler(7);
 }
 void NavigationSidebar::SetTreeCallbacks(
@@ -176,6 +175,7 @@ void NavigationSidebar::ResetTree(){
 }
 void NavigationSidebar::SyncTreeContext(){
  if(mClosing)return;
+ SyncQuickLinkSelection();
  if(!mTreeVisible||!mTreeCurrent)return;
  auto next=mTreeCurrent();
  if(next.side==mTreeOwner.side&&next.tab==mTreeOwner.tab&&

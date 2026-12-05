@@ -216,6 +216,39 @@ namespace {
         box.IsHitTestVisible(show);box.IsTabStop(show);
     }
 
+    std::wstring SidebarQuickLinkPath(std::filesystem::path const& home,int target)
+    {
+        switch(target){
+        case 1:return (home/L"Documents").wstring();
+        case 2:return (home/L"Downloads").wstring();
+        case 4:return (home/L"Desktop").wstring();
+        case 5:return (home/L"Pictures").wstring();
+        case 6:return (home/L"Music").wstring();
+        case 7:return (home/L"Videos").wstring();
+        default:return {};
+        }
+    }
+
+    int SidebarQuickLinkSelection(bool homeVisible,
+        std::filesystem::path const& home,std::wstring const& path,
+        std::wstring const& parsing)
+    {
+        if(homeVisible)return 0;
+        auto equal=[](std::wstring const& lhs,std::wstring const& rhs){
+            return ::CompareStringOrdinal(lhs.c_str(),-1,rhs.c_str(),-1,TRUE)
+                ==CSTR_EQUAL;
+        };
+        if(equal(parsing,L"shell:MyComputerFolder")||
+           equal(parsing,L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}")||
+           equal(parsing,L"shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"))
+            return 3;
+        if(path.empty())return -1;
+        for(int target:{1,2,4,5,6,7}){
+            if(equal(path,SidebarQuickLinkPath(home,target)))return target;
+        }
+        return -1;
+    }
+
     std::wstring FriendlyAddress(std::wstring value)
     {
         auto lower=value;
@@ -929,19 +962,8 @@ namespace winrt::FlyExplorer::implementation
             SidebarView())->SetNavigateCallback([nativeWeak](int target){
             if(auto ui=nativeWeak.get()){
                 if(target==0)ui->ShowHomeOverview();
-                else if(target==1)ui->OpenFolder(
-                    (ui->HomePath()/L"Documents").native());
-                else if(target==2)ui->OpenFolder(
-                    (ui->HomePath()/L"Downloads").native());
                 else if(target==3)ui->OpenFolder(L"shell:MyComputerFolder");
-                else if(target==4)ui->OpenFolder(
-                    (ui->HomePath()/L"Desktop").native());
-                else if(target==5)ui->OpenFolder(
-                    (ui->HomePath()/L"Pictures").native());
-                else if(target==6)ui->OpenFolder(
-                    (ui->HomePath()/L"Music").native());
-                else if(target==7)ui->OpenFolder(
-                    (ui->HomePath()/L"Videos").native());
+                else ui->OpenFolder(SidebarQuickLinkPath(ui->HomePath(),target));
             }
         });
         winrt::get_self<winrt::FlyExplorer::implementation::NavigationSidebar>(
@@ -962,6 +984,28 @@ namespace winrt::FlyExplorer::implementation
             },
             [nativeWeak](std::wstring const& path){
                 if(auto ui=nativeWeak.get())ui->OpenFolder(path);
+            });
+        winrt::get_self<winrt::FlyExplorer::implementation::NavigationSidebar>(
+            SidebarView())->SetQuickLinkSelectionCallback([nativeWeak]{
+                if(auto ui=nativeWeak.get()){
+                    const bool home=ui->HomeOverviewPanel().Visibility()==Visibility::Visible;
+                    auto const& model=ui->ActiveWindowTab().model;
+                    auto const& pane=model.panes[model.activePane];
+                    if(pane.active<pane.filesystemPaths.size()&&
+                       pane.active<pane.tabs.size())
+                        return SidebarQuickLinkSelection(
+                            home,ui->HomePath(),pane.filesystemPaths[pane.active],
+                            pane.tabs[pane.active].snapshot().parsingName);
+                }
+                return -1;
+            });
+        // Home is a view rather than a committed Shell folder. Its visibility
+        // also changes when another feature opens without a navigation.
+        HomeOverviewPanel().RegisterPropertyChangedCallback(
+            UIElement::VisibilityProperty(),[nativeWeak](auto const&,auto const&){
+                if(auto ui=nativeWeak.get();ui&&!ui->mClosing)
+                    winrt::get_self<winrt::FlyExplorer::implementation::NavigationSidebar>(
+                        ui->SidebarView())->SyncQuickLinkSelection();
             });
         mPreferencesCoordinator.load();
         AddressShortcutBox().SelectedIndex(
