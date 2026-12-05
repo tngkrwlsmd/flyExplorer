@@ -127,21 +127,25 @@ DWORD write(HWND owner,Payload const& payload) noexcept{
  if(!dropFormat){::GlobalFree(file);::GlobalFree(effect);return ERROR_NOT_SUPPORTED;}
  if(!::OpenClipboard(owner)){::GlobalFree(file);::GlobalFree(effect);return ERROR_BUSY;}
  if(!::EmptyClipboard()){
-  DWORD error=::GetLastError();::CloseClipboard();
-  ::GlobalFree(file);::GlobalFree(effect);return error;
+  const DWORD error=::GetLastError();::CloseClipboard();
+  ::GlobalFree(file);::GlobalFree(effect);
+  return error==ERROR_SUCCESS?ERROR_ACCESS_DENIED:error;
  }
- // After EmptyClipboard we own the OS mutation. CF_HDROP must succeed;
- // never substitute text or overwrite arbitrary formats on read failures.
+ // Publish the preferred effect only after the file list is accepted.
+ // A failed Win32 call cannot turn into success when last error is zero.
  DWORD answer=ERROR_SUCCESS;
- if(!::SetClipboardData(CF_HDROP,file)){answer=::GetLastError();::GlobalFree(file);}
- else file=nullptr;
- if(::SetClipboardData(dropFormat,effect))effect=nullptr;
- else {
-  if(answer==ERROR_SUCCESS)answer=::GetLastError();
+ if(!::SetClipboardData(CF_HDROP,file)){
+  answer=::GetLastError();
+  ::GlobalFree(file);::GlobalFree(effect);
+ }else if(!::SetClipboardData(dropFormat,effect)){
+  answer=::GetLastError();
   ::GlobalFree(effect); // never report cut succeeded as copy
+ }else{
+  ::CloseClipboard();
+  return ERROR_SUCCESS; // Windows owns both published handles.
  }
  ::CloseClipboard();
- return answer;
+ return answer==ERROR_SUCCESS?ERROR_WRITE_FAULT:answer;
 }
 DWORD writePathsText(HWND owner,Payload const& payload,bool& clearedBeforeFailure) noexcept{
  clearedBeforeFailure=false;
