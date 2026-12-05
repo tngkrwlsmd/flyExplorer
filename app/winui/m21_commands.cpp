@@ -877,10 +877,20 @@ void MainWindow::OnFileCommandCompleted(
      reveal.tab=completion.context.tab;
      reveal.afterRefresh=false;
  }
+ const auto pendingBefore=pane.active<pane.pending.size()?
+     pane.pending[pane.active]:0;
  QueuePidl(side,
    fxfile::shellnav::Location(
        pane.tabs[pane.active].snapshot().folder),
    fxfile::shellnav::NavigationAction::Refresh);
+ if(originActive&&(pane.active>=pane.pending.size()||
+    !pane.pending[pane.active]||pane.pending[pane.active]==pendingBefore)){
+     ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
+     // A failed refresh does not undo a completed filesystem command.
+     const auto notice=message+L" 목록을 갱신하지 못했습니다. 새로 고침해 주세요.";
+     rememberOrigin(notice);
+     StatusText().Text(hstring(notice));
+ }
 }
 
 }
