@@ -104,7 +104,6 @@ void MainWindow::QueueTextPreview() {
         return;
     }
     TextPreviewStatus().Text(L"텍스트 파일 한 개를 선택하세요.");
-    auto const windowIndex=mWorkspace.activeIndex();
     const int side=state.model.activePane;
     if(side<0||side>1||(side==1&&!state.model.split))return;
     auto const& pane=state.model.panes[side];
@@ -161,11 +160,13 @@ void MainWindow::QueueTextPreview() {
     request.side=side;
     request.filePath=path;
     request.siblingHelper=sibling;
+    // Closing an earlier inactive tab can shift either index without
+    // changing the active window, folder route, or selected file.
     request.key={
-        static_cast<std::uint64_t>(windowIndex+1),
-        static_cast<std::uint64_t>(side+1),
-        static_cast<std::uint64_t>(tab+1),
-        route,path
+        .window=state.identity,
+        .pane=static_cast<std::uint64_t>(side+1),
+        .generation=route,
+        .selectedIdentity=path
     };
     auto dispatcher=DispatcherQueue();
     auto weak=get_weak();
@@ -183,13 +184,14 @@ void MainWindow::QueueTextPreview() {
             if(!ui||ui->mClosing||!ui->ActiveWindowTab().textPreviewEnabled||
                !ui->mTextPreviewController.accepts(result.ticket))return;
             auto const& key=result.ticket.key;
-            if(ui->mWorkspace.activeIndex()+1!=key.window||
+            if(ui->ActiveWindowTab().identity!=key.window||
+               result.side<0||result.side>1||
                !ui->ActiveWindowTab().fileInfoPaneVisible||
                ui->ActiveWindowTab().model.activePane!=result.side||
                key.pane!=static_cast<std::uint64_t>(result.side+1))return;
             auto const& pane=ui->ActiveWindowTab().model.panes[result.side];
-            if(pane.active+1!=key.tab||
-               pane.active>=pane.routeIds.size()||
+            if(pane.active>=pane.routeIds.size()||
+               pane.active>=pane.pending.size()||
                pane.routeIds[pane.active]!=key.generation||
                pane.pending[pane.active])return;
             auto const& files=ui->ActiveWindowTab().fileLists[result.side];

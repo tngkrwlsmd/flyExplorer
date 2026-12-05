@@ -18,7 +18,7 @@ def consent_excerpts(router, main, state):
     local="bool textPreviewEnabled=false;" in state
     toggle=router.index("void MainWindow::OnToggleTextPreview(")
     actions=router[router.index("void MainWindow::SyncTextPreviewToggle(") if local else toggle:
-                   router.index("    auto const windowIndex=",toggle)]
+                   router.index("    const int side=state.model.activePane;",toggle)]
     actions+="    ++starts;\n}\n"
     close=main.split("void MainWindow::OnToggleFileInfoPane(",1)[1].split(
         "        ApplyFileInfoPaneLayout();",1)[0]
@@ -98,6 +98,96 @@ class F03WinUIControllerContract(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.count("PASS "), 7, result.stdout)
 
+    def test_preview_owner_is_stable_when_an_earlier_tab_closes(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        begin=ROUTER.index("    request.key={")
+        queue=ROUTER[begin:ROUTER.index("    auto dispatcher=",begin)]
+        begin=ROUTER.index("            auto const& key=result.ticket.key;")
+        completion=ROUTER[begin:ROUTER.index("            auto view=result.side",begin)]
+        fixture=r"""
+#include "file_preview_request_gate.h"
+#include <array>
+#include <vector>
+using Key=fxfile::previewgate::Key;
+struct Pane { std::size_t active=1; std::vector<unsigned> routeIds{40,41};
+              std::vector<unsigned> pending{0,0}; };
+struct Rows { unsigned visibleRoute=41; std::size_t visibleTab=1; };
+struct MainWindow {
+    struct State {
+        unsigned identity=10;
+        bool fileInfoPaneVisible=true;
+        struct Model { int activePane=0; std::array<Pane,2> panes; } model;
+        std::array<Rows,2> fileLists;
+    } state;
+    struct Workspace { std::size_t index=1; auto activeIndex() { return index; } } mWorkspace;
+    State& ActiveWindowTab() { return state; }
+    Key queue() {
+        struct { Key key; } request;
+        [[maybe_unused]] auto windowIndex=mWorkspace.activeIndex();
+        int side=state.model.activePane;
+        auto tab=state.model.panes[side].active;
+        auto route=state.model.panes[side].routeIds[tab];
+        std::wstring path=L"owned.txt";
+""" + queue + r"""
+        return request.key;
+    }
+    bool complete(Key const& requestKey,int side=0) {
+        bool accepted=false;
+        auto finish=[&]{
+            auto* ui=this;
+            struct { int side; struct { Key key; } ticket; } result{side,{requestKey}};
+""" + completion + r"""
+            accepted=true;
+        };
+        finish();
+        return accepted;
+    }
+};
+int main() {
+    MainWindow ui;
+    const auto ticket=ui.queue();
+    if(!ui.complete(ticket))return 1;
+    --ui.mWorkspace.index;
+    if(!ui.complete(ticket))return 2;
+    auto& pane=ui.state.model.panes[0];
+    pane.routeIds.erase(pane.routeIds.begin());
+    pane.pending.erase(pane.pending.begin());
+    --pane.active;
+    --ui.state.fileLists[0].visibleTab;
+    if(!ui.complete(ticket))return 3;
+    ui.state.identity=11;
+    if(ui.complete(ticket))return 4;
+    ui.state.identity=10;
+    pane.routeIds[0]=42;
+    if(ui.complete(ticket))return 5;
+    pane.routeIds[0]=41;
+    pane.pending[0]=99;
+    if(ui.complete(ticket))return 6;
+    pane.pending[0]=0;
+    ui.state.fileLists[0].visibleRoute=42;
+    if(ui.complete(ticket))return 7;
+    ui.state.fileLists[0].visibleRoute=41;
+    ui.state.model.activePane=1;
+    if(ui.complete(ticket))return 8;
+    ui.state.model.activePane=0;
+    pane.pending.clear();
+    if(ui.complete(ticket))return 9;
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-preview-owner-") as folder:
+            root=Path(folder)
+            unit=root/"owner.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(ROOT/"src/base"),
+                                  str(unit),"-o",str(exe)],capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"preview ownership case {run.returncode}")
+
     def test_live_row_is_required_before_read_and_before_display(self):
         preview=(APP / "m24_preview.cpp").read_text(encoding="utf-8-sig")
         queue=preview.split("void MainWindow::QueueTextPreview()",1)[1]
@@ -133,7 +223,7 @@ class F03WinUIControllerContract(unittest.TestCase):
         for token in ('renderedLogical', 'renderedPaths', 'indexedItem(',
                       'mTextPreviewController.accepts(result.ticket)',
                       'key.selectedIdentity', 'key.generation',
-                      'key.window', 'mWorkspace.activeIndex()'):
+                      'key.window', 'ActiveWindowTab().identity'):
             self.assertIn(token,ROUTER)
         self.assertIn('files.renderedPaths[slot]!=key.selectedIdentity',ROUTER)
 
