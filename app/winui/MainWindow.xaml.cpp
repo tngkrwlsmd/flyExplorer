@@ -2235,9 +2235,12 @@ namespace winrt::FlyExplorer::implementation
                 abandonIndexedMetadataPaging(completed.side);
                 state.streamToComplete=false;
                 state.indexToComplete=false;
-                state.visibleCount=(std::min)(
-                    state.visibleCount,
-                    pane.tabs[pane.active].snapshot().children.size());
+                auto const& session=pane.tabs[pane.active];
+                auto const& snapshot=session.snapshot();
+                const bool retainNameProjection=state.indexedNameProjection&&
+                    state.sortMode<=1&&session.indexedFrontier()==snapshot.nextOffset;
+                if(!retainNameProjection)
+                    state.visibleCount=(std::min)(state.visibleCount,snapshot.children.size());
                 FillFiles(completed.side);
                 UpdateFooterSummary();
                 if(pageStatusOwner)
@@ -3225,14 +3228,24 @@ namespace winrt::FlyExplorer::implementation
             (state.sortMode<=1||(state.indexedMetadataSort&&!snapshot.truncated&&
              state.metadataCurrent(pane.routeIds[pane.active],pane.active,
                                    session.nameIndex().size())));
-        const bool hasForward=!indexedProjection&&
-            (snapshot.residentEndOffset()<snapshot.nextOffset||
-             snapshot.truncated);
+        const bool resumeNameIndex=indexedProjection&&snapshot.truncated&&
+            !state.fullModelLimitReached;
+        const bool hasForward=resumeNameIndex||(!indexedProjection&&
+            (snapshot.residentEndOffset()<snapshot.nextOffset||snapshot.truncated));
         if(state.visibleCount<available){
             state.visibleCount=(std::min)(available,state.visibleCount+160);
             FillFiles(side); // Selection is restored using real parsing paths.
             if(state.visibleCount>=available&&hasForward)
-                QueueNextFolderPage(side,state.indexToComplete);
+                QueueNextFolderPage(side,state.indexToComplete||resumeNameIndex);
+            return;
+        }
+        if(resumeNameIndex){
+            // A retry must not keep inflating the budget if the async
+            // request repeatedly fails before any new rows are available.
+            const auto previousVisibleCount=state.visibleCount;
+            state.visibleCount=(std::max)(previousVisibleCount,available+160);
+            if(!QueueNextFolderPage(side,true))
+                state.visibleCount=previousVisibleCount;
             return;
         }
         if(hasForward){
@@ -3831,9 +3844,7 @@ namespace winrt::FlyExplorer::implementation
         const bool hasPrevious=
             !indexedProjection&&snapshot.baseOffset!=0&&!state.streamToComplete;
         const bool hasForward=indexedProjection?
-            state.indexToComplete&&
-                (snapshot.residentEndOffset()<snapshot.nextOffset||
-                 snapshot.truncated):
+            (snapshot.truncated&&!state.fullModelLimitReached):
             (snapshot.residentEndOffset()<snapshot.nextOffset||
              snapshot.truncated);
         const bool hasMore=grouped?groupPage.hasMore:

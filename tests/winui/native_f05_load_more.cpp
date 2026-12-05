@@ -31,7 +31,7 @@ struct Session {
 struct State {
     int visibleRoute{3}, visibleTab{0}, sortMode{};
     std::size_t displayableCount{320}, visibleCount{160};
-    bool indexedNameProjection{}, indexToComplete{}, indexedMetadataSort{}, metadataReady{},streamToComplete{};
+    bool indexedNameProjection{}, indexToComplete{}, indexedMetadataSort{}, metadataReady{},streamToComplete{},fullModelLimitReached{};
     bool metadataCurrent(int,int,std::size_t) const { return metadataReady; }
 };
 struct Pane {
@@ -90,6 +90,30 @@ int main() {
     inc.indexedNameProjection=inc.indexToComplete=true;
     incomplete.OnLoadMoreFiles(left,{});
     check(inc.visibleCount==320 && incomplete.reads==1 && incomplete.lastComplete,"incomplete_index_still_streams");
+    MainWindow retry;
+    auto& retryState=retry.window.fileLists[0];
+    retryState.indexedNameProjection=true;
+    retryState.visibleCount=retryState.displayableCount;
+    auto& retrySnapshot=retry.window.model.panes[0].tabs[0].value;
+    retrySnapshot.truncated=true;
+    retry.submitted=false;
+    retry.OnLoadMoreFiles(left,{});
+    check(retry.reads==1&&retry.lastComplete&&retryState.visibleCount==320,
+          "partial_name_retry_reenters_bounded_collection_and_keeps_budget_on_rejection");
+    retry.submitted=true;
+    retry.OnLoadMoreFiles(left,{});
+    check(retry.reads==2&&retry.lastComplete&&retryState.visibleCount==480,
+          "partial_name_retry_can_succeed_after_rejection");
+    retry.OnLoadMoreFiles(left,{});
+    check(retry.reads==3&&retryState.visibleCount==480,
+          "repeated_async_failure_does_not_inflate_index_display_budget");
+    retryState.fullModelLimitReached=true;
+    retry.OnLoadMoreFiles(left,{});
+    check(retry.reads==3,"explicit_name_index_limit_does_not_retry");
+    retryState.fullModelLimitReached=false;
+    retry.window.model.panes[0].pending[0]=true;
+    retry.OnLoadMoreFiles(left,{});
+    check(retry.reads==3,"pending_name_index_continuation_does_not_duplicate");
     MainWindow resident;
     resident.OnLoadMoreFiles(left,{});
     check(resident.window.fileLists[0].visibleCount==320 && resident.fills==1 && resident.reads==1
