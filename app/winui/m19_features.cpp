@@ -1184,6 +1184,15 @@ void MainWindow::OnLocateSearchMatch(
             L"검색 결과 또는 작업 공간이 변경됐습니다. 다시 검색해 주세요.");
         return;
     }
+    const auto side=mSearchResultContext.side;
+    if(side<0||side>1)return;
+    const auto& pane=ActiveWindowTab().model.panes[side];
+    if(pane.active!=mSearchResultContext.tab||pane.active>=pane.pending.size()||
+       pane.pending[pane.active]){
+        // Leave the selected result available for retry after this navigation.
+        StatusText().Text(L"현재 폴더 이동이 끝난 뒤 검색 결과로 이동해 주세요.");
+        return;
+    }
     std::wstring containingFolder;
     try{
         const std::filesystem::path selected(match);
