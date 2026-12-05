@@ -3205,12 +3205,13 @@ namespace winrt::FlyExplorer::implementation
         // Without subtracting it, two narrow file panes retain extra columns
         // and render filenames and sizes into the same visible pixels.
         const double details=ActiveWindowTab().fileInfoPaneVisible?260.0:0.0;
+        // Grid padding (8 + 8) and the fixed divider column (1).
         const double content=(std::max)(0.0,mShellWidth-nav-17.0-details);
         auto const& workspace=ActiveWindowTab();
         if(!workspace.model.split)return side==0?content:0.0;
         const double ratio=static_cast<double>((std::clamp)(
             workspace.splitPermille,300u,700u))/1000.0;
-        return (std::max)(0.0,content-1.0)*(side==0?ratio:1.0-ratio);
+        return content*(side==0?ratio:1.0-ratio);
     }
     int MainWindow::DetailLayoutProfile(int side) const
     {
