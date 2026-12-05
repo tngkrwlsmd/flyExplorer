@@ -75,7 +75,16 @@ struct MainWindow {
  int activations{},updates{},file{},background{};
  ListView LeftFiles(){return {&left};} ListView RightFiles(){return {&right};}
  Workspace& ActiveWindowTab(){return workspace;}
- void ActivatePane(int side){++activations;workspace.model.activePane=side;}
+ int activationCase=0;
+ void ActivatePane(int side){
+  ++activations;
+  if(activationCase==1)return;
+  workspace.model.activePane=side;
+  if(activationCase==2){right.items.pop_back();}
+  if(activationCase==3){workspace.model.panes[side].routeIds[0]=57;workspace.fileLists[side].visibleRoute=57;}
+  if(activationCase==4){right.items.back()->tag=20;}
+  if(activationCase==5){workspace.identity=2;right.tag=2;}
+ }
  void QueueSelectionPresentationUpdate(){++updates;}
  void ShowAppFileContextMenu(int,ListViewItem,int){++file;}
  void ShowAppBackgroundContextMenu(int,ListView,int){++background;}
@@ -84,9 +93,9 @@ struct MainWindow {
 #include "context-row-owner.inc"
 int main(){
  int failed=0;
- for(int k=0;k<12;++k){
+ for(int k=0;k<18;++k){
   MainWindow w;
-  const bool opposite=k==2||k==4||k==8;
+  const bool opposite=k==2||k==4||k==8||k>=12;
   auto* list=opposite?&w.right:&w.left;
   const int side=opposite?1:0;
   Node selected{Node::Row,list,1,true},row{Node::Row,list,2,k==0};
@@ -104,11 +113,14 @@ int main(){
   if(k==9)w.workspace.fileLists[side].renderedFolder=L"previous";
   if(k==10)w.mClosing=true;
   if(k==11)w.workspace.model.panes[side].pending[0]=1;
+  if(k==12||k==13)w.activationCase=1;
+  if(k==13)arg.source=&background;
+  if(k>=14)w.activationCase=k-12;
   w.OnFileRightTapped({list},arg);
   const bool ok=k<4 ?
    arg.handled&&w.activations==(k==2)&&w.file==(k!=3)&&w.background==(k==3)&&
    w.updates==1&&selected.selected==(k==0)&&(k==3||row.selected) :
-   !arg.handled&&!w.activations&&!w.file&&!w.background&&!w.updates&&selected.selected;
+   !arg.handled&&w.activations==(k>=12)&&!w.file&&!w.background&&!w.updates&&selected.selected&&!row.selected;
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
   failed+=!ok;
  }

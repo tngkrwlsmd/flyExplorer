@@ -680,7 +680,33 @@ void MainWindow::OnFileRightTapped(
  }
  // Switching panes must refresh navigation/search context; a same-pane
  // context menu must not cancel an unrelated in-flight search.
- if(ActiveWindowTab().model.activePane!=side)ActivatePane(side);
+ if(workspace.model.activePane!=side){
+  const auto originWindow=workspace.identity;
+  const auto originRoute=pane.routeIds[tab];
+  const auto originFolder=shown.renderedFolder;
+  const auto clickedTag=clicked?clicked.Tag():decltype(clicked.Tag()){};
+  ActivatePane(side);
+  // Activation can refuse the switch or refresh the visible projection.
+  // Do not consume input or change selection for a replaced owner.
+  if(mClosing||mPopulatingFileLists)return;
+  const auto& live=ActiveWindowTab();
+  if(live.identity!=originWindow||live.model.activePane!=side||
+     (side==1&&!live.model.split))return;
+  const auto& active=live.model.panes[side];
+  const auto& visible=live.fileLists[side];
+  if(active.active!=tab||tab>=active.tabs.size()||tab>=active.pending.size()||
+     tab>=active.routeIds.size()||active.pending[tab]||
+     active.routeIds[tab]!=originRoute||visible.visibleTab!=tab||
+     visible.visibleRoute!=originRoute||visible.renderedFolder!=originFolder||
+     active.tabs[tab].snapshot().parsingName!=originFolder)return;
+  try{
+   if(!list.Tag()||unbox_value<std::uint64_t>(list.Tag())!=originWindow)return;
+  }catch(...){return;}
+  if(clicked){
+   std::uint32_t index=0;
+   if(clicked.Tag()!=clickedTag||!list.Items().IndexOf(clicked,index))return;
+  }
+ }
 
  if(!clicked){
   list.SelectedItems().Clear();

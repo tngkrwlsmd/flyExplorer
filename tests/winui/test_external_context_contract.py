@@ -24,7 +24,7 @@ class ContextContract(unittest.TestCase):
    self.assertEqual(build.returncode,0,build.stderr)
    result=subprocess.run([str(executable)],capture_output=True,text=True,timeout=10)
    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-   self.assertEqual(result.stdout.count("PASS "),12)
+   self.assertEqual(result.stdout.count("PASS "),18)
 
  def test_third_party_menu_is_a_disposable_process_only(self):
   helper=src("app/winui/helper/FlyShellIsolationHelper.cpp")

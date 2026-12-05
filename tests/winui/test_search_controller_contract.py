@@ -509,12 +509,14 @@ class SearchControllerContracts(unittest.TestCase):
         main=src("app/winui/MainWindow.xaml.cpp")
         right_tap=menus.split("void MainWindow::OnFileRightTapped(",1)[1].split(
             "void MainWindow::UpdateSort(",1)[0]
-        guard="if(ActiveWindowTab().model.activePane!=side)ActivatePane(side);"
+        guard="if(workspace.model.activePane!=side){"
         self.assertIn(guard,right_tap)
         self.assertEqual(right_tap.count("ActivatePane(side);"),1)
         self.assertLess(right_tap.index("list.Items().IndexOf(clicked,index)"),
                         right_tap.index(guard))
         self.assertLess(right_tap.index(guard),
+                        right_tap.index("list.SelectedItems().Clear();"))
+        self.assertLess(right_tap.index("live.model.activePane!=side"),
                         right_tap.index("list.SelectedItems().Clear();"))
         # Same-pane context menus must retain selection and background
         # menu presentation; opposite-pane right-click still activates it.
