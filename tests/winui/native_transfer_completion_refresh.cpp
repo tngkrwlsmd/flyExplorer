@@ -30,13 +30,27 @@ struct MainWindow {
         struct Model{bool split=true;std::array<Pane,2> panes;} model;
     } tab;
     struct Completion {
-        struct Context{std::uint64_t windowTabIdentity=1;} context;
+        struct Context{std::uint64_t windowTabIdentity=1;int side=0;bool requirePeerForConfirmation=false;} context;
         struct Request {
             fxfile::shelltransfer::DestinationMode destinationMode=
                 fxfile::shelltransfer::DestinationMode::Filesystem;
         } request;
         std::vector<std::wstring> touchedFolders;
     };
+    bool mClosing=false;
+    int contextReads=0;
+    int continued=0;
+    struct FileOperationController {
+        enum class TransferDisposition {Ignored,Accepted};
+        TransferDisposition next=TransferDisposition::Accepted;
+        int accepted=0;
+        TransferDisposition acceptTransfer(Completion const&,int){++accepted;return next;}
+    } mFileOperations;
+    int FileOperationContext(int,bool){return ++contextReads;}
+    void Entry(Completion const& completion){
+#include "transfer-completion-entry.inc"
+        ++continued;
+    }
     std::vector<int> refreshed;
     WindowTab const& ActiveWindowTab()const{return tab;}
     void QueuePidl(int side,fxfile::shellnav::Location,fxfile::shellnav::NavigationAction){
@@ -76,6 +90,15 @@ int main(){
         const bool ok=w.refreshed==expected&&
             (!original[0]||left.pending[0]==original[0])&&
             (!original[1]||right.pending[0]==original[1]);
+        std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failed+=!ok;
+    }
+    for(int i=8;i<11;++i){
+        MainWindow w;
+        w.mClosing=i==8;
+        if(i==9)w.mFileOperations.next=MainWindow::FileOperationController::TransferDisposition::Ignored;
+        w.Entry(MainWindow::Completion{});
+        const bool ok=w.contextReads==(i==8?0:1)&&
+            w.mFileOperations.accepted==(i==8?0:1)&&w.continued==(i==10?1:0);
         std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';failed+=!ok;
     }
     return failed?1:0;

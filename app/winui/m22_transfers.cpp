@@ -1167,6 +1167,7 @@ winrt::fire_and_forget MainWindow::ConfirmCollision(
 }
 void MainWindow::OnTransferCompleted(
  FileOperationController::TransferCompletion completion){
+ if(mClosing)return;
  using Disposition=FileOperationController::TransferDisposition;
  const auto disposition=mFileOperations.acceptTransfer(
   completion,FileOperationContext(completion.context.side,completion.context.requirePeerForConfirmation));
