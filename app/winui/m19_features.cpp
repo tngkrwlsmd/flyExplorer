@@ -777,6 +777,7 @@ SearchController::Context MainWindow::SearchContext(){
 }
 void MainWindow::RefreshRecentSearchOptions(){
     mPopulatingRecents=true;
+    mSearchRecentAppliedRow=nullptr;
     const auto recent=mSearchController.recentScopes();
     auto items=SearchRecentBox().Items();
     items.Clear();
@@ -1214,12 +1215,28 @@ void MainWindow::OnLocateSearchMatch(
     CloseSearchPanel();
 }
 void MainWindow::OnSelectSearchRecent(
-    IInspectable const&,SelectionChangedEventArgs const&){
-    if(mPopulatingRecents)return;
+    IInspectable const& sender,SelectionChangedEventArgs const& args){
+    if(mClosing||mPopulatingRecents||!SearchPanel()||
+       SearchPanel().Visibility()!=Visibility::Visible)return;
+    const auto box=SearchRecentBox();
+    if(sender.try_as<ComboBox>()!=box)return;
+    const auto live=box.SelectedItem();
+    if(!live){
+        mSearchRecentAppliedRow=nullptr;
+        return;
+    }
+    const auto added=args.AddedItems();
+    const auto index=box.SelectedIndex();
+    std::uint32_t liveIndex=0;
+    if(index<0||added.Size()!=1||added.GetAt(0)!=live||live==mSearchRecentAppliedRow||
+       !box.Items().IndexOf(live,liveIndex)||liveIndex!=static_cast<std::uint32_t>(index))return;
     const auto recent=mSearchController.recentScopes();
-    const auto index=SearchRecentBox().SelectedIndex();
-    if(index<0||static_cast<size_t>(index)>=recent.size())return;
-    SearchScopeBox().Text(hstring(recent[static_cast<size_t>(index)]));
+    if(liveIndex>=recent.size())return;
+    const auto row=live.try_as<ComboBoxItem>();
+    if(!row||unbox_value<hstring>(row.Content())!=hstring(recent[liveIndex]))return;
+    // A duplicate or old row must not overwrite a newer typed scope.
+    mSearchRecentAppliedRow=live;
+    SearchScopeBox().Text(hstring(recent[liveIndex]));
     StatusText().Text(L"저장된 위치를 선택했습니다. 기록은 변경하지 않았습니다.");
 }
 void MainWindow::OnClearSearchRecent(

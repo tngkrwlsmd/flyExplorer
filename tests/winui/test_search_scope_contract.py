@@ -402,5 +402,104 @@ int main(){
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertEqual(run.stdout.count("PASS "), 6)
 
+    def test_recent_search_selection_rejects_delayed_or_reused_rows(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=(ROOT/"app/winui/m19_features.cpp").read_text(encoding="utf-8-sig")
+        begin=code.index("void MainWindow::OnSelectSearchRecent(")
+        end=code.index("void MainWindow::OnClearSearchRecent(",begin)
+        fixture=r"""
+#include <string>
+#include <vector>
+#include <cstdint>
+using hstring=std::wstring;
+struct Row {hstring text; explicit operator bool() const{return !text.empty();}
+    auto Content()const{return text;}};
+struct Box;
+struct IInspectable {
+    int id=0; hstring text;
+    IInspectable(std::nullptr_t=nullptr){}
+    IInspectable(int n,hstring v=L""):id(n),text(v){}
+    explicit operator bool()const{return id!=0;}
+    bool operator==(IInspectable const& b)const{return id==b.id;}
+    template<class T>T try_as() const{return T(*this);}
+};
+struct Rows {
+    std::vector<IInspectable> values;
+    auto Size()const{return values.size();}
+    auto GetAt(std::size_t i)const{return values.at(i);}
+    bool IndexOf(IInspectable const& row,std::uint32_t& at)const{
+        for(at=0;at<values.size();++at)if(values[at]==row)return true;
+        return false;
+    }
+};
+struct Box {
+    int identity=1,index=0;
+    IInspectable selected{10,L"folder"};
+    Rows rows{{IInspectable(10,L"folder")}};
+    Box()=default;
+    Box(IInspectable const& s):identity(s.id){}
+    bool operator==(Box const& b)const{return identity==b.identity;}
+    auto SelectedIndex()const{return index;}
+    auto SelectedItem()const{return selected;}
+    auto const& Items()const{return rows;}
+};
+using ComboBox=Box;
+struct ComboBoxItem:Row {ComboBoxItem(IInspectable const& item):Row{item.text}{}};
+template<class T>T unbox_value(hstring const& text){return text;}
+struct SelectionChangedEventArgs {Rows added;auto AddedItems()const{return added;}};
+enum class Visibility {Visible,Collapsed};
+struct Panel {auto Visibility()const{return ::Visibility::Visible;} explicit operator bool()const{return true;}};
+struct Field {hstring text=L"draft";void Text(hstring v){text=v;}};
+struct MainWindow {
+    [[maybe_unused]] bool mClosing=false, mPopulatingRecents=false;
+    IInspectable mSearchRecentAppliedRow{nullptr};
+    Box box;
+    struct Controller {std::vector<hstring> paths{L"folder"};auto recentScopes()const{return paths;}} mSearchController;
+    Field scope,status;
+    auto& SearchRecentBox(){return box;}
+    auto SearchPanel(){return Panel{};}
+    auto& SearchScopeBox(){return scope;}
+    auto& StatusText(){return status;}
+    void OnSelectSearchRecent(IInspectable const&,SelectionChangedEventArgs const&);
+};
+""" + code[begin:end] + r"""
+int main(){
+    MainWindow w;
+    auto valid=SelectionChangedEventArgs{Rows{{IInspectable(10,L"folder")}}};
+    w.OnSelectSearchRecent(IInspectable(1),{Rows{{IInspectable(8,L"old")}}});
+    if(w.scope.text!=L"draft")return 1;
+    w.OnSelectSearchRecent(IInspectable(1),{});
+    if(w.scope.text!=L"draft")return 2;
+    w.OnSelectSearchRecent(IInspectable(2),valid);
+    if(w.scope.text!=L"draft")return 3;
+    w.mSearchController.paths={L"replacement"};
+    w.OnSelectSearchRecent(IInspectable(1),valid);
+    if(w.scope.text!=L"draft")return 4;
+    w.mSearchController.paths={L"folder"};
+    w.OnSelectSearchRecent(IInspectable(1),valid);
+    if(w.scope.text!=L"folder")return 5;
+    w.scope.text=L"newer draft";
+    w.OnSelectSearchRecent(IInspectable(1),valid);
+    if(w.scope.text!=L"newer draft")return 6;
+    w.box.selected=nullptr; w.box.index=-1;
+    w.OnSelectSearchRecent(IInspectable(1),{});
+    w.box.selected=IInspectable(10,L"folder");w.box.index=0;
+    w.OnSelectSearchRecent(IInspectable(1),valid);
+    if(w.scope.text!=L"folder")return 7;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-recent-row-") as folder:
+            root=Path(folder)
+            unit=root/"row.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"recent scope row case {ran.returncode}")
+
 if __name__ == "__main__":
     unittest.main()

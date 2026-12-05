@@ -496,6 +496,7 @@ namespace winrt::FlyExplorer::implementation
         bool mSearchResultValid=false;
         fxfile::searchpresets::Store mSearchPresets{};
         bool mPopulatingRecents=false;
+        winrt::Windows::Foundation::IInspectable mSearchRecentAppliedRow{nullptr};
         std::uint64_t mWorkspaceOpenNoticeRequest=0;
         std::uint64_t mExternalFolderOpenNoticeRequest=0;
         bool mPopulatingSearchPresets=false;
