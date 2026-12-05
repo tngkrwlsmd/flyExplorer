@@ -716,6 +716,19 @@ int main(){
        "accepted foreground navigation hides previously rendered text immediately");
  check(other.previewBody.value==L"original"&&refused.previewBody.value==L"original",
        "background and rejected navigation preserve the current preview");
+ MainWindow refusedPathNotice;refusedPathNotice.nav.id=0;
+ refusedPathNotice.tab.fileOperationNotice=L"partial operation";
+ refusedPathNotice.QueuePath(0,L"C:/new",false);
+ check(refusedPathNotice.tab.fileOperationNotice==L"partial operation",
+       "refused path must preserve the previous file warning");
+ MainWindow samePathNotice;samePathNotice.tab.fileOperationNotice=L"partial operation";
+ samePathNotice.QueuePath(0,L"C:/owned",true);
+ check(samePathNotice.tab.fileOperationNotice==L"partial operation",
+       "same-folder search refresh must preserve the previous file warning");
+ MainWindow changedPathNotice;changedPathNotice.tab.fileOperationNotice=L"partial operation";
+ changedPathNotice.QueuePath(0,L"C:/new",false);
+ check(changedPathNotice.tab.fileOperationNotice.empty(),
+       "accepted path change retires the previous file warning");
  MainWindow opaque;opaque.tab.textPreviewEnabled=false;opaque.QueuePath(0,L"C:/another",false);
  check(opaque.previewBody.value==L"original"&&opaque.mTextPreviewSuspendedNavigation==0,
        "navigation does not opt in");

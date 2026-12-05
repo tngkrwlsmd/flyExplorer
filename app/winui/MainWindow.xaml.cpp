@@ -1714,7 +1714,6 @@ namespace winrt::FlyExplorer::implementation
     {
         if(side==0)TraceG01OwnedStartup("LEFT_SUBMIT_BEGIN");
         else if(side==1)TraceG01OwnedStartup("RIGHT_SUBMIT_BEGIN");
-        ActiveWindowTab().fileOperationNotice.clear();
         auto& model=ActiveWindowTab().model;
         auto& pane=model.panes[side];
         std::uint64_t id=0;
@@ -1738,6 +1737,7 @@ namespace winrt::FlyExplorer::implementation
 #endif
                 id=mShellNavigation->submitParsing(
                     model,side,pane.active,std::move(path),true);
+            if(id)ActiveWindowTab().fileOperationNotice.clear();
         }
         if(side==0)TraceG01OwnedStartup(id?
             "LEFT_SUBMIT_ACCEPTED":"LEFT_SUBMIT_REJECTED");
