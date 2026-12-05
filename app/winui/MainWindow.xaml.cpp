@@ -5576,7 +5576,9 @@ namespace winrt::FlyExplorer::implementation
         auto panel=BreadcrumbPanel();panel.Children().Clear();
         struct Segment{std::wstring label,target;};std::vector<Segment> segments;
         const auto friendly=FriendlyAddress(address);
-        if(address.rfind(L"shell:",0)==0||friendly!=address){segments.push_back({friendly,address});}
+        const bool shellAddress=address.size()>=6&&
+            ::CompareStringOrdinal(address.data(),6,L"shell:",6,TRUE)==CSTR_EQUAL;
+        if(shellAddress||friendly!=address){segments.push_back({friendly,address});}
         else if(address.size()>=3&&address[1]==L':'&&
                 ((address[0]>=L'A'&&address[0]<=L'Z')||
                  (address[0]>=L'a'&&address[0]<=L'z'))&&
@@ -6229,6 +6231,12 @@ namespace winrt::FlyExplorer::implementation
             using Microsoft::UI::Xaml::Media::VisualTreeHelper;
             for(int depth=0;node&&depth<64;++depth){
                 if(node==view)return true;
+                // A removed row may still be in the routed event's visual
+                // ancestry. It cannot act on a replacement selection.
+                if(auto row=node.try_as<ListViewItem>()){
+                    std::uint32_t index{};
+                    if(!view.Items().IndexOf(row,index))return false;
+                }
                 if(node.try_as<TextBox>()||node.try_as<RichEditBox>()||
                    node.try_as<PasswordBox>()||node.try_as<ComboBox>()||
                    node.try_as<AutoSuggestBox>()||node.try_as<ContentDialog>()||

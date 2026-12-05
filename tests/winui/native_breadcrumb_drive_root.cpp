@@ -45,6 +45,14 @@ struct PathView {
 std::wstring FriendlyAddress(std::wstring const& value){
  return value==L"shell:MyComputerFolder"?L"내 PC":value;
 }
+constexpr int TRUE=1,CSTR_EQUAL=2;
+int CompareStringOrdinal(wchar_t const* left,int n,wchar_t const* right,int m,int ignoreCase){
+ if(n!=m)return 0;
+ auto asciiLower=[](wchar_t c){return c>=L'A'&&c<=L'Z'?c+(L'a'-L'A'):c;};
+ for(int i=0;i<n;++i)
+  if((ignoreCase?asciiLower(left[i]):left[i])!=(ignoreCase?asciiLower(right[i]):right[i]))return 0;
+ return CSTR_EQUAL;
+}
 using Output=std::vector<std::pair<std::wstring,std::wstring>>;
 Output project(std::wstring address){
 #include "drive-breadcrumb.inc"
@@ -62,5 +70,7 @@ int main(){
  check(project(L"C:A")==Output{{L"C:",L"C:"},{L"A",L"C:A"}},"legacy drive relative fallback unchanged");
  check(project(L"A\\B")==Output{{L"A",L"A"},{L"B",L"A\\B"}},"relative fallback unchanged");
  check(project(L"shell:MyComputerFolder")==Output{{L"내 PC",L"shell:MyComputerFolder"}},"virtual location remains a single segment");
+ check(project(L"ShElL:AppsFolder\\Item")==Output{{L"ShElL:AppsFolder\\Item",L"ShElL:AppsFolder\\Item"}},"mixed-case shell prefix keeps target intact");
+ check(project(L"C:\\Shell:Folder\\Item").size()==3,"shell spelling inside a path does not make it virtual");
  return failures?1:0;
 }

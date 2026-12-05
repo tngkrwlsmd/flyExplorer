@@ -51,7 +51,7 @@ class BreadcrumbOwnerContract(unittest.TestCase):
             self.assertEqual(built.returncode,0,built.stdout+built.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),7)
+            self.assertEqual(ran.stdout.count("PASS "),9,ran.stdout)
 
     def test_click_and_middle_click_require_a_current_displayed_button(self):
         app = (ROOT / "app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")

@@ -1,8 +1,10 @@
+#include <cstdint>
 #include <iostream>
 #include <type_traits>
 
 enum class Kind { List, Row, Text, RichEdit, Password, Combo, Suggest, Dialog, Popup };
-struct Node {Kind kind; Node* parent=nullptr;};
+struct Node {Kind kind; Node* parent=nullptr; bool displayed=true;};
+struct ListViewItem{static constexpr Kind kind=Kind::Row;};
 struct TextBox{static constexpr Kind kind=Kind::Text;};
 struct RichEditBox{static constexpr Kind kind=Kind::RichEdit;};
 struct PasswordBox{static constexpr Kind kind=Kind::Password;};
@@ -12,6 +14,14 @@ struct ContentDialog{static constexpr Kind kind=Kind::Dialog;};
 struct MenuFlyoutPresenter{static constexpr Kind kind=Kind::Popup;};
 struct DependencyObject{
  Node* node=nullptr;
+ struct ItemsView{
+  Node* owner;
+  bool IndexOf(DependencyObject item,std::uint32_t& index) const {
+   index=0;
+   return item.node&&item.node->displayed&&item.node->parent==owner;
+  }
+ };
+ ItemsView Items()const{return {node};}
  explicit operator bool()const{return node;}
  bool operator==(DependencyObject const&)const=default;
  template<class T> auto try_as()const {
@@ -94,6 +104,12 @@ int main(){
  run(w,&leftRow,&leftRow,Key::Back,false,0,true,"live row routes Backspace");
  run(w,&w.right,&w.right,Key::Delete,false,1,true,"focused list routes Delete");
  run(w,&rightRow,&rightRow,Key::Enter,false,1,true,"live right row opens once");
+ Node retiredRow{Kind::Row,&w.left,false};
+ run(w,&leftRow,&retiredRow,Key::Enter,false,0,false,"retired row Enter does not open a current selection");
+ run(w,&leftRow,&retiredRow,Key::Delete,false,0,false,"retired row Delete does not act on a current selection");
+ run(w,&retiredRow,&w.left,Key::Back,false,0,false,"retired focused row does not lend ownership to list");
+ retiredRow.displayed=true;
+ run(w,&retiredRow,&retiredRow,Key::Enter,false,0,true,"reattached current row opens normally");
  w.mFileOperations.active=true;
  run(w,&rightRow,&rightRow,Key::Enter,false,1,false,"confirmation keeps its own Enter");
  return failures?1:0;

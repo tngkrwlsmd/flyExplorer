@@ -45,7 +45,7 @@ class ShortcutSemanticsContract(unittest.TestCase):
             self.assertEqual(cc.returncode,0,cc.stdout+cc.stderr)
             result = subprocess.run([str(exe)],text=True,capture_output=True,timeout=15)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),11)
+            self.assertEqual(result.stdout.count("PASS "),15)
 
     def test_owned_f5_gui_refresh_recognizes_only_accepted_local_completions(self):
         # Executable static contract: do not import the GUI driver because it
