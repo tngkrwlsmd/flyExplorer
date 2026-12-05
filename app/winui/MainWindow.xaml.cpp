@@ -585,6 +585,11 @@ namespace winrt::FlyExplorer::implementation
                 // Leave the event unhandled for the dialog's Enter/Escape/Tab.
                 if(auto ui=nativeWeak.get(); !ui||
                    ui->mFileOperations.pendingConfirmationToken())return;
+                // If a dialog event reaches the window root, leave it local.
+                for(auto node=args.OriginalSource().try_as<DependencyObject>();node;
+                    node=Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent(node)){
+                    if(node.try_as<ContentDialog>())return;
+                }
                 const bool control=(::GetKeyState(VK_CONTROL)&0x8000)!=0;
                 const bool shift=(::GetKeyState(VK_SHIFT)&0x8000)!=0;
                 const bool alt=(::GetKeyState(VK_MENU)&0x8000)!=0;
@@ -5420,12 +5425,16 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::OnAddressDisplayClicked(IInspectable const&,RoutedEventArgs const&)
     {
-        if(mClosing)return;
+        if(mClosing||mFileOperations.pendingConfirmationToken())return;
         ++mAddressFocusEpoch;
         HideAddressSuggestions();
         AddressDisplayButton().Visibility(Visibility::Collapsed);
         AddressBox().Opacity(1.0);
-        AddressBox().Focus(FocusState::Programmatic);
+        if(!AddressBox().Focus(FocusState::Programmatic)&&
+           AddressBox().FocusState()==FocusState::Unfocused){
+            OnAddressLostFocus(nullptr,nullptr);
+            return;
+        }
         AddressBox().SelectAll();
     }
     void MainWindow::UpdateBreadcrumb(std::wstring const& address)

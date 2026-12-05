@@ -17,6 +17,14 @@ def compact(text: str) -> str:
 
 
 class ShortcutSemanticsContract(unittest.TestCase):
+    def test_dialog_origin_is_rejected_before_root_shortcut_dispatch(self):
+        root=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig").split(
+            "RootShell().PreviewKeyDown(",1)[1]
+        gate=root.split("const bool control=",1)[0]
+        self.assertIn("args.OriginalSource().try_as<DependencyObject>()",gate)
+        self.assertIn("if(node.try_as<ContentDialog>())return;",gate)
+        self.assertNotIn("args.Handled",gate)
+
     def test_file_list_shortcuts_require_live_owned_input(self):
         compiler = shutil.which("g++")
         if not compiler:

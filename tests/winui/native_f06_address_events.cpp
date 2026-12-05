@@ -45,7 +45,8 @@ struct Cell{
  void Text(hstring v){const bool changed=text!=v;text=std::move(v);if(changed&&onTextChanged)onTextChanged();}
  hstring Text()const{return text;}
  void SelectAll(){}
- void Focus(::FocusState){*focused=-1;}
+ bool allowFocus=true;
+ bool Focus(::FocusState){if(!allowFocus)return false;*focused=-1;return true;}
  auto FocusState()const{return *focused==-1?::FocusState::Keyboard: ::FocusState::Unfocused;}
 };
 struct Rows {
@@ -72,6 +73,9 @@ struct FolderModel{WindowSnapshot snapshot()const{return {};}};
 struct Queue{std::vector<std::function<void()>> callbacks;void TryEnqueue(std::function<void()> f){callbacks.push_back(f);}};
 struct MainWindow {
  bool mClosing=false;
+ struct {bool pending=false;bool pendingConfirmationToken()const{return pending;}}
+    mFileOperations;
+
  std::uint64_t mAddressFocusEpoch=0;
  int focused=0;Cell panel,display,box,status,home;Rows rows;Queue queue;
  bool acceptFolder=true;
@@ -378,6 +382,25 @@ int main(){
   z.OnAddressSuggestionClicked(z.rows.GetAt(0),nullptr);
   check(z.folderAttempts==0&&z.candidateRebuilds==1&&z.box.text==L"new draft",
         "removed cached candidate submitted or discarded the draft");
+ }
+ {
+  MainWindow z;z.display.value=Visibility::Visible;z.box.opacity=0;
+  z.box.allowFocus=false;
+  z.box.text=L"stale";
+  z.OnAddressDisplayClicked(nullptr,nullptr);
+  check(z.display.value==Visibility::Visible&&z.box.opacity==0&&z.box.text==L"committed",
+        "refused address focus left a dead editor visible");
+  z.box.allowFocus=true;
+  z.OnAddressDisplayClicked(nullptr,nullptr);
+  check(z.display.value==Visibility::Collapsed&&z.box.opacity==1&&z.focused==-1,
+        "normal explicit editing did not recover after focus refusal");
+ }
+ {
+  MainWindow z;z.display.value=Visibility::Visible;z.box.opacity=0;
+  z.mFileOperations.pending=true;
+  z.OnAddressDisplayClicked(nullptr,nullptr);
+  check(z.display.value==Visibility::Visible&&z.box.opacity==0&&z.focused==0,
+        "explicit address input overrode a pending confirmation");
  }
  if(failures)return 4;
  std::cout<<"F06_OLD_FOCUS_AND_REMOVED_CANDIDATE_EVENTS_REJECTED=PASS\n";
