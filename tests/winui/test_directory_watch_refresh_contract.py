@@ -127,7 +127,7 @@ int main(){
             self.assertEqual(built.returncode,0,built.stdout+built.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),13)
+            self.assertEqual(ran.stdout.count("PASS "),16)
         history=(ROOT/"src/base/shell_navigation_core.cpp").read_text(encoding="utf-8")
         refresh=history.split("if(action==HistoryAction::Refresh) {",1)[1].split(
             "if(action==HistoryAction::Back)",1)[0]
