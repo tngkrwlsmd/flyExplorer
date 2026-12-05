@@ -61,6 +61,7 @@ public:
         RestorePayload& payload,
         fxfile::previewtabs::WindowWorkspaceController& workspace);
 
+    std::uint64_t restoreEpoch() const noexcept;
     void invalidatePendingRestore() noexcept;
     void prepareForClose() noexcept;
 

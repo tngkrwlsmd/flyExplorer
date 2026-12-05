@@ -74,14 +74,18 @@ void MainWindow::InitializeM19(){
         return;
     }
     StatusText().Text(L"작업 공간 파일을 안전하게 검사하는 중입니다...");
+    // The initial read runs off-thread, but only the view that started it
+    // may replace the workspace or show a validation error.
+    const auto requestEpoch=mSessionCoordinator.restoreEpoch();
     try {
-        std::thread([weak,dispatch,requested=std::move(requested)]{
+        std::thread([weak,dispatch,requestEpoch,requested=std::move(requested)]{
             auto prepared=std::make_shared<fxfile::preview::Workspace>();
             auto reason=std::make_shared<std::wstring>();
             const bool good=fxfile::preview::loadWorkspace(
                 requested,*prepared,*reason);
-            dispatch.TryEnqueue([weak,prepared,reason,good]{
-                if(auto ui=weak.get()){
+            dispatch.TryEnqueue([weak,prepared,reason,good,requestEpoch]{
+                if(auto ui=weak.get();ui&&!ui->mClosing&&
+                   ui->mSessionCoordinator.restoreEpoch()==requestEpoch){
                     if(good)ui->ApplyWorkspace(std::move(*prepared));
                     else ui->StatusText().Text(
                         hstring(L"작업 공간 파일이 올바르지 않습니다: "+*reason));

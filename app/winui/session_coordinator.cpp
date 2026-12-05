@@ -357,6 +357,11 @@ bool SessionCoordinator::applyRestore(
         static_cast<std::size_t>(payload.session.activeWindow));
 }
 
+std::uint64_t SessionCoordinator::restoreEpoch() const noexcept
+{
+    return state_->epoch.load();
+}
+
 void SessionCoordinator::invalidatePendingRestore() noexcept
 {
     // Folder navigation cancels stale restores, not saves or deletes.

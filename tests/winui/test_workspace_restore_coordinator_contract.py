@@ -1,5 +1,8 @@
 """Workspace restore sequencing ownership and stale-completion contracts."""
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -66,6 +69,40 @@ class WorkspaceRestoreCoordinatorContracts(unittest.TestCase):
         self.assertLess(open_folder.index("if(!QueuePath(side,path))return false;"),
                         open_folder.index("mWorkspaceRestore.reset(side);"))
         self.assertIn("mWorkspaceRestore.reset(side)",core)
+
+    def test_late_initial_import_does_not_override_current_view(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start=src("app/winui/m19_features.cpp").split(
+            "void MainWindow::InitializeM19()",1)[1].split(
+            "void MainWindow::ApplyWorkspace(",1)[0]
+        callback=start.split("dispatch.TryEnqueue([weak,prepared,reason,good",1)[1]
+        callback=callback.split("]{",1)[1].split("\n            });",1)[0]
+        fixture=Path(__file__).with_name("native_workspace_import_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-workspace-import-") as folder:
+            root=Path(folder)
+            (root/"workspace-import.inc").write_text(callback,encoding="utf-8")
+            exe=root/"import"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),
+                                  str(fixture),"-o",str(exe)],text=True,
+                                 capture_output=True,timeout=30)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),7)
+
+    def test_initial_import_captures_epoch_before_work_and_checks_it_on_ui(self):
+        start=src("app/winui/m19_features.cpp").split(
+            "void MainWindow::InitializeM19()",1)[1].split(
+            "void MainWindow::ApplyWorkspace(",1)[0]
+        self.assertLess(start.index("requestEpoch=mSessionCoordinator.restoreEpoch()"),
+                        start.index("std::thread([weak,dispatch,requestEpoch,"))
+        self.assertIn("dispatch.TryEnqueue([weak,prepared,reason,good,requestEpoch]",start)
+        impl=src("app/winui/session_coordinator.cpp")
+        getter=impl.split("SessionCoordinator::restoreEpoch()",1)[1].split(
+            "void SessionCoordinator::invalidatePendingRestore()",1)[0]
+        self.assertIn("return state_->epoch.load();",getter)
 
     def test_project_and_native_fixture_link_coordinator(self):
         project=src("app/winui/flyExplorer.project-template.xml")
