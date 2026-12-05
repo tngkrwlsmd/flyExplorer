@@ -163,9 +163,12 @@ int main(){
             "if(completed.kind==Kind::Failed){",1)[0]
         failure=navigation.split("if(completed.kind==Kind::Failed){",1)[1].split(
             "if(completed.kind==Kind::Rejected){",1)[0]
-        self.assertIn("if(!continuation)ScheduleFileMetadata(completed.side);",no_change)
+        restart=no_change.split("if(!continuation){",1)[1].split("}",1)[0]
+        self.assertIn("ScheduleFileMetadata(completed.side);",restart)
+        self.assertIn("ScheduleFileDetails(completed.side);",restart)
         self.assertIn("if(completed.active&&!continuation){",failure)
         self.assertIn("ScheduleFileMetadata(completed.side);",failure)
+        self.assertIn("ScheduleFileDetails(completed.side);",failure)
 
     def test_rejected_navigation_restarts_metadata_for_the_retained_folder(self):
         compiler=shutil.which("g++")
@@ -199,6 +202,7 @@ struct Window{
     void UpdateFooterSummary(){}
     void UpdateNavigationChrome(){++chrome;}
     void ScheduleFileMetadata(int side){meta=side;}
+    void ScheduleFileDetails(int){}
     void ResumeTextPreviewAfterNavigation(int){++preview;}
     struct Completion{Kind kind=Kind::Rejected;bool active;int side=1,request=11,hr=E_INVALIDARG;Action action=Action::Open;};
     void reject(bool active,bool continuation,bool pageStatusOwner,bool staleSearchPresentation,Action action=Action::Open){

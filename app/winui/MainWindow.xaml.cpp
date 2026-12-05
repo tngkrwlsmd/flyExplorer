@@ -2126,7 +2126,10 @@ namespace winrt::FlyExplorer::implementation
             // folder snapshot. Keep history buttons in sync with that state.
             if(completed.active){
                 UpdateNavigationChrome();
-                if(!continuation)ScheduleFileMetadata(completed.side);
+                if(!continuation){
+                    ScheduleFileMetadata(completed.side);
+                    ScheduleFileDetails(completed.side);
+                }
                 if(!continuation&&completed.side==ActiveWindowTab().model.activePane)
                     ResumeTextPreviewAfterNavigation(completed.request);
             }
@@ -2183,6 +2186,7 @@ namespace winrt::FlyExplorer::implementation
             if(completed.active&&!continuation){
                 UpdateNavigationChrome();
                 ScheduleFileMetadata(completed.side);
+                ScheduleFileDetails(completed.side);
                 if(pageStatusOwner)ResumeTextPreviewAfterNavigation(completed.request);
             }
             continueRestore();
@@ -2211,6 +2215,7 @@ namespace winrt::FlyExplorer::implementation
                 // Metadata may have settled while this navigation was
                 // pending. Restart it only for the retained active tab.
                 ScheduleFileMetadata(completed.side);
+                ScheduleFileDetails(completed.side);
             }
             if(pageStatusOwner)ResumeTextPreviewAfterNavigation(completed.request);
             continueRestore();

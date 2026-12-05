@@ -58,7 +58,7 @@ struct MainWindow {
  Window w;
  Server server;
  Server* mShellNavigation=&server;
- int fills{},metadata{},picker=6,previewResumes{};
+ int fills{},metadata{},details{},picker=6,previewResumes{};
  std::array<int,2> headers{6,6};
  std::wstring status=L"current";
  Window& ActiveWindowTab(){return w;}
@@ -79,7 +79,7 @@ struct MainWindow {
  void UpdateNavigationChrome(){}
  void ClearFileDetails(int){}
  void ScheduleFileMetadata(int){++metadata;}
- void ScheduleFileDetails(int){}
+ void ScheduleFileDetails(int){++details;}
  void ResumeTextPreviewAfterNavigation(std::uint64_t request){if(request==77)++previewResumes;}
  bool QueueNextFolderPage(int,bool);
  void Apply(Completed completed){
@@ -166,6 +166,10 @@ int main(){
   }
   const bool expectedPreviewResume=k==17||k==20||k==21||k==22||k==24;
   ok=ok&&w.previewResumes==int(expectedPreviewResume);
+  if(k==15||k==17||k==18||k==20||k==21||k==22||k==23||k==24)
+   ok=ok&&w.details==1;
+  else if(k!=8&&k!=9&&k<25)
+   ok=ok&&w.details==0;
   failed+=!ok;
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
  }
