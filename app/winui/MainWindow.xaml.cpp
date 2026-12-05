@@ -5712,21 +5712,25 @@ namespace winrt::FlyExplorer::implementation
         int side,std::wstring path,Button const& breadcrumbOwner)
     {
         if(side<0||side>1||path.empty())return;
-        auto const& model=ActiveWindowTab().model;
+        auto const& window=ActiveWindowTab();
+        auto const& model=window.model;
         if(side==1&&!model.split)return;
         auto const& pane=model.panes[static_cast<size_t>(side)];
-        if(pane.active>=pane.routeIds.size())return;
-        const auto originWindow=mWorkspace.activeIndex();
+        if(pane.active>=pane.routeIds.size()||pane.active>=pane.tabs.size())return;
+        const auto originWindow=window.identity;
         const auto originRoute=pane.routeIds[pane.active];
+        const auto originFolder=pane.tabs[pane.active].snapshot().parsingName;
         // The UIA ListViewItem/Button still owns an in-flight PointerPressed.
         // Never rebuild its visual tree or reallocate its model until the
         // routed pointer event has returned to the WinUI dispatcher.
         auto weak=get_weak();
-        DispatcherQueue().TryEnqueue([weak,side,originWindow,originRoute,
+        DispatcherQueue().TryEnqueue([weak,side,originWindow,originRoute,originFolder,
                                       breadcrumbOwner,path=std::move(path)]() mutable {
             auto ui=weak.get();
-            if(!ui||ui->mClosing||ui->mWorkspace.activeIndex()!=originWindow)return;
-            auto& current=ui->ActiveWindowTab().model;
+            if(!ui||ui->mClosing)return;
+            auto& liveWindow=ui->ActiveWindowTab();
+            if(liveWindow.identity!=originWindow)return;
+            auto& current=liveWindow.model;
             // The route can survive a folder change. Breadcrumbs must
             // still belong to the displayed path when the command runs.
             if(breadcrumbOwner&&(current.activePane!=side||
@@ -5734,7 +5738,10 @@ namespace winrt::FlyExplorer::implementation
             if(side==1&&!current.split)return;
             auto const& active=current.panes[static_cast<size_t>(side)];
             if(active.active>=active.routeIds.size()||
-               active.routeIds[active.active]!=originRoute)return;
+               active.active>=active.tabs.size()||
+               active.active>=active.pending.size()||active.pending[active.active]||
+               active.routeIds[active.active]!=originRoute||
+               active.tabs[active.active].snapshot().parsingName!=originFolder)return;
             if(active.tabs.size()>=fxfile::explorerui::kMaxTabsPerPane){
                 ui->StatusText().Text(L"창마다 탭은 최대 32개까지 지원합니다.");
                 return;

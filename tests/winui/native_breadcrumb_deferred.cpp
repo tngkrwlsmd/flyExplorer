@@ -14,8 +14,12 @@ struct Button {
  int id{};
  explicit operator bool() const {return id!=0;}
 };
-struct Pane {unsigned active=0;std::vector<int> routeIds{10};std::vector<int> tabs{1};};
-struct Window {struct Model {int activePane{};bool split=true;std::array<Pane,2> panes;} model;};
+struct Pane {
+ struct Tab {struct Snapshot {std::wstring parsingName=L"C:/initial";} current;
+  Snapshot const& snapshot()const{return current;}};
+ unsigned active=0;std::vector<int> routeIds{10},pending{0};std::vector<Tab> tabs{1};
+};
+struct Window {int identity=10;struct Model {int activePane{};bool split=true;std::array<Pane,2> panes;} model;};
 struct MainWindow {
  Window win;
  bool mClosing{},shown=true;
@@ -68,10 +72,10 @@ struct MainWindow {
 
 int main(){
  int failed=0;
- for(int k=0;k<11;++k){
+ for(int k=0;k<14;++k){
   MainWindow ui;
 #ifdef BREADCRUMB_OWNER_PARAMETER
-  if(k!=8&&k!=10)ui.OpenFolderInNewPaneTab(0,L"C:/fixture",Button{1});
+  if(k!=8&&k!=10&&k<11)ui.OpenFolderInNewPaneTab(0,L"C:/fixture",Button{1});
   else
 #endif
    ui.OpenFolderInNewPaneTab(0,L"C:/fixture");
@@ -79,12 +83,15 @@ int main(){
   if(k==2)ui.shown=false; // Address editor hides the breadcrumb.
   if(k==3)ui.win.model.activePane=1;
   if(k==4)ui.win.model.panes[0].routeIds[0]=20;
-  if(k==5)ui.mWorkspace.index=1;
+  if(k==5){ui.mWorkspace.index=1;ui.win.identity=20;}
   if(k==6)ui.mClosing=true;
   if(k==8){ui.button=2;ui.shown=false;} // Non-breadcrumb callers are unchanged.
-  if(k>=9)ui.queueAccepts=false;
+  if(k==9||k==10)ui.queueAccepts=false;
+  if(k==11)ui.win.model.panes[0].tabs[0].current.parsingName=L"C:/other";
+  if(k==12)ui.win.identity=25; // Same index, different window.
+  if(k==13)ui.win.model.panes[0].pending[0]=44;
   if(ui.work)ui.work();
-  const bool live=k==0||k>=7;
+  const bool live=k==0||(k>=7&&k<=10);
   const auto expected=live?
    (k>=9?L"이 위치로 이동할 수 없습니다.":L"새 탭의 폴더를 불러오는 중입니다."):
    L"현재 안내";

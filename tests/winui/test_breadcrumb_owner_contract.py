@@ -28,7 +28,7 @@ class BreadcrumbOwnerContract(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),11,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),14,result.stdout)
 
     def test_windows_drive_breadcrumb_targets_include_the_root_separator(self):
         compiler=shutil.which("g++")
