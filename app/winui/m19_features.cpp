@@ -654,6 +654,8 @@ void MainWindow::OnSaveWorkspace(
 }
 void MainWindow::OnOpenWorkspace(
     IInspectable const&,RoutedEventArgs const&) {
+    if(mClosing)return;
+    const auto noticeRequest=++mWorkspaceOpenNoticeRequest;
     const auto file=std::wstring(WorkspaceFileBox().Text().c_str());
     if(!absoluteFile(file)){
         StatusText().Text(L"존재하는 작업 공간 파일의 절대 경로를 입력하세요.");
@@ -664,11 +666,13 @@ void MainWindow::OnOpenWorkspace(
         StatusText().Text(L"현재 WinUI 실행 파일을 찾지 못했습니다.");
         return;
     }
+    const auto requestEpoch=mSessionCoordinator.restoreEpoch();
+    const auto requestWindow=ActiveWindowTab().identity;
     const auto weak=get_weak();
     const auto dispatch=DispatcherQueue();
     StatusText().Text(L"별도 WinUI 창을 열기 전에 파일을 검사하고 있습니다...");
     try {
-        std::thread([weak,dispatch,file,own]{
+        std::thread([weak,dispatch,file,own,noticeRequest,requestEpoch,requestWindow]{
             fxfile::preview::Workspace candidate;
             std::wstring reason;
             bool valid=fxfile::preview::loadWorkspace(
@@ -694,8 +698,12 @@ void MainWindow::OnOpenWorkspace(
                 }else failure=::GetLastError();
             }
             dispatch.TryEnqueue([weak,valid,created,
-                                 reason=std::move(reason),failure]{
-                if(auto ui=weak.get()){
+                                 reason=std::move(reason),failure,
+                                 noticeRequest,requestEpoch,requestWindow]{
+                if(auto ui=weak.get();
+                   ui&&!ui->mClosing&&ui->mWorkspaceOpenNoticeRequest==noticeRequest&&
+                   ui->mSessionCoordinator.restoreEpoch()==requestEpoch&&
+                   ui->ActiveWindowTab().identity==requestWindow){
                     if(created)
                         ui->StatusText().Text(
                           L"작업 공간을 별도 WinUI 프로세스에서 열었습니다.");

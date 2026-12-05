@@ -92,6 +92,28 @@ class WorkspaceRestoreCoordinatorContracts(unittest.TestCase):
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertEqual(run.stdout.count("PASS "),7)
 
+    def test_manual_workspace_open_notices_only_update_the_request_owner(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        command=src("app/winui/m19_features.cpp").split(
+            "void MainWindow::OnOpenWorkspace(",1)[1].split(
+            "SearchController::Context MainWindow::SearchContext(",1)[0]
+        callback=command.split("dispatch.TryEnqueue(",1)[1].split("]{",1)[1]
+        callback=callback.split("\n            });",1)[0]
+        fixture=Path(__file__).with_name("native_workspace_open_notice.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-workspace-open-notice-") as folder:
+            root=Path(folder)
+            (root/"workspace-open-notice.inc").write_text(callback,encoding="utf-8")
+            exe=root/"notice"
+            build=subprocess.run([compiler,"-std=c++20","-I",str(root),
+                                  str(fixture),"-o",str(exe)],text=True,
+                                 capture_output=True,timeout=30)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),8)
+
     def test_initial_import_captures_epoch_before_work_and_checks_it_on_ui(self):
         start=src("app/winui/m19_features.cpp").split(
             "void MainWindow::InitializeM19()",1)[1].split(
