@@ -5889,9 +5889,11 @@ namespace winrt::FlyExplorer::implementation
         // Another queued close can shift indices before this task executes.
         // Resolve the original route again instead of dropping a valid click.
         auto weak=get_weak();
-        DispatcherQueue().TryEnqueue([weak,side,identity,route]{
+        const auto splitGeneration=mPaneSplitGeneration;
+        DispatcherQueue().TryEnqueue([weak,side,identity,route,splitGeneration]{
             auto ui=weak.get();
             if(!ui||ui->mClosing||ui->ActiveWindowTab().identity!=identity)return;
+            if(side==1&&ui->mPaneSplitGeneration!=splitGeneration)return;
             auto const& current=ui->ActiveWindowTab().model.panes[side];
             std::size_t liveIndex=0;
             while(liveIndex<current.routeIds.size()&&
@@ -5905,6 +5907,7 @@ namespace winrt::FlyExplorer::implementation
     {
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::ToggleSplit)
                   .accepted)return;
+        ++mPaneSplitGeneration;
         mFileOperations.invalidateRenameOwnerOnNavigation();
         ApplyPaneSplitLayout();
         auto splitButton=SplitButton();

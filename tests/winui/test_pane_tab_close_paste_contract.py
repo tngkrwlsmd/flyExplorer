@@ -66,11 +66,34 @@ class PaneTabClosePasteContract(unittest.TestCase):
         self.assertLess(close.index("requested.Tag(),0)!=route"),
                         close.index("DispatcherQueue().TryEnqueue("))
 
+    def test_right_close_respects_split_lifetime_before_dispatch(self):
+        cc=shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        impl=source("MainWindow.xaml.cpp")
+        close,tail=impl.split("void MainWindow::OnPaneTabCloseRequested(",1)[1].split(
+            "void MainWindow::OnSplitClicked(",1)
+        queue=close[close.index("        auto weak=get_weak();"):close.rindex("    }")]
+        a=tail.index("        if(!mWorkspace.dispatch(")
+        b=tail.index("        mFileOperations.invalidateRenameOwnerOnNavigation();",a)
+        fixture=Path(__file__).with_name("native_pane_close_queue_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-tab-close-owner-") as tmp:
+            folder=Path(tmp)
+            (folder/"pane-close-toggle.inc").write_text(tail[a:b],encoding="utf-8")
+            (folder/"pane-close-queue.inc").write_text(queue,encoding="utf-8")
+            exe=folder/"probe.exe"
+            build=subprocess.run([cc,"-std=c++20","-I",tmp,str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            proc=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+            self.assertEqual(proc.stdout.count("PASS "),8)
+
     def test_queued_close_uses_stable_route_not_stale_index(self):
         impl = source("MainWindow.xaml.cpp")
         handler = impl.split("void MainWindow::OnPaneTabCloseRequested(", 1)[1].split(
             "void MainWindow::OnSplitClicked(", 1)[0]
-        self.assertIn("DispatcherQueue().TryEnqueue([weak,side,identity,route]", handler)
+        self.assertIn("DispatcherQueue().TryEnqueue([weak,side,identity,route,splitGeneration]", handler)
         self.assertIn("current.routeIds[liveIndex]!=route", handler)
         self.assertIn("if(liveIndex==current.routeIds.size())return;", handler)
         self.assertIn("ui->CloseFolderTab(side,liveIndex);", handler)
