@@ -73,6 +73,9 @@ def _test_area(path: str) -> set[str]:
     name = PurePosixPath(path).name.lower()
     if name.startswith("test_r07_") and name.endswith("_contract.py"):
         return {"file-operations"}
+    if name in {"test_staged_copy_cancel_contract.py",
+                "test_transfer_completion_cancel_contract.py"}:
+        return {"file-operations"}
     if name in {"test_directory_watch_refresh_contract.py", "native_hidden_pane_watch.cpp",
                 "native_watch_address_draft.cpp", "native_watch_registration_retry.cpp"}:
         return {"shell"}

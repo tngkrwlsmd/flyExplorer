@@ -96,6 +96,8 @@ PRODUCT_SUITES = {
         *FILE_OPEN_ACTIVITY_CONTRACTS,
         *R07_RESTORE_CONTRACTS,
         "tests/winui/test_file_operation_controller_contract.py",
+        "tests/winui/test_staged_copy_cancel_contract.py",
+        "tests/winui/test_transfer_completion_cancel_contract.py",
         "tests/winui/test_transfer_confirmation_identity_contract.py",
         "tests/winui/test_shell_explorer_delegate_contract.py",
         "tests/winui/test_f2_rename_selection_contract.py",

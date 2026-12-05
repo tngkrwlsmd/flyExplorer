@@ -117,6 +117,16 @@ class ValidationScopeContractTests(unittest.TestCase):
                 self.assertEqual(self.areas([path]), {"shell"})
         self.assertEqual(run_checks.product_contracts({"shell"}).count(watcher), 1)
 
+    def test_transfer_cancel_contracts_run_with_file_operations(self):
+        with patch.object(sys, "path", [str(MODULE_PATH.parent), *sys.path]):
+            import run_checks
+        for contract in ("tests/winui/test_staged_copy_cancel_contract.py",
+                         "tests/winui/test_transfer_completion_cancel_contract.py"):
+            with self.subTest(contract=contract):
+                self.assertEqual(self.classify([contract]), "source")
+                self.assertEqual(self.areas([contract]), {"file-operations"})
+                self.assertEqual(run_checks.product_contracts({"file-operations"}).count(contract), 1)
+
     def test_unknown_base_source_fails_conservatively_to_all_product_areas(self):
         self.assertEqual(
             set(SCOPE.PRODUCT_AREAS),
