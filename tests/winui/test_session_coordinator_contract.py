@@ -229,10 +229,58 @@ int main(){
         attempt=save.index("const auto notice=++mSessionSaveNotice;")
         self.assertLess(attempt, save.index("if(mFileOperations.busy())"))
         self.assertLess(attempt, save.index("mSessionCoordinator.capture("))
-        completion=save.split("[weak,notice](bool ok)",1)[1]
+        completion=save.split("[weak,notice,windowIdentity](bool ok)",1)[1]
         self.assertIn("ui&&!ui->mClosing",completion)
         self.assertLess(completion.index("ui->mSessionSaveNotice==notice"),
                         completion.index("ui->StatusText().Text("))
+
+    def test_async_save_status_does_not_replace_other_window_tab_status(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        save=read(APP/"m23_session.cpp").split("void MainWindow::OnSavePrivateSession(",1)[1]
+        start=save.index("if(auto ui=weak.get();ui&&!ui->mClosing")
+        gate=save[start:save.index("){",start)+1]
+        harness=r"""
+#include <cstdint>
+struct UI {
+ bool mClosing=false;
+ int hits=0;
+ std::uint64_t mSessionSaveNotice=8;
+ struct Tab{std::uint64_t identity=42;} tab;
+ Tab& ActiveWindowTab(){return tab;}
+};
+struct Weak{UI* ptr; UI* get()const{return ptr;}};
+void complete(Weak weak,std::uint64_t notice,[[maybe_unused]] std::uint64_t windowIdentity){
+""" + gate + r"""
+  ++ui->hits;
+}
+int main(){
+ UI ui;
+ complete({&ui},8,42);
+ if(ui.hits!=1)return 1;
+ ui.tab.identity=43;
+ complete({&ui},8,42);
+ if(ui.hits!=1)return 2;
+ complete({&ui},8,43);
+ if(ui.hits!=2)return 3;
+ complete({&ui},7,43);
+ if(ui.hits!=2)return 4;
+ ui.mClosing=true;
+ complete({&ui},8,43);
+ complete({nullptr},8,43);
+ if(ui.hits!=2)return 5;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-session-save-owner-") as tmp:
+            root=Path(tmp)
+            unit,exe=root/"probe.cpp",root/"probe"
+            unit.write_text(harness,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"save status owner case {run.returncode}")
 
     def test_manual_restore_reports_invalid_session_without_touching_tabs(self):
         impl=read(APP/"session_coordinator.cpp")
