@@ -6081,7 +6081,8 @@ namespace winrt::FlyExplorer::implementation
                     const auto live=ui->FileOperationContext(context.side);
                     return live.windowTabIdentity==context.windowTabIdentity&&
                            live.tab==context.tab&&live.route==context.route&&
-                           live.visibleFolder==context.visibleFolder;
+                           live.visibleFolder==context.visibleFolder&&
+                           live.visibleShellFolder==context.visibleShellFolder;
                 },
                 [weak,context,openedPath,historyTicket,viewRevision](Open::Result result){
                     if(auto ui=weak.get()){
