@@ -27,7 +27,8 @@ public:
                   winrt::Microsoft::UI::Dispatching::DispatcherQueue const& queue,
                   std::function<bool()> current,
                   std::function<void(Result)> completed,
-                  Mode mode=Mode::Default) {
+                  Mode mode=Mode::Default,
+                  std::function<bool()> beforeLaunch={}) {
         auto s=state_;
         if(s->closing||path.empty()||path.size()>32767||
            path.find(L'\0')!=std::wstring::npos||
@@ -63,7 +64,7 @@ public:
                 if(auto live=weak.lock())finish(live,ticket,Result::TimedOut);
             });
             s->timer.Start();
-            run(s,ticket,winrt::hstring(path),mode);
+            run(s,ticket,winrt::hstring(path),mode,std::move(beforeLaunch));
         } catch(...) { finish(s,ticket,Result::Failed); }
         // A timer/launcher failure can publish a result inline. Callers
         // must not replace that result with their in-progress message.
@@ -101,10 +102,10 @@ private:
         catch(...) { return false; }
     }
     static void finish(std::shared_ptr<State> const& s,std::uint64_t ticket,
-                       Result result) noexcept {
+                       Result result,bool presentResult=true) noexcept {
         if(s->ticket!=ticket||!s->busy)return;
         try {
-            const bool notify=live(s,ticket);
+            const bool notify=presentResult&&live(s,ticket);
             s->busy=false;
             ++s->ticket;
             try { if(s->timer)s->timer.Stop(); } catch(...) {}
@@ -117,7 +118,14 @@ private:
     }
     static winrt::fire_and_forget run(std::shared_ptr<State> s,
                                      std::uint64_t ticket,winrt::hstring path,
-                                     Mode mode) {
+                                     Mode mode,std::function<bool()> beforeLaunch) {
+        // Pending navigation can disqualify a new launch without discarding
+        // a valid completion from a launch already sent to the broker.
+        auto canLaunch=[&]() noexcept {
+            if(!live(s,ticket))return false;
+            try { return !beforeLaunch||beforeLaunch(); }
+            catch(...) { return false; }
+        };
         try {
             auto lookup=winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(path);
             s->pending=lookup;
@@ -134,8 +142,8 @@ private:
                 auto query=winrt::Windows::System::Launcher::QueryFileSupportAsync(file);
                 s->pending=query;
                 const auto support=co_await query;
-                if(!live(s,ticket)){
-                    finish(s,ticket,Result::Failed);
+                if(!canLaunch()){
+                    finish(s,ticket,Result::Failed,false);
                     co_return;
                 }
                 using Support=winrt::Windows::System::LaunchQuerySupportStatus;
@@ -156,8 +164,8 @@ private:
                 // On transient association-query errors let LaunchFileAsync
                 // return its original reliable success/failure result.
             }
-            if(!live(s,ticket)){
-                finish(s,ticket,Result::Failed);
+            if(!canLaunch()){
+                finish(s,ticket,Result::Failed,false);
                 co_return;
             }
             // Both routes use the Windows async broker on the XAML STA.

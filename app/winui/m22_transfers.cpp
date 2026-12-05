@@ -165,7 +165,10 @@ void MainWindow::OpenSelectedWith(int side){
          L"연결 프로그램 선택 대기 시간이 초과됐습니다.":
          L"연결 프로그램 선택이 취소됐거나 파일을 열지 못했습니다.");
       }
-     },Open::Mode::ChooseApp);
+     },Open::Mode::ChooseApp,[weak,context]{
+      auto ui=weak.get();
+      return ui&&ui->CanLaunchFileFromList(context);
+     });
  if(start==Open::Start::Started)
   StatusText().Text(L"Windows 연결 프로그램 선택 창을 여는 중입니다.");
  else if(start==Open::Start::Busy)
@@ -979,6 +982,19 @@ FileOperationController::Context MainWindow::FileOperationContext(int side,bool 
   }
  }
  return context;
+}
+bool MainWindow::CanLaunchFileFromList(FileOperationController::Context const& context) const{
+ if(mClosing||context.side<0||context.side>1||!context.route)return false;
+ auto const& window=ActiveWindowTab();
+ if(window.identity!=context.windowTabIdentity||window.model.activePane!=context.side)
+  return false;
+ auto const& pane=window.model.panes[static_cast<std::size_t>(context.side)];
+ if(pane.active!=context.tab||pane.active>=pane.tabs.size()||
+    pane.active>=pane.pending.size()||pane.pending[pane.active])return false;
+ auto const live=FileOperationContext(context.side);
+ return live.tab==context.tab&&live.route==context.route&&
+        live.visibleFolder==context.visibleFolder&&
+        live.visibleShellFolder==context.visibleShellFolder;
 }
 namespace {
 FileOperationController::Post operationPost(

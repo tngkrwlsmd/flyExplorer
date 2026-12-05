@@ -5931,6 +5931,9 @@ namespace winrt::FlyExplorer::implementation
                                 L"파일을 열지 못했습니다. 파일 위치와 기본 연결 앱을 확인하세요.";
                         ui->StatusText().Text(message);
                     }
+                },Open::Mode::Default,[weak,context]{
+                    auto ui=weak.get();
+                    return ui&&ui->CanLaunchFileFromList(context);
                 });
             if(start==Open::Start::Busy)StatusText().Text(L"이전 파일 열기 요청을 처리 중입니다.");
             else if(start==Open::Start::Invalid)StatusText().Text(L"이 파일 경로를 열 수 없습니다.");

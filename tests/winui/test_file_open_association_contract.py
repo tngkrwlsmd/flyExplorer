@@ -59,7 +59,7 @@ class DefaultFileAssociationContract(unittest.TestCase):
         self.assertIn("catch(...) { return false; }", live)
         finish = controller.split("static void finish(",1)[1].split(
             "static winrt::fire_and_forget run(",1)[0]
-        self.assertIn("const bool notify=live(s,ticket);", finish)
+        self.assertIn("const bool notify=presentResult&&live(s,ticket);", finish)
         self.assertLess(finish.index("s->busy=false;"), finish.index("if(notify&&completed)"))
         self.assertLess(finish.index("s->current={};"), finish.index("if(notify&&completed)"))
         self.assertIn("const bool stale=!live(s,s->ticket);", controller)
@@ -217,6 +217,75 @@ class OpenWithFileAssociationContract(unittest.TestCase):
 
 
 class FileOpenPresentationContract(unittest.TestCase):
+    def test_file_list_launch_preflight_checks_current_shell_and_pending_navigation(self):
+        transfers=(ROOT/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        start=transfers.index("bool MainWindow::CanLaunchFileFromList(")
+        end=transfers.index("namespace {",start)
+        code=transfers[start:end]
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        fixture=r"""
+#include <cstddef>
+#include <string>
+#include <vector>
+struct FileOperationController {
+    struct Context {unsigned windowTabIdentity=1;int side=0;std::size_t tab=0;
+        unsigned route=8;std::wstring visibleFolder=L"same",visibleShellFolder=L"shell";};
+};
+struct MainWindow {
+    bool mClosing=false;
+    struct Workspace {unsigned identity=1; struct Model {int activePane=0;
+        struct Pane {std::size_t active=0;std::vector<unsigned> pending{0},tabs{0};} panes[2];} model;} state;
+    FileOperationController::Context live;
+    auto const& ActiveWindowTab()const{return state;}
+    auto FileOperationContext(int)const{return live;}
+    bool CanLaunchFileFromList(FileOperationController::Context const&)const;
+};
+""" + code + r"""
+int main(){
+    MainWindow w;
+    FileOperationController::Context original;
+    if(!w.CanLaunchFileFromList(original))return 1;
+    w.state.model.panes[0].pending[0]=70;
+    if(w.CanLaunchFileFromList(original))return 2;
+    w.state.model.panes[0].pending.clear();
+    if(w.CanLaunchFileFromList(original))return 3;
+    w.state.model.panes[0].pending={0};
+    w.live.visibleShellFolder=L"different";
+    if(w.CanLaunchFileFromList(original))return 4;
+    w.live.visibleShellFolder=L"shell";
+    w.live.route=9;
+    if(w.CanLaunchFileFromList(original))return 5;
+    w.live.route=8;
+    w.state.model.activePane=1;
+    if(w.CanLaunchFileFromList(original))return 6;
+    w.state.model.activePane=0;
+    w.state.identity=2;
+    if(w.CanLaunchFileFromList(original))return 7;
+    w.state.identity=1;
+    if(!w.CanLaunchFileFromList(original))return 8;
+    w.mClosing=true;
+    if(w.CanLaunchFileFromList(original))return 9;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-open-launch-owner-") as folder:
+            root=Path(folder)
+            unit=root/"owner.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            result=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                  text=True,capture_output=True,timeout=40)
+            self.assertEqual(result.returncode,0,result.stderr)
+            ran=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"file launch owner case {ran.returncode}")
+        controller=CONTROLLER.read_text(encoding="utf-8-sig")
+        run=controller.split("static winrt::fire_and_forget run(",1)[1]
+        self.assertLess(run.rindex("if(!canLaunch())"),run.index("Launcher::LaunchFileAsync("))
+        self.assertIn("finish(s,ticket,opened?Result::Opened:Result::Failed);",run)
+        for path in (WINDOW,ROOT/"app/winui/m22_transfers.cpp"):
+            self.assertIn("ui->CanLaunchFileFromList(context)",path.read_text(encoding="utf-8-sig"))
+
     def test_late_file_open_updates_the_current_history_surface(self):
         compiler=shutil.which("g++")
         if not compiler:

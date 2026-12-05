@@ -389,6 +389,7 @@ namespace winrt::FlyExplorer::implementation
         void OnRenameRestoreCompleted(
             FileOperationController::RestoreCompletion completion);
         FileOperationController::Context FileOperationContext(int side,bool includePeer=false) const;
+        bool CanLaunchFileFromList(FileOperationController::Context const& context) const;
         bool ShareSelectionStillCurrent(int side,
             FileOperationController::Context const& origin,
             std::uint64_t logical,std::wstring const& path);
