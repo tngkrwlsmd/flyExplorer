@@ -9,6 +9,25 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class NameEditTabSuspend(unittest.TestCase):
+    def test_name_editor_only_handles_live_unhandled_keys(self):
+        cc = shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/FileToolbar.xaml.cpp").read_text(encoding="utf-8-sig")
+        start=source.index("void FileToolbar::OnNameKeyDown(")
+        end=source.index("void FileToolbar::OnToggleLeftFilter(",start)
+        fixture=Path(__file__).with_name("native_name_editor_key_routing.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-name-editor-key-") as tmp:
+            folder=Path(tmp)
+            (folder/"name-editor-key-routing.inc").write_text(source[start:end],encoding="utf-8")
+            exe=folder/"probe.exe"
+            build=subprocess.run([cc,"-std=c++20","-I",tmp,str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),6)
+
     def test_returning_to_old_tab_does_not_restore_armed_name_edit(self):
         cc = shutil.which("g++")
         if not cc:
