@@ -3472,18 +3472,25 @@ namespace winrt::FlyExplorer::implementation
             state.visibleRoute==nextRoute&&state.visibleTab==pane.active&&
             !state.renderedFolder.empty()&&
             state.renderedFolder==snapshot.parsingName;
-        if(state.visibleRoute!=nextRoute||state.visibleTab!=pane.active){
-            // A partial destination may not start its own metadata read.
-            // Retire the departed tab's cache and ticket even in that case.
-            if(state.metadataRoute&&
-               (state.metadataRoute!=nextRoute||state.metadataTab!=pane.active))
-                state.invalidateMetadata();
+        const bool changedRoute=state.visibleRoute!=nextRoute||
+                                state.visibleTab!=pane.active;
+        const bool changedFolder=!state.renderedFolder.empty()&&
+                                 state.renderedFolder!=snapshot.parsingName;
+        if(state.metadataRoute&&(changedFolder||
+           (changedRoute&&(state.metadataRoute!=nextRoute||
+                          state.metadataTab!=pane.active))))
+            state.invalidateMetadata();
+        if(changedRoute){
             state.groupTabCache.switchTo(nextRoute,pane.active,side);
             state.groupByType=state.groupTabCache.enabled();
             state.groupMode=state.groupTabCache.mode();
             state.groupCollapse=state.groupTabCache.collapse();
             state.visibleRoute=nextRoute;
             state.visibleTab=pane.active;
+        }
+        // History and normal navigation can change folders without changing
+        // route. Only the selected sort mode belongs to the whole PaneTab.
+        if(changedRoute||changedFolder){
             state.visibleCount=160;
             state.streamToComplete=false;
             state.indexToComplete=false;
@@ -4326,7 +4333,11 @@ namespace winrt::FlyExplorer::implementation
         // Restore keyboard focus only when a matching row is rendered.
         if(focusRow){
             if(revealAfterRefresh)view.ScrollIntoView(focusRow);
-            focusRow.Focus(FocusState::Programmatic);
+            // Keep revealing the created/renamed item, but don't take focus
+            // from a newer address edit or its suggestion rows.
+            if(!revealAfterRefresh||AddressBox().Opacity()<0.5||
+               AddressDisplayButton().Visibility()!=Visibility::Collapsed)
+                focusRow.Focus(FocusState::Programmatic);
         }else if(focusDisclosure){
             focusDisclosure.Focus(FocusState::Keyboard);
         }
