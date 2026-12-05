@@ -14,9 +14,13 @@ PROBE = r'''
 #include <string>
 
 using DWORD=unsigned;
+using HANDLE=int;
+constexpr HANDLE INVALID_HANDLE_VALUE=-1;
 constexpr DWORD INVALID_FILE_ATTRIBUTES=~0u;
 constexpr DWORD FILE_ATTRIBUTE_DIRECTORY=16, FILE_ATTRIBUTE_REPARSE_POINT=1024;
 constexpr DWORD ERROR_FILE_NOT_FOUND=2, ERROR_PATH_NOT_FOUND=3, ERROR_ALREADY_EXISTS=183;
+constexpr DWORD GENERIC_READ=1, GENERIC_WRITE=2, OPEN_ALWAYS=4, FILE_FLAG_OPEN_REPARSE_POINT=8;
+struct BY_HANDLE_FILE_INFORMATION { DWORD dwFileAttributes=0; };
 static DWORD prefs=0,last=0,attributeError=ERROR_FILE_NOT_FOUND;
 static bool canRead=true;
 static int writes=0;
@@ -27,6 +31,15 @@ DWORD GetFileAttributesW(const wchar_t* p) {
 }
 DWORD GetLastError(){return last;}
 bool CreateDirectoryW(const wchar_t*,void*){last=ERROR_ALREADY_EXISTS;return false;}
+HANDLE CreateFileW(const wchar_t* path,DWORD,DWORD,void*,DWORD,DWORD,void*) {
+    assert(std::wstring(path)==L"owned-profile.lock");
+    return 1;
+}
+bool CloseHandle(HANDLE handle){return handle==1;}
+bool GetFileInformationByHandle(HANDLE handle,BY_HANDLE_FILE_INFORMATION* info){
+    info->dwFileAttributes=0;
+    return handle==1;
+}
 
 namespace fxfile::TEST_NAMESPACE {
 std::wstring directory(){return L"owned-dir";}
@@ -37,11 +50,7 @@ bool Store::loadFrom(std::wstring const&) noexcept {
     mItems.front().name=L"loaded";
     return true;
 }
-bool Store::saveTo(std::wstring const& p) const noexcept {
-    assert(p==L"owned-profile");
-    ++writes;
-    return true;
-}
+SAVE_STUB
 #include "production.inc"
 }
 int main(){
@@ -49,6 +58,7 @@ int main(){
     assert(s.load());
     assert(s.items().front().name==L"loaded");
     canRead=false;
+    assert(!s.save()&&writes==0);
     assert(!s.load());
     const bool preserves=s.items().size()==1&&s.items().front().name==L"loaded";
     const bool wrote=s.save()||writes;
@@ -56,7 +66,8 @@ int main(){
     if(wrote)std::cerr<<"save overwrote an unreadable profile\n";
     if(!preserves||wrote)return 1;
     canRead=true;
-    assert(s.save()&&writes==1);
+    assert(!s.save()&&writes==0);
+    assert(s.load()&&s.save()&&writes==1);
     prefs=INVALID_FILE_ATTRIBUTES;
     assert(s.load()&&s.items().empty());
     assert(s.save()&&writes==2);
@@ -70,6 +81,22 @@ int main(){
 }
 '''
 
+def save_stub(method, item):
+    return f'''
+bool Store::{method}(std::wstring const& path,bool*,std::vector<{item}> const*) const noexcept {{
+    assert(path==L"owned-profile");
+    ++writes;
+    return true;
+}}
+'''
+
+
+def persistence_code(source, end_marker):
+    check = source[source.index("bool profileMatches("):source.index("bool writeAtomic(")]
+    start = source.index("bool Store::load() noexcept")
+    return check + source[start:source.index(end_marker, start)]
+
+
 class ProfilePreservationContracts(unittest.TestCase):
     def test_filter_profile_requires_terminated_rows_before_replacing_model_or_file(self):
         compiler=shutil.which("g++")
@@ -78,8 +105,7 @@ class ProfilePreservationContracts(unittest.TestCase):
         base=ROOT/"src/base/filter_rule_store"
         source=base.with_suffix(".cpp").read_text(encoding="utf-8")
         parser=source[source.index("bool Store::loadFrom("):source.index("bool Store::saveTo(")]
-        persistence=source[source.index("bool Store::load() noexcept"):
-                           source.index("} // namespace fxfile::filterrules")]
+        persistence=persistence_code(source,"} // namespace fxfile::filterrules")
         prefix=PROBE[:PROBE.index("bool Store::loadFrom(")].replace(
             "#include <string>","#include <string>\n#include <sstream>\n#include <utility>")
         prefix=prefix.replace("TEST_NAMESPACE","filterrules").replace("static bool canRead=true;","")
@@ -98,12 +124,7 @@ MutationResult Store::add(std::wstring name,std::wstring masks,int color,int ico
     mItems.push_back({std::move(name),std::move(masks),color,icon});
     return MutationResult::Applied;
 }
-bool Store::saveTo(std::wstring const& path) const noexcept{
-    assert(path==L"owned-profile");
-    ++writes;
-    return true;
-}
-""" + parser + persistence + r"""
+""" + save_stub("writeTo","Rule") + parser + persistence + r"""
 }
 int main(){
     using namespace fxfile::filterrules;
@@ -139,20 +160,20 @@ int main(){
         compiler = shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
-        for stem, namespace, next_function in (
-            ("filter_rule_store", "filterrules", "} // namespace fxfile::filterrules"),
-            ("bookmark_store", "bookmarks", "ImportResult Store::importLegacy"),
+        for stem, namespace, next_function, method, item in (
+            ("filter_rule_store", "filterrules", "} // namespace fxfile::filterrules", "writeTo", "Rule"),
+            ("bookmark_store", "bookmarks", "ImportResult Store::importLegacy", "saveToImpl", "Item"),
         ):
             with self.subTest(store=stem), tempfile.TemporaryDirectory() as tmp:
                 fixture = Path(tmp)
                 base = ROOT / "src" / "base" / stem
                 source = base.with_suffix(".cpp").read_text(encoding="utf-8-sig")
-                start = source.index("bool Store::load() noexcept")
-                end = source.index(next_function, start)
-                (fixture / "production.inc").write_text(source[start:end], encoding="utf-8")
+                (fixture / "production.inc").write_text(persistence_code(source, next_function),
+                                                       encoding="utf-8")
                 shutil.copyfile(base.with_suffix(".h"), fixture / "store.h")
                 (fixture / "probe.cpp").write_text(
-                    PROBE.replace("TEST_NAMESPACE", namespace), encoding="utf-8")
+                    PROBE.replace("TEST_NAMESPACE", namespace).replace("SAVE_STUB", save_stub(method, item)),
+                    encoding="utf-8")
                 exe = fixture / "probe.exe"
                 cc = subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
                                      str(fixture / "probe.cpp"), "-o", str(exe)],

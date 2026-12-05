@@ -127,6 +127,19 @@ class ValidationScopeContractTests(unittest.TestCase):
                 self.assertEqual(self.areas([contract]), {"file-operations"})
                 self.assertEqual(run_checks.product_contracts({"file-operations"}).count(contract), 1)
 
+    def test_private_profile_preservation_follows_both_stores(self):
+        with patch.object(sys, "path", [str(MODULE_PATH.parent), *sys.path]):
+            import run_checks
+        contract = "tests/winui/test_rule_store_profile_preservation.py"
+        for path, expected in (
+            ("src/base/filter_rule_store.cpp", {"search"}),
+            ("src/base/bookmark_store.cpp", {"identity-settings"}),
+            (contract, {"search", "identity-settings"}),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas([path]), expected)
+                self.assertEqual(run_checks.product_contracts(expected).count(contract), 1)
+
     def test_unknown_base_source_fails_conservatively_to_all_product_areas(self):
         self.assertEqual(
             set(SCOPE.PRODUCT_AREAS),

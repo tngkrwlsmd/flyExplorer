@@ -41,12 +41,14 @@ class BookmarkContracts(unittest.TestCase):
         compiler = shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
-        code = read(BASE / "bookmark_store.cpp")
-        code = code[code.index("bool Store::load() noexcept"):
-                    code.index("ImportResult Store::importLegacy")]
+        source = read(BASE / "bookmark_store.cpp")
+        atomic = source[source.index("bool profileMatches("):source.index("bool decodeLegacy(")]
+        code = source[source.index("bool Store::erase("):
+                      source.index("ImportResult Store::importLegacy")]
         fixture = Path(__file__).with_name("native_bookmark_store_conflict.cpp")
         with tempfile.TemporaryDirectory(prefix="fly-bookmark-conflict-") as tmp:
             root = Path(tmp)
+            (root / "bookmark-store-atomic.inc").write_text(atomic, encoding="utf-8")
             (root / "bookmark-store-conflict.inc").write_text(code, encoding="utf-8")
             exe = root / "probe"
             build = subprocess.run([compiler, "-std=c++17", "-I", str(BASE), "-I", str(root),
@@ -55,7 +57,7 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("PASS "), 14, result.stdout)
+            self.assertEqual(result.stdout.count("PASS "), 18, result.stdout)
 
     def test_bookmark_read_rejects_size_changes_on_open_handle(self):
         compiler=shutil.which("g++")
@@ -130,8 +132,7 @@ int main(){
         self.assertIn("kMaxName = 256", header)
         self.assertIn("bookmarks-v1.txt", body)
         self.assertIn("MOVEFILE_WRITE_THROUGH |", body)
-        self.assertIn("(replaceExisting ? MOVEFILE_REPLACE_EXISTING : 0)", body)
-        self.assertIn("saveToImpl(path, mProfileExists)", body)
+        self.assertIn("MOVEFILE_REPLACE_EXISTING", body)
         self.assertIn("FILE_ATTRIBUTE_REPARSE_POINT", body)
         self.assertNotIn(r"APPDATA\fxfile", body)
 
@@ -140,7 +141,7 @@ int main(){
         self.assertIn("readBytes(path, kBookmarkFileMaxBytes, bytes)", body)
         self.assertIn(r"text.back() != L'\n'", body)
         self.assertLess(body.index("utf8.size() > kBookmarkFileMaxBytes"),
-                        body.index("return writeAtomic(path, utf8, replaceExisting);"))
+                        body.index("return writeAtomic(path, utf8,"))
         fixture = read(ROOT / "tests" / "winui" / "m20" / "m20_native_fixture.cpp")
         for case in ("bookmark_unterminated_path_cannot_replace_loaded_model",
                      "bookmark_complete_lf_profile_remains_readable",

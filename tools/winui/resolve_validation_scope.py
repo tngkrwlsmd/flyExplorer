@@ -83,6 +83,8 @@ def _test_area(path: str) -> set[str]:
                 "test_recent_activity_contract.py",
                 "test_home_overview_contract.py"}:
         return {"core"}
+    if name == "test_rule_store_profile_preservation.py":
+        return {"search", "identity-settings"}
     if any(token in name for token in ("search", "filter_preset")):
         return {"search"}
     if any(token in name for token in ("session", "workspace_restore")):
@@ -141,7 +143,7 @@ def areas_for_path(path: str) -> set[str]:
 
     if lower.startswith("src/base/"):
         name = PurePosixPath(lower).name
-        if name.startswith("search"):
+        if name.startswith(("search", "filter_rule_store")):
             return {"search"}
         if name.startswith("ui_session"):
             return {"session"}
