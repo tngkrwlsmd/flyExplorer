@@ -540,6 +540,7 @@ namespace winrt::FlyExplorer::implementation
         std::uint64_t mDetailColumnPointerRoute=0;
         std::uint32_t mDetailColumnPointerId=0;
         std::uint64_t mBackgroundContextMenuGeneration=0;
+        std::uint64_t mExternalContextRequest=0;
         std::uint64_t mPaneSplitGeneration=0;
         LONG mDetailColumnPointerLastScreenX=0;
         Microsoft::UI::Dispatching::DispatcherQueueTimer mDetailColumnDragTimer{nullptr};

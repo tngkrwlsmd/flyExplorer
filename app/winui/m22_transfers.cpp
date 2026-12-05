@@ -1867,6 +1867,8 @@ void MainWindow::ShowExternalWindowsContextMenu(
  if(!::GetCursorPos(&cursor))return;
  auto dispatch=DispatcherQueue();
  auto weak=get_weak();
+ // Only the last accepted Shell request owns its completion status.
+ const auto request=++mExternalContextRequest;
  StatusText().Text(propertiesOnly?
   currentFolder?L"현재 폴더의 Windows 속성 창을 여는 중입니다.":
                 L"선택 항목의 Windows 속성 창을 여는 중입니다.":
@@ -1876,14 +1878,15 @@ void MainWindow::ShowExternalWindowsContextMenu(
    L"Windows Shell 확장 메뉴를 분리된 프로세스에서 엽니다.");
  try{
   std::thread([helper=std::move(helper),paths=std::move(paths),
-               cursor,dispatch,weak,identity,side,tab,route,folder,
+               cursor,dispatch,weak,identity,side,tab,route,folder,request,
                expectedSelection,propertiesOnly,currentFolder]{
     const DWORD code=fxfile::shellcontext::show(
         helper,paths,cursor,45000,propertiesOnly);
     dispatch.TryEnqueue([weak,code,identity,side,tab,route,folder,
-                         expectedSelection,propertiesOnly,currentFolder]{
+                         request,expectedSelection,propertiesOnly,currentFolder]{
       if(auto ui=weak.get()){
        if(ui->mClosing)return;
+       if(ui->mExternalContextRequest!=request)return;
        const auto& live=ui->ActiveWindowTab();
        if(live.identity!=identity||
           live.model.activePane!=side||
