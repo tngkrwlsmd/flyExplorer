@@ -5260,6 +5260,10 @@ namespace winrt::FlyExplorer::implementation
                     if(!candidate||!siblings.IndexOf(candidate,liveIndex)||
                        liveIndex!=candidateIndex)return;
                     if(key==Windows::System::VirtualKey::Escape){
+                        if(args.KeyStatus().WasKeyDown){
+                            args.Handled(true);
+                            return;
+                        }
                         ui->HideAddressSuggestions();
                         ui->AddressBox().Focus(FocusState::Keyboard);
                         args.Handled(true);
@@ -5374,6 +5378,11 @@ namespace winrt::FlyExplorer::implementation
             args.Handled(true);
         }
         else if (args.Key()==Windows::System::VirtualKey::Escape) {
+            // A held key must not cancel the draft after closing candidates.
+            if(args.KeyStatus().WasKeyDown){
+                args.Handled(true);
+                return;
+            }
             if(AddressSuggestionPanel().Visibility()==Visibility::Visible){
                 HideAddressSuggestions();
                 args.Handled(true);

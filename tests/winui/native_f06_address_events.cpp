@@ -30,8 +30,10 @@ struct IInspectable{
 struct RoutedEventArgs{RoutedEventArgs(std::nullptr_t){}};
 namespace Input {
 struct KeyRoutedEventArgs{
- Windows::System::VirtualKey key;mutable bool handled=false;
+ Windows::System::VirtualKey key;mutable bool handled=false;bool repeat=false;
  auto Key()const{return key;}
+ struct Status{bool WasKeyDown;};
+ Status KeyStatus()const{return {repeat};}
  void Handled(bool v)const{handled=v;}
 };}
 struct Cell{
@@ -155,6 +157,11 @@ int main(){
  Input::KeyRoutedEventArgs escape{Key::Escape};
  dispatchKey(w,0,stale,escape);
  bool refusesOldEscape=!escape.handled&&w.rows.Size()==2;
+ Input::KeyRoutedEventArgs repeatedCandidateEscape{Key::Escape,false,true};
+ dispatchKey(w,0,live,repeatedCandidateEscape);
+ if(!repeatedCandidateEscape.handled||w.rows.Size()!=2){
+   std::cerr<<"held Escape closed a current candidate menu\n";return 7;
+ }
  if(!keepsDraft)std::cerr<<"old focus callback erased new draft\n";
  if(!refusesOldClick)std::cerr<<"removed candidate opened old path\n";
  if(!refusesOldEscape)std::cerr<<"removed candidate hid current rows\n";
@@ -356,6 +363,11 @@ int main(){
   z.OnAddressKeyDown(nullptr,escape);
   check(escape.handled&&z.box.opacity>=0.5&&z.display.value==Visibility::Collapsed,
         "first Escape closes suggestions only");
+  Input::KeyRoutedEventArgs repeatedEscape{Key::Escape,false,true};
+  z.OnAddressKeyDown(nullptr,repeatedEscape);
+  check(repeatedEscape.handled&&z.box.opacity>=0.5&&
+        z.display.value==Visibility::Collapsed&&z.box.text==L"draft",
+        "held Escape dismissed the draft after dismissing suggestions");
   z.OnAddressKeyDown(nullptr,cancel);
   z.OnAddressKeyDown(nullptr,late);
   check(cancel.handled&&z.box.opacity==0&&z.folderAttempts==0,
