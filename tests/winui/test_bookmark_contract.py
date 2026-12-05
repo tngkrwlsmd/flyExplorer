@@ -1,6 +1,7 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -19,6 +20,42 @@ def recovery_handlers(source):
 
 
 class BookmarkContracts(unittest.TestCase):
+    def test_file_favorites_actual_store_and_open_owner(self):
+        if not shutil.which("g++"):
+            self.skipTest("host C++ compiler unavailable")
+        runner = Path(__file__).with_name("run_file_favorites_host.py")
+        with tempfile.TemporaryDirectory(prefix="fly-file-favorites-") as tmp:
+            result = subprocess.run([sys.executable, str(runner), tmp],
+                                    text=True, capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("RESULT 60/60 passed", result.stdout)
+
+    def test_file_favorites_is_explicit_and_does_not_collect_history(self):
+        xaml = read(APP / "MainWindow.xaml")
+        actions = read(APP / "bookmark_features.cpp")
+        main = read(APP / "MainWindow.xaml.cpp")
+        panel = xaml.split('x:Name="BookmarkPanel"', 1)[1].split('x:Name="RecentActivityPanel"', 1)[0]
+        for event in ("OnAddFileFavorite", "OnOpenFileFavorite", "OnRemoveFileFavorite"):
+            self.assertIn('Click="' + event + '"', panel)
+        initialize = actions.split("void MainWindow::InitializeBookmarks()", 1)[1].split(
+            "bool MainWindow::EnsureBookmarkStoreWritable()", 1)[0]
+        self.assertNotIn("mFileFavorites.reload()", initialize)
+        opened = actions.split("void MainWindow::OnOpenFileFavorite(", 1)[1].split(
+            "void MainWindow::InitializeBookmarks()", 1)[0]
+        self.assertIn("mFileFavorites.current(ticket)", opened)
+        self.assertIn("CanLaunchFileFromList(context)", opened)
+        self.assertIn("mFileOpen.request", opened)
+        self.assertNotIn("mRecentActivity", opened)
+        self.assertNotIn("DeleteFile", opened)
+        for method, after in (("OnLeftTabSelectionChanged", "OnRightTabSelectionChanged"),
+                              ("OnRightTabSelectionChanged", "OpenSelectedFolder"),
+                              ("SuspendActiveWindowTab", "ApplyPaneSplitLayout")):
+            section = main.split("void MainWindow::"+method+"(", 1)[1].split(
+                "void MainWindow::"+after+"(", 1)[0]
+            self.assertIn("mFileFavorites.invalidateOpen();", section)
+        close = main.split("void MainWindow::PrepareForClose() noexcept", 1)[1]
+        self.assertIn("mFileFavorites.close();", close)
+
     def test_bookmark_mutations_require_recovered_store_and_current_editor(self):
         compiler=shutil.which("g++")
         if not compiler:

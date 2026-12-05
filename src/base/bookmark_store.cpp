@@ -61,6 +61,43 @@ bool validPath(std::wstring const& path)
     return drive || unc;
 }
 
+// File favorites intentionally accept only normal drive-absolute file paths.
+bool normalizeFilePath(std::wstring& path)
+{
+    std::replace(path.begin(),path.end(),L'/',L'\\');
+    if(path.size()<4||path.size()>Store::kMaxPath||
+       !((path[0]>=L'A'&&path[0]<=L'Z')||(path[0]>=L'a'&&path[0]<=L'z'))||
+       path[1]!=L':'||path[2]!=L'\\'||path.back()==L'\\')return false;
+    for(std::size_t start=3;start<path.size();) {
+        const auto end=path.find(L'\\',start);
+        auto component=path.substr(start,end==std::wstring::npos?end:end-start);
+        if(component.empty()||component.size()>255||component==L"."||component==L".."||
+           component.back()==L'.'||component.back()==L' '||
+           component.find_first_of(L"<>:\"|?*")!=std::wstring::npos||
+           std::any_of(component.begin(),component.end(),[](wchar_t ch){return ch<32;}))
+            return false;
+        for(std::size_t i=0;i<component.size();++i) {
+            const auto ch=component[i];
+            if constexpr(sizeof(wchar_t)==2) {
+                if(ch>=0xd800&&ch<=0xdbff) {
+                    if(++i==component.size()||component[i]<0xdc00||component[i]>0xdfff)return false;
+                } else if(ch>=0xdc00&&ch<=0xdfff)return false;
+            } else if((ch>=0xd800&&ch<=0xdfff)||ch>0x10ffff)return false;
+        }
+        auto stem=component.substr(0,component.find(L'.'));
+        while(!stem.empty()&&stem.back()==L' ')stem.pop_back();
+        for(auto& ch:stem)if(ch>=L'a'&&ch<=L'z')ch-=L'a'-L'A';
+        if(stem==L"CON"||stem==L"PRN"||stem==L"AUX"||stem==L"NUL"||
+           stem==L"CONIN$"||stem==L"CONOUT$"||
+           (stem.size()==4&&(stem.substr(0,3)==L"COM"||stem.substr(0,3)==L"LPT")&&
+            ((stem[3]>=L'1'&&stem[3]<=L'9')||stem[3]==L'\u00B9'||
+             stem[3]==L'\u00B2'||stem[3]==L'\u00B3')))return false;
+        if(end==std::wstring::npos)break;
+        start=end+1;
+    }
+    return true;
+}
+
 bool samePath(std::wstring const& a, std::wstring const& b)
 {
     return ::CompareStringOrdinal(
@@ -131,7 +168,7 @@ bool wideToUtf8(std::wstring const& input, std::string& output)
 }
 
 bool profileMatches(std::wstring const& path,
-                    std::vector<Item> const* expected, bool& conflict)
+                    std::vector<Item> const* expected, bool& conflict, Profile profile)
 {
     const DWORD attrs = ::GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
@@ -143,14 +180,14 @@ bool profileMatches(std::wstring const& path,
     }
     if (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
         return false;
-    Store current;
+    Store current(profile);
     if (!current.loadFrom(path)) return false;
     conflict = !expected || current.items() != *expected;
     return !conflict;
 }
 
 bool writeAtomic(std::wstring const& path, std::string const& body,
-                 bool* conflict, std::vector<Item> const* expected)
+                 bool* conflict, std::vector<Item> const* expected, Profile profile)
 {
     const auto slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos) return false;
@@ -176,7 +213,7 @@ bool writeAtomic(std::wstring const& path, std::string const& body,
     if (good) good = ::FlushFileBuffers(handle) != FALSE;
     if (!::CloseHandle(handle)) good = false;
     // A writer outside the profile lock can change the file during the flush.
-    if (good && conflict && expected) good = profileMatches(path, expected, *conflict);
+    if (good && conflict && expected) good = profileMatches(path, expected, *conflict, profile);
     if (good) {
         const bool firstPublication = conflict && !expected;
         const DWORD flags = MOVEFILE_WRITE_THROUGH |
@@ -280,7 +317,9 @@ std::wstring Store::privatePath()
 MutationResult Store::add(std::wstring name, std::wstring path) noexcept
 {
     try {
-        path = normalizePath(std::move(path));
+        if(mProfile==Profile::Files) {
+            if(!normalizeFilePath(path))return MutationResult::Invalid;
+        } else path = normalizePath(std::move(path));
         if (!validName(name) || !validPath(path)) return MutationResult::Invalid;
         if (std::any_of(mItems.begin(), mItems.end(),
             [&](Item const& item) { return samePath(item.path, path); }))
@@ -345,9 +384,9 @@ bool Store::loadFrom(std::wstring const& path) noexcept
         std::wstring line;
         if (!std::getline(lines, line)) return false;
         if (!line.empty() && line.back() == L'\r') line.pop_back();
-        if (line != L"schema=1") return false;
+        if (line != schema()) return false;
 
-        Store candidate;
+        Store candidate(mProfile);
         while (std::getline(lines, line)) {
             if (!line.empty() && line.back() == L'\r') line.pop_back();
             if (line.empty()) continue;
@@ -376,13 +415,14 @@ bool Store::saveToImpl(std::wstring const& path, bool* conflict,
                        std::vector<Item> const* expected) const noexcept
 {
     try {
-        Store validated;
+        Store validated(mProfile);
         for (auto const& item : mItems) {
             if (validated.add(item.name, item.path) != MutationResult::Applied)
                 return false;
         }
 
-        std::wstring text = L"schema=1\r\n";
+        std::wstring text = schema();
+        text += L"\r\n";
         for (auto const& item : mItems) {
             text += item.name;
             text += L'\t';
@@ -392,7 +432,7 @@ bool Store::saveToImpl(std::wstring const& path, bool* conflict,
         std::string utf8;
         if (!wideToUtf8(text, utf8) || utf8.size() > kBookmarkFileMaxBytes)
             return false;
-        return writeAtomic(path, utf8, conflict, expected);
+        return writeAtomic(path, utf8, conflict, expected, mProfile);
     } catch (...) {
         return false;
     }
@@ -404,7 +444,7 @@ bool Store::load() noexcept
     mSaveConflicted = false;
     mProfileExists = false;
     try {
-        const auto path = privatePath();
+        const auto path = storagePath();
         if (path.empty()) return false;
         const DWORD attrs = ::GetFileAttributesW(path.c_str());
         if (attrs == INVALID_FILE_ATTRIBUTES) {
@@ -440,7 +480,7 @@ bool Store::save() noexcept
             !(attrs & FILE_ATTRIBUTE_DIRECTORY) ||
             (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
             return false;
-        const auto path = privatePath();
+        const auto path = storagePath();
         if (path.empty()) return false;
         // Serialize the on-disk recheck and atomic replacement across windows.
         // An exclusive open fails immediately rather than blocking the UI.
@@ -456,7 +496,7 @@ bool Store::save() noexcept
             (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
             return false;
         auto const* expected = mProfileExists ? &*mPersistedItems : nullptr;
-        if (!profileMatches(path, expected, mSaveConflicted)) return false;
+        if (!profileMatches(path, expected, mSaveConflicted, mProfile)) return false;
         // Prepare the next baseline before replacing the file.
         auto nextBaseline = mItems;
         if (!saveToImpl(path, &mSaveConflicted, expected)) return false;
@@ -471,6 +511,7 @@ bool Store::save() noexcept
 ImportResult Store::importLegacy(std::wstring const& path) noexcept
 {
     ImportResult result{};
+    if(mProfile!=Profile::Folders)return result;
     try {
         std::vector<unsigned char> bytes;
         if (!readBytes(path, 512 * 1024, bytes)) return result;

@@ -38,6 +38,7 @@ struct MainWindow {
  struct {
   void invalidateRenameOwnerOnNavigation(){}
  } mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  struct {
   void reset(int){}
  } mWorkspaceRestore;

@@ -27,6 +27,7 @@ struct MainWindow {
  } mWorkspace;
  struct Preferences {int defaultViewMode=0;Preferences current()const{return {};}} mPreferencesCoordinator;
  struct Operations {void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  struct Tab {struct Files{FileViewMode viewMode{};};std::array<Files,2> fileLists;} tab;
  struct Path {std::wstring native()const{return L"owned";}};
  SessionCoordinator mSessionCoordinator;

@@ -27,6 +27,7 @@
 #include "../../src/base/shell_navigation_core.h"
 #include "../../src/base/explorer_ui_state.h"
 #include "../../src/base/bookmark_store.h"
+#include "../../src/base/file_favorites.h"
 #include "../../src/base/filter_rule_store.h"
 #include "../../src/base/search_preset_store.h"
 #include "m19_workspace.h"
@@ -115,6 +116,11 @@ namespace winrt::FlyExplorer::implementation
         void OnRightFileKeyDown(IInspectable const&,
             Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&);
         void OnAddBookmark(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnAddFileFavorite(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnOpenFileFavorite(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnRemoveFileFavorite(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnFileFavoriteSelectionChanged(IInspectable const&,
+            Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
         void OnToggleBookmarks(IInspectable const&,Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnBookmarkSelectionChanged(IInspectable const&,
             Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
@@ -486,6 +492,11 @@ namespace winrt::FlyExplorer::implementation
             std::wstring path);
         fxfile::previewrestore::WorkspaceRestoreCoordinator mWorkspaceRestore{};
         fxfile::bookmarks::Store mBookmarks{};
+        fxfile::filefavorites::Controller mFileFavorites{};
+        void RefreshFileFavorites();
+        bool EnsureFileFavoritesReady();
+        std::wstring SelectedFileFavoritePath();
+        void ReportFileFavoriteMutation(fxfile::filefavorites::Result result);
         bool mPopulatingBookmarks=false;
         bool mBookmarkStoreLoaded=false;
         std::uint64_t mBookmarkButtonsWindow=0;

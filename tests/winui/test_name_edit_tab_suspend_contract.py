@@ -58,6 +58,7 @@ struct MainWindow {
   void EndNameEdit(){++ended;open=false;text.clear();}
  } bar;
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  struct Search{void invalidate(){}} mSearchController;
  struct Nav{void suspend(int){}} nav,*mShellNavigation=&nav;
  struct Detail{void cancel(int){}} mFileDetails;

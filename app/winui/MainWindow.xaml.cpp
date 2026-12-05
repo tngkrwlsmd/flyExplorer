@@ -1690,6 +1690,7 @@ namespace winrt::FlyExplorer::implementation
             return;
         }
         mClosing=true;
+        mFileFavorites.close();
         if(mDetachCompletion){
             auto completion=std::move(mDetachCompletion);
             mDetachCompletion={};
@@ -1853,6 +1854,7 @@ namespace winrt::FlyExplorer::implementation
         }
         if(id)ActiveWindowTab().fileLists[side].fileCommandReveal.clear();
         if(id)mFileOperations.invalidateRenameOwnerOnNavigation();
+        if(id)mFileFavorites.invalidateOpen();
         // Background submissions keep working without taking ownership of
         // the foreground loading notice, including an immediate refusal.
         if(side==ActiveWindowTab().model.activePane){
@@ -1877,6 +1879,7 @@ namespace winrt::FlyExplorer::implementation
             mRecentActivity.trackFolderNavigation(side,id);
             mWorkspaceRestore.reset(side);
             mFileOperations.invalidateRenameOwnerOnNavigation();
+            mFileFavorites.invalidateOpen();
         }
         if(id&&action!=fxfile::shellnav::NavigationAction::Refresh&&
            side==ActiveWindowTab().model.activePane){
@@ -4546,6 +4549,7 @@ namespace winrt::FlyExplorer::implementation
             fileBar()->EndNameEdit();
         }
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         CancelTextPreview();
         mSearchController.invalidate();
         ResetInterruptedSearchPresentation(
@@ -4635,6 +4639,7 @@ namespace winrt::FlyExplorer::implementation
         if(!mWorkspace.close(index))return false;
         mSessionCoordinator.invalidatePendingRestore();
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         if(closingActive)ApplyActiveWindowTab(L"창 탭을 닫았습니다.");
         else RefreshWindowTabs();
         return true;
@@ -4727,6 +4732,7 @@ namespace winrt::FlyExplorer::implementation
                     .accepted)return;
         CancelTextPreview();
         if(changed)mFileOperations.invalidateRenameOwnerOnNavigation();
+        if(changed)mFileFavorites.invalidateOpen();
         if(changed){
             HideAddressSuggestions();
             mSearchController.invalidate();
@@ -5820,6 +5826,7 @@ namespace winrt::FlyExplorer::implementation
             if(!ui->mWorkspace.dispatch(fxfile::explorerui::Command::AddTab,side)
                           .accepted)return;
             ui->mFileOperations.invalidateRenameOwnerOnNavigation();
+            ui->mFileFavorites.invalidateOpen();
             ui->mWorkspaceRestore.reset(side);
             const auto request=ui->QueuePath(side,std::move(path));
             // Rebuild the new tab without replacing a synchronous rejection.
@@ -5844,6 +5851,7 @@ namespace winrt::FlyExplorer::implementation
         if(!mWorkspace.dispatch(fxfile::explorerui::Command::AddTab,
                             ActiveWindowTab().model.activePane).accepted)return;
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         QueuePidl(ActiveWindowTab().model.activePane,std::move(start),
                   fxfile::shellnav::NavigationAction::Open);
         // QueuePidl records rejection synchronously. Refresh the new tab
@@ -5974,6 +5982,7 @@ namespace winrt::FlyExplorer::implementation
             fxfile::explorerui::Command::CloseTabAt,side,index);
         if(!change.accepted)return;
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         if(activeSearch){
             mSearchController.invalidate();
             ResetInterruptedSearchPresentation(
@@ -6066,6 +6075,7 @@ namespace winrt::FlyExplorer::implementation
                   .accepted)return;
         ++mPaneSplitGeneration;
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         ApplyPaneSplitLayout();
         auto splitButton=SplitButton();
         auto splitLabel=hstring(ActiveWindowTab().model.split?
@@ -6117,6 +6127,7 @@ namespace winrt::FlyExplorer::implementation
                  static_cast<size_t>(view.SelectedIndex())).accepted)return;
         mSessionCoordinator.invalidatePendingRestore();
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         mSearchController.invalidate();
         ResetInterruptedSearchPresentation(
             L"폴더 탭이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");
@@ -6154,6 +6165,7 @@ namespace winrt::FlyExplorer::implementation
                  static_cast<size_t>(view.SelectedIndex())).accepted)return;
         mSessionCoordinator.invalidatePendingRestore();
         mFileOperations.invalidateRenameOwnerOnNavigation();
+        mFileFavorites.invalidateOpen();
         mSearchController.invalidate();
         ResetInterruptedSearchPresentation(
             L"폴더 탭이 바뀌어 검색을 취소했습니다. 새 검색을 시작할 수 있습니다.");

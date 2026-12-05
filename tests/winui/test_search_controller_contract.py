@@ -824,6 +824,7 @@ struct MainWindow {
  Nav* mShellNavigation=&nav;
  struct Search{int invalidations=0;void invalidate(){++invalidations;}} mSearchController;
  struct FileOps{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  struct Restore{int resets[2]{};void reset(int side){++resets[side];}} mWorkspaceRestore;
  struct Recent {std::uint64_t ids[2]{};void trackFolderNavigation(int side,std::uint64_t id){ids[side]=id;}} mRecentActivity;
  std::uint64_t mNavigationLoadingRequest=0;
@@ -1097,6 +1098,7 @@ struct MainWindow {
  struct Tab { struct Model { int activePane=0; } model; } tab;
  auto& ActiveWindowTab(){return tab;}
  struct Ops { int invalidations=0; void invalidateRenameOwnerOnNavigation(){++invalidations;} } mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  struct Search { int invalidations=0; void invalidate(){++invalidations;} } mSearchController;
  struct Work { bool allow=true; struct Result { bool accepted; };
   Result dispatch(fxfile::explorerui::Command,int){return {allow};} } mWorkspace;

@@ -66,7 +66,7 @@ class WindowTabChromeContract(unittest.TestCase):
             self.skipTest("host C++ compiler unavailable")
         source = (ROOT/"app"/"winui"/"MainWindow.xaml.cpp").read_text(encoding="utf-8")
         command = source.split("void MainWindow::OnNewTabClicked(", 1)[1].split(
-            "void MainWindow::CloseFolderTab(", 1)[0]
+            "bool MainWindow::CanDetachFolder()", 1)[0]
         code = r"""
 #include <cstdint>
 #include <cstddef>
@@ -91,6 +91,7 @@ struct MainWindow {
  struct Workspace{bool accept=true;struct Result{bool accepted;};
   Result dispatch(fxfile::explorerui::Command,int){return {accept};}} mWorkspace;
  struct{void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  std::uint64_t mNavigationLoadingRequest=900;
  struct Label{hstring text=L"initial";auto Text()const{return text;}
   void Text(hstring value){text=std::move(value);}} status;

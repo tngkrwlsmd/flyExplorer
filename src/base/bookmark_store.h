@@ -14,6 +14,8 @@ struct Item {
     }
 };
 
+enum class Profile { Folders, Files };
+
 enum class MutationResult {
     Applied,
     Invalid,
@@ -34,6 +36,8 @@ public:
     static constexpr std::size_t kMaxName = 256;
     static constexpr std::size_t kMaxPath = 32760;
 
+    explicit Store(Profile profile=Profile::Folders) noexcept : mProfile(profile) {}
+
     std::vector<Item> const& items() const noexcept { return mItems; }
 
     bool load() noexcept;
@@ -51,6 +55,19 @@ public:
     static std::wstring privatePath();
 
 private:
+    std::wstring storagePath() const {
+        auto path=privatePath();
+        if(mProfile==Profile::Files&&!path.empty()) {
+            const auto slash=path.find_last_of(L"\\/");
+            if(slash==std::wstring::npos)return {};
+            path.replace(slash+1,std::wstring::npos,L"file-favorites-v1.txt");
+        }
+        return path;
+    }
+    wchar_t const* schema() const noexcept {
+        return mProfile==Profile::Files?L"schema=file-favorites-1":L"schema=1";
+    }
+    Profile mProfile;
     bool saveToImpl(std::wstring const& path, bool* conflict,
                     std::vector<Item> const* expected) const noexcept;
     std::vector<Item> mItems;

@@ -97,6 +97,7 @@ void MainWindow::InitializeM19(){
     }
 }
 void MainWindow::ApplyWorkspace(fxfile::preview::Workspace&& doc) {
+    mFileFavorites.invalidateOpen();
     // Validated off-thread BEFORE replacing any live pane. On this child
     // instance only: never mutate a different WinUI or MFC window.
     mShellNavigation->release(ActiveWindowTab().model);

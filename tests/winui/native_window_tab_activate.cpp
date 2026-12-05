@@ -38,6 +38,7 @@ struct MainWindow {
   }
  } mWorkspace{w};
  struct Operations {void invalidateRenameOwnerOnNavigation(){}} mFileOperations;
+ struct {void invalidateOpen(){}} mFileFavorites;
  struct Search {void invalidate(){}} mSearchController;
  struct Widget {void Text(hstring const&){} void Content(hstring const&){} void IsEnabled(bool){}};
  struct Toolbar {
