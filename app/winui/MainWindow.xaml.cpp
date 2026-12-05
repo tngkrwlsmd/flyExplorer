@@ -382,6 +382,7 @@ namespace winrt::FlyExplorer::implementation
                         if(!delta)return;
                         if(side!=ui->ActiveWindowTab().model.activePane)
                             ui->ActivatePane(side);
+                        if(side!=ui->ActiveWindowTab().model.activePane)return;
                         const int current=static_cast<int>(
                             ui->ActiveWindowTab().fileLists[side].viewMode);
                         const int next=(std::max)(0,(std::min)(5,

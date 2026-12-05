@@ -236,6 +236,26 @@ class ShortcutSemanticsContract(unittest.TestCase):
         )[0]
         self.assertIn("if(!state.fileInfoPaneVisible){ state.textPreviewEnabled=false; CancelTextPreview();", close)
 
+    def test_ctrl_wheel_does_not_apply_view_to_an_unowned_pane(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        window=WINDOW.read_text(encoding="utf-8-sig")
+        section=window.split("UIElement::PointerWheelChangedEvent(),",1)[1]
+        start=section.index("                    if((::GetKeyState")
+        end=section.index("                }}),true);",start)
+        fixture=Path(__file__).with_name("native_ctrl_wheel_pane_owner.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-wheel-pane-") as tmp:
+            folder=Path(tmp)
+            (folder/"ctrl-wheel-pane-owner.inc").write_text(section[start:end],encoding="utf-8")
+            exe=folder/"probe.exe"
+            build=subprocess.run([compiler,"-std=c++20","-I",tmp,str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),10)
+
     def test_ctrl_wheel_steps_existing_hovered_pane_view_owner(self):
         window = compact(WINDOW.read_text(encoding="utf-8"))
         wheel = window.split(
