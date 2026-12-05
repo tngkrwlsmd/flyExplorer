@@ -113,7 +113,8 @@ void MainWindow::QueueTextPreview() {
     const auto route=pane.routeIds[tab];
     if(!route)return;
     auto const& files=state.fileLists[side];
-    if(files.visibleRoute!=route||files.visibleTab!=tab)return;
+    if(files.visibleRoute!=route||files.visibleTab!=tab||
+       files.renderedFolder!=pane.tabs[tab].snapshot().parsingName)return;
     auto view=side==0?LeftFiles():RightFiles();
     if(view.SelectedItems().Size()!=1)return;
     const auto picked=view.SelectedItems().GetAt(0);
@@ -212,7 +213,23 @@ void MainWindow::QueueTextPreview() {
             const auto slot=static_cast<std::size_t>(
                 std::distance(files.renderedLogical.begin(),index));
             if(slot>=files.renderedPaths.size()||
-               files.renderedPaths[slot]!=key.selectedIdentity)return;
+               files.renderedPaths[slot]!=key.selectedIdentity||
+               pane.active>=pane.tabs.size())return;
+            // A live row object can still represent an older folder or
+            // a logical slot now occupied by another file.
+            const auto& session=pane.tabs[pane.active];
+            const auto& snapshot=session.snapshot();
+            if(files.renderedFolder!=snapshot.parsingName)return;
+            std::size_t resident=0;
+            if(snapshot.residentIndex(logical,resident)){
+                const auto& item=snapshot.children[resident];
+                if(item.parsingName!=key.selectedIdentity||
+                   item.isFolder()||!item.isFileSystem())return;
+            }else{
+                const auto* item=session.indexedItem(static_cast<std::size_t>(logical));
+                if(!item||item->parsingName!=key.selectedIdentity||
+                   item->isFolder()||!item->isFileSystem())return;
+            }
             if(!result.result.ok()||
                result.result.kind!=fxfile::previewpolicy::Kind::Text){
                 ui->TextPreviewStatus().Text(TextPreviewFailureMessage(result.result));
