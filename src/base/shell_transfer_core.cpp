@@ -578,8 +578,10 @@ DWORD CALLBACK onStagedCopyProgress(
    return PROGRESS_STOP;
   }
  }
+ // Stop copying without asking Windows to delete the destination. Only
+ // the identity-checked failure cleanup may remove our partial file.
  if(value.progress.cancel.load(std::memory_order_relaxed))
-  return PROGRESS_CANCEL;
+  return PROGRESS_STOP;
  const auto part=total.QuadPart>0?
    static_cast<std::uint64_t>(
      (static_cast<long double>(transferred.QuadPart)*100)/
