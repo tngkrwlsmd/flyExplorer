@@ -43,6 +43,14 @@ struct MainWindow {
  struct Draft {int owner;};
  std::optional<Draft> mPendingNameEdit;
  int active=0,previewCancels=0;
+ bool mDetailColumnPointerDrag=false;
+ int mDetailColumnPointerSide=-1, mDetailColumnPointerColumn=-1;
+ struct Timer {
+  int stops=0; bool running=false;
+  explicit operator bool()const{return running;}
+  void Stop(){++stops;running=false;}
+ } mDetailColumnDragTimer;
+
  struct Bar {
   int ended=0;
   bool open=false;
@@ -68,12 +76,23 @@ int main(){
  auto check=[&](bool pass,const char* label){if(!pass)std::cout<<"FAIL "<<label<<'\n';fails+=!pass;};
  MainWindow w;
  w.mPendingNameEdit=MainWindow::Draft{0};w.bar.open=true;w.bar.text=L"old";
+ w.mDetailColumnPointerDrag=true;w.mDetailColumnPointerSide=0;
+ w.mDetailColumnPointerColumn=1;w.mDetailColumnDragTimer.running=true;
+
  w.SuspendActiveWindowTab();w.active=1;
  check(!w.mPendingNameEdit&&!w.bar.open&&w.bar.text.empty()&&w.bar.ended==1,
        "departing window invalidates draft and clears toolbar");
+ check(!w.mDetailColumnPointerDrag&&!w.mDetailColumnDragTimer.running&&
+       w.mDetailColumnDragTimer.stops==1&&w.mDetailColumnPointerSide==-1&&
+       w.mDetailColumnPointerColumn==-1,
+       "departing window ends column drag before a queued timer tick");
+
  w.SuspendActiveWindowTab();w.active=0;
  check(!w.mPendingNameEdit&&!w.bar.open&&w.bar.ended==1,
        "round trip cannot arm stale draft and does not reclear untouched editor");
+ check(!w.mDetailColumnPointerDrag&&w.mDetailColumnDragTimer.stops==1,
+       "returning to the original owner does not revive the old column drag");
+
  w.mPendingNameEdit=MainWindow::Draft{0};w.bar.open=true;w.bar.text=L"new";
  check(w.mPendingNameEdit&&w.bar.open&&w.bar.text==L"new"&&w.previewCancels==2,
        "new draft and navigation cleanup still work");

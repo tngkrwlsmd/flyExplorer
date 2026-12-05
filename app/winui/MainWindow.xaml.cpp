@@ -4504,6 +4504,13 @@ namespace winrt::FlyExplorer::implementation
     }
     void MainWindow::SuspendActiveWindowTab()
     {
+        // Cancel the shared drag before its original tab can become active again.
+        if(mDetailColumnPointerDrag){
+            mDetailColumnPointerDrag=false;
+            mDetailColumnPointerSide=-1;
+            mDetailColumnPointerColumn=-1;
+            if(mDetailColumnDragTimer)mDetailColumnDragTimer.Stop();
+        }
         // A shared name editor cannot stay armed across a tab round trip.
         if(mPendingNameEdit){
             mPendingNameEdit.reset();
