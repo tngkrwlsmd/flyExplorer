@@ -5099,7 +5099,8 @@ namespace winrt::FlyExplorer::implementation
         }
         const std::wstring draft(editor.Text().c_str());
         auto prefix=draft;
-        if(!prefix.empty()&&prefix[0]==L'"')prefix.erase(0,1);
+        const auto first=prefix.find_first_not_of(L" \t\r\n");
+        if(first!=std::wstring::npos&&prefix[first]==L'"')prefix.erase(0,first+1);
         if(prefix.size()<3||prefix.size()>1024){
             panel.Visibility(Visibility::Collapsed);
             return;

@@ -10,6 +10,41 @@ SOURCE=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
 
 
 class F06AddressCandidateLabelContract(unittest.TestCase):
+    def test_suggestions_ignore_space_before_opening_quote_without_mutating_draft(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        body=SOURCE.split("void MainWindow::UpdateAddressSuggestions()",1)[1]
+        begin=body.index("auto prefix=draft;")
+        end=body.index("if(prefix.size()<3",begin)
+        code=r"""
+#include <cassert>
+#include <string>
+std::wstring prefixOf(std::wstring const& draft){
+""" + body[begin:end] + r"""
+  return prefix;
+}
+int main(){
+  std::wstring quoted=L" \t \"C:\\한글 폴더";
+  const auto original=quoted;
+  assert(prefixOf(quoted)==L"C:\\한글 폴더" && quoted==original);
+  assert(prefixOf(L"\"C:\\normal")==L"C:\\normal");
+  assert(prefixOf(L"C:\\with space")==L"C:\\with space");
+  assert(prefixOf(L" C:\\literal")==L" C:\\literal");
+  assert(prefixOf(L"  \t")==L"  \t");
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-address-prefix-") as folder:
+            tmp=Path(folder)
+            source=tmp/"prefix.cpp"
+            source.write_text(code,encoding="utf-8")
+            exe=tmp/"prefix"
+            result=subprocess.run([compiler,"-std=c++17",str(source),"-o",str(exe)],
+                                  capture_output=True,text=True,timeout=30)
+            self.assertEqual(result.returncode,0,result.stderr)
+            run=subprocess.run([str(exe)],cwd=tmp,capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stderr)
+
     def test_obsolete_focus_and_candidate_events_do_not_change_current_edit(self):
         compiler = shutil.which("g++")
         if not compiler:
