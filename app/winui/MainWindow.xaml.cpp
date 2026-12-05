@@ -3956,7 +3956,7 @@ namespace winrt::FlyExplorer::implementation
             }
             auto const* iconMeta=detail;
             bool actualVisual=false;
-            if(iconMeta){
+            if(iconMeta&&state.detailViewMode==state.viewMode){
                 const auto& data=iconMeta->iconBgra;
                 const int width=static_cast<int>(iconMeta->iconWidth);
                 const int height=static_cast<int>(iconMeta->iconHeight);
@@ -4061,7 +4061,7 @@ namespace winrt::FlyExplorer::implementation
                 if(iconGrid)cell.HorizontalAlignment(HorizontalAlignment::Center);
                 auto const* iconMeta=detail;
                 bool actualVisual=false;bool realThumb=false;
-                if(iconMeta){
+                if(iconMeta&&state.detailViewMode==state.viewMode){
                     const auto& thumb=iconMeta->thumbnailBgra;
                     realThumb=iconMeta->thumbnailWidth>=16&&iconMeta->thumbnailWidth<=128&&iconMeta->thumbnailHeight>=16&&iconMeta->thumbnailHeight<=128&&thumb.size()==static_cast<size_t>(iconMeta->thumbnailWidth)*iconMeta->thumbnailHeight*4;
                     const auto& data=iconGrid&&realThumb?thumb:iconMeta->iconBgra;

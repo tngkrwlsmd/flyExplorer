@@ -108,6 +108,46 @@ int main() {
    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
    self.assertEqual(result.stdout.count("PASS "),12)
 
+ def test_both_row_presentations_reject_stale_visual_view_mode(self):
+  compiler=shutil.which("g++")
+  if not compiler:
+   self.skipTest("host C++ compiler unavailable")
+  app=src("app/winui/MainWindow.xaml.cpp")
+  fill=app.split("void MainWindow::FillFiles(",1)[1].split("void MainWindow::",1)[0]
+  gates=[line.strip() for line in fill.splitlines()
+         if line.strip().startswith("if(iconMeta")]
+  self.assertEqual(len(gates),2)
+  harness=r'''
+#include "file_list_state.h"
+using namespace fxfile::previewlist;
+int main() {
+ PaneState state;
+ FileDetail asset;
+ state.viewMode=FileViewMode::LargeIcons;
+ state.detailViewMode=FileViewMode::Details;
+ bool useVisual=false;
+ auto const* iconMeta=&asset;
+'''
+  for gate in gates:
+   harness+=" useVisual=false; "+gate+" useVisual=true; } if(useVisual)return 1;\n"
+  harness+=" state.detailViewMode=state.viewMode;\n"
+  for gate in gates:
+   harness+=" useVisual=false; "+gate+" useVisual=true; } if(!useVisual)return 2;\n"
+  harness+=" iconMeta=nullptr;\n"
+  for gate in gates:
+   harness+=" useVisual=false; "+gate+" useVisual=true; } if(useVisual)return 3;\n"
+  harness+="}\n"
+  with tempfile.TemporaryDirectory(prefix="fly-thumb-render-owner-") as folder:
+   tmp=Path(folder)
+   unit,exe=tmp/"render.cpp",tmp/"render.exe"
+   unit.write_text(harness,encoding="utf-8")
+   cc=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                      "-I",str(R/"app/winui"),str(unit),"-o",str(exe)],
+                     capture_output=True,text=True,timeout=45)
+   self.assertEqual(cc.returncode,0,cc.stderr)
+   result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=15)
+   self.assertEqual(result.returncode,0,f"visual render ownership case {result.returncode}")
+
  def test_in_flight_detail_request_lives_only_through_worker_or_delivery(self):
   compiler=shutil.which("g++")
   if not compiler:
