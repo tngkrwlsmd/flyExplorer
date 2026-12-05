@@ -3084,19 +3084,21 @@ namespace winrt::FlyExplorer::implementation
         const bool beyondComplete=
             snapshot.nextOffset>completeLimit||
             (snapshot.nextOffset==completeLimit&&snapshot.truncated);
+        // The resident page can be behind a complete name index after
+        // navigating backward. Reuse that index without rereading pages.
+        const bool indexNeedsPage=snapshot.truncated||
+            session.indexedFrontier()!=snapshot.nextOffset||
+            (state.indexedMetadataSort&&
+             snapshot.nextOffset>fxfile::previewmetadata::kMaxIndexedMetadataEntries);
         state.filenameFilter=std::move(text);
         state.visibleCount=160;
         if(beyondComplete&&!state.filenameFilter.empty()){
             state.indexedNameProjection=true;
-            state.indexToComplete=
-                snapshot.residentEndOffset()<snapshot.nextOffset||
-                snapshot.truncated;
+            state.indexToComplete=indexNeedsPage;
         }else if(state.filenameFilter.empty()){
             state.indexedNameProjection=
                 beyondComplete&&(state.indexedNameSort||state.indexedMetadataSort);
-            state.indexToComplete=state.indexedNameProjection&&
-                (snapshot.residentEndOffset()<snapshot.nextOffset||
-                 snapshot.truncated);
+            state.indexToComplete=state.indexedNameProjection&&indexNeedsPage;
         }else{
             state.indexedNameProjection=false;
             state.indexToComplete=false;

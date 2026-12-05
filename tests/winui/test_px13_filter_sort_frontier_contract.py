@@ -61,6 +61,7 @@ namespace Microsoft::UI::Xaml::Controls { struct TextChangedEventArgs {}; }
 namespace fxfile {
 namespace filterrules { struct Store { static constexpr auto kMaxMasks=260U; }; }
 namespace isolation { static constexpr auto kMaxCompleteModelEntries=100U; }
+namespace previewmetadata { static constexpr auto kMaxIndexedMetadataEntries=25000U; }
 }
 struct TextBox {
     bool valid=true;
@@ -72,7 +73,11 @@ struct TextBox {
 struct IInspectable { TextBox box; template<class T> T try_as() const{return box;} };
 struct Snapshot { unsigned nextOffset=120,resident=120,baseOffset=0; bool truncated=false;
     unsigned residentEndOffset()const{return resident;} };
-struct Session { Snapshot data; auto const& snapshot()const{return data;} };
+struct Session {
+    Snapshot data; unsigned indexed=120;
+    auto const& snapshot()const{return data;}
+    auto indexedFrontier()const{return indexed;}
+};
 struct Tab {
     struct Pane { unsigned active=0; Session tabs[1]; };
     struct Model { int activePane=0; Pane panes[2]; } model;
@@ -115,6 +120,7 @@ int main(){
        !disposing.tab.fileLists[0].filenameFilter.empty())return 3;
     MainWindow incomplete;
     incomplete.tab.model.panes[1].tabs[0].data.resident=100;
+    incomplete.tab.model.panes[1].tabs[0].indexed=100;
     incomplete.OnNameFilterChanged(right,{});
     if(incomplete.status||incomplete.pages!=1)return 4;
     const IInspectable clear{{true,L"LeftNameFilterBox",L""}};
@@ -127,7 +133,7 @@ int main(){
         state.sortMode=operation==1?1:4;
         state.indexedNameSort=operation==1;
         state.indexedMetadataSort=operation!=1&&operation!=2;
-        if(operation==3)snapshot.resident=100;
+        if(operation==3){snapshot.resident=100;win.tab.model.panes[0].tabs[0].indexed=100;}
         if(operation==4)snapshot.nextOffset=snapshot.resident=90;
         win.OnNameFilterChanged(clear,{});
         const bool expected=operation!=2&&operation!=4;
@@ -135,6 +141,30 @@ int main(){
         if(state.indexToComplete!=(operation==3)||win.pages!=(operation==3))return 20+operation;
         if(win.renders!=1||!state.filenameFilter.empty())return 30+operation;
     }
+    int failed=0;
+    for(unsigned scenario=0;scenario<6;++scenario){
+        MainWindow win;
+        auto& session=win.tab.model.panes[0].tabs[0];
+        auto& state=win.tab.fileLists[0];
+        session.data.resident=100;
+        session.data.baseOffset=80;
+        if(scenario==1||scenario==4||scenario==5){
+            state.filenameFilter=L"*.old";
+            state.indexedMetadataSort=true;
+            state.sortMode=4;
+        }
+        if(scenario==2)session.data.truncated=true;
+        if(scenario==3)session.indexed=119;
+        if(scenario==4||scenario==5){
+            session.data.nextOffset=25000+(scenario==5);
+            session.indexed=session.data.nextOffset;
+        }
+        win.OnNameFilterChanged(state.indexedMetadataSort?clear:left,{});
+        const bool pageExpected=scenario==2||scenario==3||scenario==5;
+        if(!state.indexedNameProjection||state.indexToComplete!=pageExpected||
+           win.pages!=(pageExpected?1:0)||win.renders!=1)failed|=1<<scenario;
+    }
+    if(failed)return 40+failed;
     return 0;
 }
 """
