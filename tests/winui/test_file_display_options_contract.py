@@ -201,6 +201,11 @@ int main(){
     }
     auto dot=fileLabelForDisplay(L".gitignore",L"C:/dir/.gitignore",false,true);
     if(visibleFileName(dot,false,true,false)!=L".gitignore")return 6;
+    if(fileLabelForDisplay(L"",L"shell:desktop",true,false)!=L"가상 폴더")return 7;
+    auto unnamed=fileLabelForDisplay(L"",L"::{provider-id}",false,false);
+    if(unnamed!=L"가상 항목"||visibleFileName(unnamed,false,false,false)!=unnamed)return 8;
+    if(!fileLabelForDisplay(L"",L"",true,false).empty())return 9;
+    if(!fileLabelForDisplay(L"",LR"(C:\dir\folder)",true,true).empty())return 10;
 }
 '''
         with tempfile.TemporaryDirectory(prefix="fly-file-label-") as tmp:

@@ -16,7 +16,13 @@ enum class FileViewMode : int { Details=0, List=1, SmallIcons=2, MediumIcons=3, 
 // physical leaf for regular rooted paths; preserve provider and folder labels.
 constexpr std::wstring_view fileLabelForDisplay(std::wstring_view shellLabel,
     std::wstring_view parsingPath,bool folder,bool filesystem) noexcept {
-    if(folder||!filesystem||parsingPath.size()<4)return shellLabel;
+    // Give a navigable virtual item a visible and accessible name without
+    // presenting the provider's opaque parsing target as a user-facing label.
+    if(!filesystem){
+        if(!shellLabel.empty()||parsingPath.empty())return shellLabel;
+        return folder?L"가상 폴더":L"가상 항목";
+    }
+    if(folder||parsingPath.size()<4)return shellLabel;
     const auto separator=[](wchar_t ch){return ch==L'\\'||ch==L'/';};
     const auto first=parsingPath.front();
     const bool drive=((first>=L'A'&&first<=L'Z')||(first>=L'a'&&first<=L'z'))&&
