@@ -44,8 +44,10 @@ class FolderViewContracts(unittest.TestCase):
                       "if(ActiveWindowTab().model.activePane==completed.side)",
                       "fileBar()->SetViewIndex(remembered)"):
             self.assertIn(token,nav)
+        # Address ownership can add draft-preservation conditions to the refresh.
+        # The folder view still needs to be applied before rendering the result.
         self.assertLess(nav.index("mFolderViews.lookup(path,remembered)"),
-                        nav.index("Refresh(activeStatus,completed.action==Action::Refresh);"))
+                        nav.index("Refresh(activeStatus,"))
         self.assertIn("mPreferencesCoordinator.setDefaultViewMode(selection)",
                       src("app/winui/m20_shell.cpp"))
         self.assertNotIn("mPreferencesCoordinator.setDefaultViewMode",
