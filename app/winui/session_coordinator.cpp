@@ -15,6 +15,20 @@ struct SessionCoordinator::SharedState final {
     std::mutex mutation;
     std::atomic_uint64_t epoch{0};
     std::atomic_uint64_t revision{0};
+    std::atomic_uint pendingMutations{0};
+
+    struct PendingMutation final {
+        explicit PendingMutation(std::shared_ptr<SharedState> owner)
+            : owner_(std::move(owner)) {
+            ++owner_->pendingMutations;
+        }
+        PendingMutation(PendingMutation const&)=delete;
+        PendingMutation& operator=(PendingMutation const&)=delete;
+        ~PendingMutation(){--owner_->pendingMutations;}
+
+    private:
+        std::shared_ptr<SharedState> owner_;
+    };
 };
 
 SessionCoordinator::SessionCoordinator()
@@ -130,14 +144,15 @@ bool SessionCoordinator::save(
 {
     if(!post||!completion)return false;
     const auto shared=state_;
-    shared->epoch.fetch_add(1);
-    const auto ticket=shared->revision.fetch_add(1)+1;
     try{
+        auto pending=std::make_unique<SharedState::PendingMutation>(shared);
+        shared->epoch.fetch_add(1);
+        const auto ticket=shared->revision.fetch_add(1)+1;
         std::thread([
-            shared,capture=std::move(capture),ticket,
+            shared,pending=std::move(pending),capture=std::move(capture),ticket,
             post=std::move(post),completion=std::move(completion)
         ]() mutable {
-            std::lock_guard<std::mutex> guarded(shared->mutation);
+            std::unique_lock<std::mutex> guarded(shared->mutation);
             if(ticket!=shared->revision.load())return;
 
             bool ok=capture.histories.size()==capture.session.windowTabs.size();
@@ -160,6 +175,8 @@ bool SessionCoordinator::save(
                 }
             }
             if(ok)ok=fxfile::uisession::save(capture.session);
+            guarded.unlock();
+            pending.reset();
             if(ticket!=shared->revision.load())return;
             try{
                 post([
@@ -182,7 +199,8 @@ bool SessionCoordinator::load(
 {
     using Workspace=fxfile::previewtabs::WindowWorkspaceController;
     if(!post||!completion||!firstIdentity||
-       firstIdentity>Workspace::kMaxWindowTabIdentity-(Workspace::kMaxWindowTabs-1))
+       firstIdentity>Workspace::kMaxWindowTabIdentity-(Workspace::kMaxWindowTabs-1)||
+       hasPendingMutation())
         return false;
     const auto shared=state_;
     const auto ticket=shared->epoch.fetch_add(1)+1;
@@ -193,7 +211,8 @@ bool SessionCoordinator::load(
             post=std::move(post),completion=std::move(completion)
         ]() mutable {
             const auto current=[&]() noexcept {
-                return ticket==shared->epoch.load()&&
+                return shared->pendingMutations.load()==0&&
+                       ticket==shared->epoch.load()&&
                        revisionTicket==shared->revision.load();
             };
             // Stop superseded work at the next boundary of a native call.
@@ -302,7 +321,7 @@ bool SessionCoordinator::load(
                     shared,ticket,revisionTicket,payload,
                     completion=std::move(completion)
                 ]() mutable {
-                    if(
+                    if(shared->pendingMutations.load()!=0||
                         ticket!=shared->epoch.load()||
                         revisionTicket!=shared->revision.load())
                         return;
@@ -320,16 +339,19 @@ bool SessionCoordinator::clear(Post post,Completion completion)
 {
     if(!post||!completion)return false;
     const auto shared=state_;
-    shared->epoch.fetch_add(1);
-    const auto ticket=shared->revision.fetch_add(1)+1;
     try{
+        auto pending=std::make_unique<SharedState::PendingMutation>(shared);
+        shared->epoch.fetch_add(1);
+        const auto ticket=shared->revision.fetch_add(1)+1;
         std::thread([
-            shared,ticket,post=std::move(post),
+            shared,pending=std::move(pending),ticket,post=std::move(post),
             completion=std::move(completion)
         ]() mutable {
-            std::lock_guard<std::mutex> guarded(shared->mutation);
+            std::unique_lock<std::mutex> guarded(shared->mutation);
             if(ticket!=shared->revision.load())return;
             const bool ok=fxfile::uisession::clear();
+            guarded.unlock();
+            pending.reset();
             if(ticket!=shared->revision.load())return;
             try{
                 post([
@@ -345,6 +367,11 @@ bool SessionCoordinator::clear(Post post,Completion completion)
     }catch(...){
         return false;
     }
+}
+
+bool SessionCoordinator::hasPendingMutation() const noexcept
+{
+    return state_->pendingMutations.load()!=0;
 }
 
 bool SessionCoordinator::applyRestore(

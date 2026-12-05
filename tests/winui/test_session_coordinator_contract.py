@@ -37,6 +37,32 @@ def split_layout_excerpts(main, session, workspace):
 
 
 class SessionCoordinatorContract(unittest.TestCase):
+    def test_restore_uses_only_a_settled_session_file(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        header=read(APP/"session_coordinator.h")
+        source=read(APP/"session_coordinator.cpp")
+        state=source[source.index("struct SessionCoordinator::SharedState"):
+                     source.index("bool SessionCoordinator::autoRestoreAllowed(")]
+        workers=source[source.index("bool SessionCoordinator::save("):
+                       source.index("bool SessionCoordinator::applyRestore(")]
+        fixture=Path(__file__).with_name("native_session_mutation_order.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-session-order-") as tmp:
+            root=Path(tmp)
+            declaration=header[header.index("namespace fxfile::sessioncoord {"):]
+            (root/"session-mutation-class.inc").write_text(declaration,encoding="utf-8")
+            (root/"session-mutation-workers.inc").write_text(
+                state+workers.replace("std::thread(","TestThread("),encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20","-I",str(root),
+                                  "-I",str(ROOT/"src/base"),str(fixture),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=45)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+            self.assertEqual(ran.stdout.count("PASS "),10,ran.stdout)
+
     def test_split_layout_never_persists_stale_grid_measurements(self):
         compiler=shutil.which("g++")
         if not compiler:
@@ -226,53 +252,63 @@ int main(){
         surface=read(APP/"m23_session.cpp")
         save=surface.split("void MainWindow::OnSavePrivateSession(",1)[1].split(
             "void MainWindow::LoadPrivateSession(",1)[0]
-        attempt=save.index("const auto notice=++mSessionSaveNotice;")
+        attempt=save.index("const auto notice=++mSessionNotice;")
         self.assertLess(attempt, save.index("if(mFileOperations.busy())"))
         self.assertLess(attempt, save.index("mSessionCoordinator.capture("))
         completion=save.split("[weak,notice,windowIdentity](bool ok)",1)[1]
         self.assertIn("ui&&!ui->mClosing",completion)
-        self.assertLess(completion.index("ui->mSessionSaveNotice==notice"),
+        self.assertLess(completion.index("ui->mSessionNotice==notice"),
                         completion.index("ui->StatusText().Text("))
 
-    def test_async_save_status_does_not_replace_other_window_tab_status(self):
+    def test_async_session_status_does_not_replace_other_window_tab_status(self):
         compiler=shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
-        save=read(APP/"m23_session.cpp").split("void MainWindow::OnSavePrivateSession(",1)[1]
-        start=save.index("if(auto ui=weak.get();ui&&!ui->mClosing")
-        gate=save[start:save.index("){",start)+1]
+        source=read(APP/"m23_session.cpp")
+        gates=[]
+        for handler in ("OnSavePrivateSession","OnClearPrivateSession"):
+            part=source.split(f"void MainWindow::{handler}(",1)[1]
+            start=part.index("if(auto ui=weak.get()")
+            gates.append(part[start:part.index("){",start)+1])
         harness=r"""
 #include <cstdint>
+#include <initializer_list>
 struct UI {
  bool mClosing=false;
  int hits=0;
- std::uint64_t mSessionSaveNotice=8;
+ std::uint64_t mSessionNotice=8;
  struct Tab{std::uint64_t identity=42;} tab;
  Tab& ActiveWindowTab(){return tab;}
 };
 struct Weak{UI* ptr; UI* get()const{return ptr;}};
-void complete(Weak weak,std::uint64_t notice,[[maybe_unused]] std::uint64_t windowIdentity){
-""" + gate + r"""
-  ++ui->hits;
-}
+"""
+        for i,gate in enumerate(gates):
+            harness+=f"""
+void complete{i}(Weak weak,std::uint64_t notice,std::uint64_t windowIdentity){{
+ {gate} ++ui->hits;
+}}
+"""
+        harness+=r"""
 int main(){
- UI ui;
- complete({&ui},8,42);
- if(ui.hits!=1)return 1;
- ui.tab.identity=43;
- complete({&ui},8,42);
- if(ui.hits!=1)return 2;
- complete({&ui},8,43);
- if(ui.hits!=2)return 3;
- complete({&ui},7,43);
- if(ui.hits!=2)return 4;
- ui.mClosing=true;
- complete({&ui},8,43);
- complete({nullptr},8,43);
- if(ui.hits!=2)return 5;
+ for(auto complete:{complete0,complete1}){
+  UI ui;
+  complete({&ui},8,42);
+  if(ui.hits!=1)return 1;
+  ui.tab.identity=43;
+  complete({&ui},8,42);
+  if(ui.hits!=1)return 2;
+  complete({&ui},8,43);
+  if(ui.hits!=2)return 3;
+  complete({&ui},7,43);
+  if(ui.hits!=2)return 4;
+  ui.mClosing=true;
+  complete({&ui},8,43);
+  complete({nullptr},8,43);
+  if(ui.hits!=2)return 5;
+ }
 }
 """
-        with tempfile.TemporaryDirectory(prefix="fly-session-save-owner-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="fly-session-status-owner-") as tmp:
             root=Path(tmp)
             unit,exe=root/"probe.cpp",root/"probe"
             unit.write_text(harness,encoding="utf-8")
@@ -280,7 +316,7 @@ int main(){
                                  capture_output=True,text=True,timeout=40)
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
-            self.assertEqual(run.returncode,0,f"save status owner case {run.returncode}")
+            self.assertEqual(run.returncode,0,f"session status owner case {run.returncode}")
 
     def test_manual_restore_reports_invalid_session_without_touching_tabs(self):
         impl=read(APP/"session_coordinator.cpp")
@@ -297,6 +333,8 @@ int main(){
         self.assertIn("LoadPrivateSession(true);",ui)
         restore=ui.split("void MainWindow::LoadPrivateSession(",1)[1].split(
             "void MainWindow::OnRestorePrivateSession(",1)[0]
+        self.assertLess(restore.index("mSessionCoordinator.hasPendingMutation()"),
+                        restore.index("mWorkspace.reserveRestoreIdentities()"))
         failed=restore.split("if(!payload){",1)[1].split("if(ui->mFileOperations.busy())",1)[0]
         self.assertIn("if(explicitRequest)ui->StatusText().Text(",failed)
         self.assertIn("return;",failed)

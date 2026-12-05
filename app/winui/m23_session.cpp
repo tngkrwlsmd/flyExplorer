@@ -45,7 +45,7 @@ void MainWindow::OnSavePrivateSession(
 {
     if(mClosing)return;
     // Even a save refused during preflight owns its own status message.
-    const auto notice=++mSessionSaveNotice;
+    const auto notice=++mSessionNotice;
     const auto windowIdentity=ActiveWindowTab().identity;
     if(mFileOperations.busy()){
         StatusText().Text(
@@ -86,7 +86,7 @@ void MainWindow::OnSavePrivateSession(
         std::move(captured.value),std::move(post),
         [weak,notice,windowIdentity](bool ok){
             if(auto ui=weak.get();ui&&!ui->mClosing&&
-               ui->mSessionSaveNotice==notice&&
+               ui->mSessionNotice==notice&&
                ui->ActiveWindowTab().identity==windowIdentity){
                 ui->StatusText().Text(ok?
                     L"개인 WinUI 세션을 저장했습니다. 다음 기본 실행에서 자동 복원합니다.":
@@ -99,6 +99,11 @@ void MainWindow::OnSavePrivateSession(
 
 void MainWindow::LoadPrivateSession(bool explicitRequest)
 {
+    if(mSessionCoordinator.hasPendingMutation()){
+        if(explicitRequest)StatusText().Text(
+            L"개인 세션 저장 또는 삭제가 끝난 뒤 복원하세요.");
+        return;
+    }
     auto weak=get_weak();
     auto post=sessionPost(DispatcherQueue());
     const auto firstIdentity=mWorkspace.reserveRestoreIdentities();
@@ -140,6 +145,8 @@ void MainWindow::LoadPrivateSession(bool explicitRequest)
 void MainWindow::OnRestorePrivateSession(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing)return;
+    ++mSessionNotice;
     if(mFileOperations.busy()){
         StatusText().Text(
             L"진행 중인 작업이 끝난 후 세션을 복원하세요.");
@@ -151,12 +158,17 @@ void MainWindow::OnRestorePrivateSession(
 void MainWindow::OnClearPrivateSession(
     IInspectable const&,RoutedEventArgs const&)
 {
+    if(mClosing)return;
+    const auto notice=++mSessionNotice;
+    const auto windowIdentity=ActiveWindowTab().identity;
     auto weak=get_weak();
     auto post=sessionPost(DispatcherQueue());
     if(!mSessionCoordinator.clear(
         std::move(post),
-        [weak](bool ok){
-            if(auto ui=weak.get()){
+        [weak,notice,windowIdentity](bool ok){
+            if(auto ui=weak.get();ui&&!ui->mClosing&&
+               ui->mSessionNotice==notice&&
+               ui->ActiveWindowTab().identity==windowIdentity){
                 ui->StatusText().Text(ok?
                     L"저장된 개인 세션을 지웠습니다. 다음 실행에서는 자동 복원하지 않습니다.":
                     L"개인 세션 파일을 지우지 못했습니다.");

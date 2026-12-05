@@ -56,6 +56,7 @@ public:
     bool save(Capture&& capture,Post post,Completion completion);
     bool load(std::uint64_t firstIdentity,Post post,RestoreCompletion completion);
     bool clear(Post post,Completion completion);
+    bool hasPendingMutation() const noexcept;
 
     bool applyRestore(
         RestorePayload& payload,

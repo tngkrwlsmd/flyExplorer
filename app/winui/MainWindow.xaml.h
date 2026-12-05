@@ -244,7 +244,7 @@ namespace winrt::FlyExplorer::implementation
     private:
         fxfile::previewtabs::WindowWorkspaceController mWorkspace{};
         fxfile::sessioncoord::SessionCoordinator mSessionCoordinator{};
-        std::uint64_t mSessionSaveNotice=0;
+        std::uint64_t mSessionNotice=0;
         fxfile::previewtabs::WindowTabState& ActiveWindowTab(){
             return mWorkspace.active();
         }
