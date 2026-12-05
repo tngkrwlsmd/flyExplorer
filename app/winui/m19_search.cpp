@@ -818,14 +818,15 @@ SearchResults scanFiles(
     return scanFiles(folder,query,std::move(cancel));
 }
 
-void rememberScope(std::vector<std::wstring>& items,
+bool rememberScope(std::vector<std::wstring>& items,
                    std::wstring const& folder){
-    if(!regularFolder(folder))return;
+    if(!regularFolder(folder))return false;
     auto value=lower(folder);
     items.erase(std::remove_if(items.begin(),items.end(),
         [&](std::wstring const& v){return lower(v)==value;}),items.end());
     items.insert(items.begin(),folder);
     if(items.size()>kRecentMax)items.resize(kRecentMax);
+    return true;
 }
 
 bool readRecentScopes(std::vector<std::wstring>& out){

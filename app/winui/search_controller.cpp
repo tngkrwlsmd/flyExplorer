@@ -182,7 +182,10 @@ SearchController::Acceptance SearchController::accept(
             return accepted;
         }
         auto persist=state_->recent;
-        fxfile::preview::rememberScope(persist,completion.request.scope);
+        if(!fxfile::preview::rememberScope(persist,completion.request.scope)){
+            accepted.recentSaved=false;
+            return accepted;
+        }
         // Keep the model and disk in the same order as an explicit clear.
         accepted.recentSaved=fxfile::preview::writeRecentScopes(persist);
         if(accepted.recentSaved){

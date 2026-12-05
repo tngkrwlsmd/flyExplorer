@@ -89,7 +89,7 @@ SearchResults scanFiles(
 
 bool readRecentScopes(std::vector<std::wstring>& result);
 bool writeRecentScopes(std::vector<std::wstring> const& recent);
-void rememberScope(std::vector<std::wstring>& recent,
+bool rememberScope(std::vector<std::wstring>& recent,
                    std::wstring const& folder);
 
 } }

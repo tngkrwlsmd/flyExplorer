@@ -165,6 +165,92 @@ class SearchControllerContracts(unittest.TestCase):
         self.assertIn("Disposition::StaleContext", features)
         self.assertIn("mSearchController.invalidate()", main)
 
+    def test_recent_scope_disappearing_does_not_rewrite_existing_history(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        search=src("app/winui/m19_search.cpp")
+        start=search.index(" rememberScope(")
+        start=search.rfind(chr(10),0,start)+1
+        remember=search[start:search.index("bool readRecentScopes(",start)]
+        controller=src("app/winui/search_controller.cpp")
+        start=controller.index("SearchController::Acceptance SearchController::accept(")
+        accept=controller[start:controller.index("void SearchController::invalidate(",start)]
+        fixture=r"""
+#include <algorithm>
+#include <atomic>
+#include <cwctype>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+namespace fxfile::preview {
+const std::size_t kRecentMax=8;
+bool available=true,canWrite=true;
+int writes=0;
+bool regularFolder(std::wstring const&){return available;}
+std::wstring lower(std::wstring value){
+    for(auto& ch:value)ch=std::towlower(ch);
+    return value;
+}
+bool writeRecentScopes(std::vector<std::wstring> const&){++writes;return canWrite;}
+"""+remember+r"""
+}
+struct SearchController {
+    enum class Disposition {Ignored,Canceled,StaleContext,Invalid,Applied};
+    struct Context{int value=0;};
+    struct Completion{
+        int ticket=3;
+        Context context;
+        struct Request{bool remember=true;std::wstring scope=L"new";} request;
+        struct Result{bool canceled=false,valid=true,indexUnavailable=false,indexTimedOut=false;} result;
+    };
+    struct Acceptance{
+        Disposition disposition=Disposition::Ignored;
+        bool recentSaved=true,recentChanged=false;
+    };
+    struct State {
+        std::mutex mutex;
+        bool closing=false,recentReady=true;
+        int epoch=3,recentRevision=10;
+        std::shared_ptr<std::atomic_bool> cancel;
+        std::vector<std::wstring> recent{L"old"};
+    } state;
+    State* state_=&state;
+    static bool sameContext(Context a,Context b){return a.value==b.value;}
+    Acceptance accept(Completion const&,Context const&);
+};
+"""+accept+r"""
+int main(){
+    for(int i=0;i<5;++i){
+        SearchController ctrl;
+        SearchController::Completion completion;
+        fxfile::preview::writes=0;
+        fxfile::preview::available=i!=0&&i!=3;
+        fxfile::preview::canWrite=i!=2;
+        if(i==3)completion.request.remember=false;
+        if(i==4)completion.request.scope=L"old";
+        const auto result=ctrl.accept(completion,{});
+        if(result.disposition!=SearchController::Disposition::Applied||
+           result.recentSaved!=(i!=0&&i!=2)||result.recentChanged!=(i==1)||
+           fxfile::preview::writes!=(i==0||i==3?0:1)||
+           ctrl.state.recentRevision!=(i==1||i==4?11:10)||
+           ctrl.state.recent.front()!=(i==1?L"new":L"old"))
+            return i+1;
+    }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-search-recent-scope-") as tmp:
+            root=Path(tmp)
+            unit=root/"probe.cpp"
+            exe=root/"probe.exe"
+            unit.write_text(fixture,encoding="utf-8")
+            result=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                str(unit),"-o",str(exe)],capture_output=True,text=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,f"recent scope case {result.returncode}")
+
     def test_clear_recent_updates_the_model_only_after_persistence(self):
         compiler=shutil.which("g++")
         if not compiler:
