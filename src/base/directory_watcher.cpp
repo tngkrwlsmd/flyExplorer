@@ -77,6 +77,12 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
     constexpr DWORD initialRetryMs=1000,maxRetryMs=30000;
     std::map<std::uint64_t,RegistrationRetry> retries;
     std::vector<Active> active;
+    const auto markInterrupted=[&](Active const& watch){
+        // Try once immediately. If that fails, use the normal bounded
+        // registration backoff and still refresh on eventual recovery.
+        retries.insert_or_assign(watch.route,RegistrationRetry{
+            Desired{watch.token,watch.path},0,0});
+    };
     const auto notifyIfCurrent=[&](Active const& matched){
         Callback cb;
         {
@@ -131,7 +137,8 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
                     entry.second,::GetTickCount64()+initialRetryMs,initialRetryMs});
             }else{
                 auto& pending=retry->second;
-                pending.delay=(std::min)(pending.delay*2,maxRetryMs);
+                pending.delay=pending.delay?
+                    (std::min)(pending.delay*2,maxRetryMs):initialRetryMs;
                 pending.due=::GetTickCount64()+pending.delay;
             }
         }
@@ -154,6 +161,7 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
             size_t index=event-WAIT_OBJECT_0-1;
             auto matched=active[index];
             if(!rearm(active[index].handle)){
+                markInterrupted(matched);
                 close(active[index].handle);
                 active.erase(active.begin()+index);
             }
@@ -161,7 +169,10 @@ void DirectoryWatcher::run(std::shared_ptr<State> st) noexcept{
         }else{
             // Broken watched handle: close and recreate only from next
             // desired refresh; never spin on WAIT_FAILED.
-            for(auto& item:active)close(item.handle);
+            for(auto& item:active){
+                markInterrupted(item);
+                close(item.handle);
+            }
             active.clear();
             ::WaitForSingleObject(st->wake,500);
         }

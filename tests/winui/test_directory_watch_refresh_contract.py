@@ -151,7 +151,7 @@ int main(){
             self.assertEqual(built.returncode,0,built.stdout+built.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),7)
+            self.assertEqual(ran.stdout.count("PASS "),11)
 
     def test_pending_change_belongs_only_to_original_watcher_request(self):
         source = (ROOT / "app/winui/shell_navigation_controller.cpp").read_text(encoding="utf-8")
