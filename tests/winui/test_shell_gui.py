@@ -141,6 +141,9 @@ if os.environ.get("FLY_F03_EXTRA_FORMATS")=="YES":
  (left/"events.log").write_text("2026-10-15 owned log only",encoding="utf-8")
  (left/"owned-data.CSV").write_text("name,value\nowned csv only,1",encoding="utf-8")
  (left/"owned-data.JSON").write_text('{"sample":"owned json only"}',encoding="utf-8")
+ (left/"owned-data.XML").write_text(
+     '<!DOCTYPE sample [<!ENTITY fixture "synthetic">]>\n<sample>&fixture;</sample>',
+     encoding="utf-8")
  (left/"invalid.LOG").write_bytes(b"invalid UTF-8: \xff")
 if os.environ.get("FLY_F01_HIDDEN_ONLY")=="YES":
  # Only under the disposable owned fixture. Never change user filesystem attrs.

@@ -28,7 +28,7 @@ class F03PreviewPolicyContract(unittest.TestCase):
             self.assertIn(marker, POLICY)
 
     def test_file_types_are_closed_and_active_formats_are_not_enabled(self):
-        for extension in (".txt", ".md", ".log", ".csv", ".json", ".png", ".jpg",
+        for extension in (".txt", ".md", ".log", ".csv", ".json", ".xml", ".png", ".jpg",
                           ".jpeg", ".bmp"):
             self.assertIn(f'L"{extension}"', POLICY)
         for extension in (".svg", ".pdf", ".html", ".exe", ".dll"):

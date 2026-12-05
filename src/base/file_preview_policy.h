@@ -88,7 +88,8 @@ constexpr bool supportedTextPath(std::wstring_view path) noexcept
            endsWithAsciiNoCase(path, L".md") ||
            endsWithAsciiNoCase(path, L".log") ||
            endsWithAsciiNoCase(path, L".csv") ||
-           endsWithAsciiNoCase(path, L".json");
+           endsWithAsciiNoCase(path, L".json") ||
+           endsWithAsciiNoCase(path, L".xml"); // raw UTF-8 only; never parsed
 }
 
 constexpr Decision screen(Candidate const& item) noexcept

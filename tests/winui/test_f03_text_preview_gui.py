@@ -107,6 +107,7 @@ def run(*, win, element, safe_click, eventually, left, right):
             ("events.log","owned log only","F03_GUI_LOG_PREVIEW"),
             ("owned-data.CSV","owned csv only,1","B25_GUI_CSV_PREVIEW"),
             ("owned-data.JSON",'"sample":"owned json only"',"B25_GUI_JSON_PREVIEW"),
+            ("owned-data.XML","<sample>&fixture;</sample>","B25_GUI_XML_LITERAL_PREVIEW"),
         ):
             item=eventually(lambda n=name:row(n),
                             "Owned format row missing: "+name,10)
@@ -122,6 +123,8 @@ def run(*, win, element, safe_click, eventually, left, right):
             # identity without scrolling the preview controls out of view.
             assert bool(row(name).iface_selection_item.CurrentIsSelected), (
                 "Preview row lost its selected state")
+            if marker=="B25_GUI_XML_LITERAL_PREVIEW":
+                assert '<!DOCTYPE sample [' in body_text(), "XML markup was not displayed literally"
             print(marker+"=PASS",flush=True)
             previous=expected
 

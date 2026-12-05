@@ -38,6 +38,11 @@ static_assert(screen(local(L"C:\\test\\owned.csv.exe", 2)).rejection
               == Rejection::UnsupportedType);
 static_assert(screen(local(L"C:\\test\\file:part.json", 2)).rejection
               == Rejection::InvalidPath);
+static_assert(screen(local(L"C:\\test\\owned.XML", kMaxTextBytes)).kind == Kind::Text);
+static_assert(screen(local(L"C:\\test\\owned.xml", kMaxTextBytes + 1)).rejection
+              == Rejection::TooLarge);
+static_assert(screen(local(L"C:\\test\\owned.xml.exe", 2)).rejection == Rejection::UnsupportedType);
+static_assert(screen(local(L"C:\\test\\owned.xhtml", 2)).rejection == Rejection::UnsupportedType);
 static_assert(kMaxDecodedPixels == 16777216ull);
 
 int main() {
