@@ -566,7 +566,7 @@ void MainWindow::OpenRecentActivityFilePath(std::wstring const& path){
                 if(ui->HomeOverviewPanel().Visibility()==Visibility::Visible)
                     ui->RefreshHomeOverview();
                 else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
-                    ui->RefreshRecentActivityPanel(!sourceVisible);
+                    ui->RefreshRecentActivityPanel(true);
             }
             if(!sourceVisible||!historyCurrent)return;
             switch(result){

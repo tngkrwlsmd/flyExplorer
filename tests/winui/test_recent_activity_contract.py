@@ -1,6 +1,9 @@
-"""F07 source contracts only; intentionally no GUI/native test execution."""
+"""F07 source and host C++ contracts; no Windows GUI execution."""
 from pathlib import Path
 import unittest
+import shutil
+import subprocess
+import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
 def source(path):
@@ -136,7 +139,7 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertLess(completion.index("live.visibleFolder!=context.visibleFolder"),
                         completion.index("switch(result)"))
         self.assertLess(completion.index("live.visibleFolder!=context.visibleFolder"),
-                        completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"))
+                        completion.index("ui->RefreshRecentActivityPanel(true);"))
         # Opt-out still prevents a successful late open from recreating history.
         model=source("app/winui/recent_activity_controller.h")
         self.assertIn("if(!enabled_||!acceptable(path))return;",model)
@@ -168,11 +171,63 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertLess(completion.index("ui->mRecentActivity.recordFile(path);"),guard)
         self.assertLess(guard,completion.index("switch(result)"))
         self.assertLess(completion.index("if(result==Open::Result::Opened&&historyCurrent){"),guard)
-        self.assertLess(completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"),guard)
+        self.assertLess(completion.index("ui->RefreshRecentActivityPanel(true);"),guard)
         self.assertLess(completion.index("ui->RefreshHomeOverview();"),guard)
         self.assertIn("else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)",completion)
         self.assertIn("if(keepFile>=0)RecentActivityFiles().SelectedIndex(keepFile);",code)
         self.assertIn("if(keepFolder>=0)RecentActivityFolders().SelectedIndex(keepFolder);",code)
+
+    def test_async_recent_open_does_not_reset_a_newer_selection(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=source("app/winui/m19_features.cpp")
+        callback=code.split("](Open::Result result){")[-1]
+        start=callback.index("            if(result==Open::Result::Opened&&historyCurrent){")
+        end=callback.index("            if(!sourceVisible||!historyCurrent)return;",start)
+        fixture=r"""
+enum class Visibility { Visible, Collapsed };
+struct Panel { ::Visibility state; ::Visibility Visibility()const{return state;} };
+struct Open { enum class Result {Opened, Failed}; };
+struct Ui {
+    Panel home{Visibility::Collapsed},recent{Visibility::Visible};
+    int selectedFile=2,selectedFolder=1,homeRefreshes=0,recentRefreshes=0;
+    auto HomeOverviewPanel() const{return home;}
+    auto RecentActivityPanel() const{return recent;}
+    void RefreshHomeOverview(){++homeRefreshes;}
+    void RefreshRecentActivityPanel(bool preserve){
+        ++recentRefreshes;
+        if(!preserve)selectedFile=selectedFolder=-1;
+    }
+};
+void refresh(Ui* ui,[[maybe_unused]] bool sourceVisible,bool historyCurrent,Open::Result result){
+""" + callback[start:end] + r"""
+}
+int main(){
+    Ui same;
+    refresh(&same,true,true,Open::Result::Opened);
+    if(same.recentRefreshes!=1||same.selectedFile!=2||same.selectedFolder!=1)return 1;
+    Ui different;
+    refresh(&different,false,true,Open::Result::Opened);
+    if(different.recentRefreshes!=1||different.selectedFile!=2||different.selectedFolder!=1)return 2;
+    refresh(&same,true,false,Open::Result::Opened);
+    refresh(&same,true,true,Open::Result::Failed);
+    if(same.recentRefreshes!=1)return 3;
+    same.home.state=Visibility::Visible;
+    refresh(&same,true,true,Open::Result::Opened);
+    if(same.homeRefreshes!=1||same.recentRefreshes!=1)return 4;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-recent-selection-") as folder:
+            root=Path(folder)
+            unit=root/"selection.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"late recent completion case {ran.returncode}")
 
     def test_async_recent_open_preserves_explicit_history_removal(self):
         code=source("app/winui/m19_features.cpp")
@@ -190,7 +245,7 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertLess(completion.index("const bool historyCurrent="),
                         completion.index("ui->mRecentActivity.recordFile(path);"))
         self.assertLess(completion.index("const bool historyCurrent="),
-                        completion.index("ui->RefreshRecentActivityPanel(!sourceVisible);"))
+                        completion.index("ui->RefreshRecentActivityPanel(true);"))
         self.assertLess(completion.index("if(!sourceVisible||!historyCurrent)return;"),
                         completion.index("switch(result)"))
         model=source("app/winui/recent_activity_controller.h")
