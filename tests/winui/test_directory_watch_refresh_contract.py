@@ -123,6 +123,11 @@ int main(){
             end_complete=complete.index("            reportSearchTargetNotShown();",review)
             (root/"watch-complete-address.inc").write_text(
                 complete[review:end_complete],encoding="utf-8")
+            no_change=complete.split("if(completed.kind==Kind::NoChange){",1)[1]
+            start_notice=no_change.index("            if(ownsLoadingNotice&&")
+            end_notice=no_change.index("            continueRestore();",start_notice)
+            (root/"watch-no-change-notice.inc").write_text(
+                no_change[start_notice:end_notice],encoding="utf-8")
             exe=root/"probe.exe"
             built=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),"-o",str(exe)],
                                  capture_output=True,text=True,timeout=45)

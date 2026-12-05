@@ -40,14 +40,18 @@ struct Input {
  void UpdateBreadcrumb(hstring const& address){breadcrumb=address;}
  enum class Action {Open, Refresh};
  enum class Kind {Applied, NoChange};
- struct Completion {int side; Action action; bool recovered=false; Kind kind=Kind::Applied;};
+ struct Completion {int side; Action action; bool recovered=false; Kind kind=Kind::Applied; bool active=true;};
  struct Workspace {struct Model {int activePane=0;} model; hstring fileOperationNotice=L"existing warning";} window;
- struct Status { hstring value=L"marker"; hstring Text() const{return value;} } status;
+ struct Status { hstring value=L"marker"; hstring Text() const{return value;} void Text(hstring next){value=next;} } status;
  Workspace& ActiveWindowTab(){return window;}
  Status& StatusText(){return status;}
  void Refresh(hstring const& next,bool preserve){status.value=next;render(preserve);}
  void complete(Completion completed,bool continuation=false,bool restoring=false){
 #include "watch-complete-address.inc"
+ }
+ void noChange(Completion completed,bool ownsLoadingNotice,
+               bool continuation=false,bool acceptedSearchLocate=false){
+#include "watch-no-change-notice.inc"
  }
  void render([[maybe_unused]] bool preserveAddressDraft){
   struct Nav {
@@ -92,11 +96,23 @@ int main(){
  completion("left foreground draft and right open",0,1,Action::Open,true,true,true);
  completion("right foreground draft and left open",1,0,Action::Open,true,true,true);
  completion("background refresh while editing",0,1,Action::Refresh,true,true,true);
- completion("foreground open resets previous draft",0,0,Action::Open,true,false,false);
+ // A draft currently focused at completion can have started after submit.
+ completion("foreground open preserves newer draft",0,0,Action::Open,true,true,false);
  completion("foreground refresh preserves active draft",0,0,Action::Refresh,true,true,true);
  completion("background open without address edit",0,1,Action::Open,false,false,true);
- completion("foreground no-change keeps file notice",0,0,Action::Open,true,false,true,Input::Kind::NoChange);
- completion("foreground continuation keeps file notice",0,0,Action::Open,true,false,true,Input::Kind::Applied,true);
- completion("foreground restore keeps file notice",0,0,Action::Open,true,false,true,Input::Kind::Applied,false,true);
+ {
+  Input ui;
+  ui.status.value=L"폴더를 불러오는 중입니다.";
+  ui.editor.focus=FocusState::Keyboard;
+  ui.noChange({0,Action::Open,false,Input::Kind::NoChange},true);
+  const bool ok=ui.status.value==L"existing warning"&&ui.editor.writes==0&&
+   ui.editor.value==L"unfinished";
+  std::cout<<(ok?"PASS ":"FAIL ")<<"foreground no-change keeps file notice and draft\n";
+  failures+=!ok;
+ }
+ completion("foreground continuation keeps file notice and draft",0,0,
+            Action::Open,true,true,true,Input::Kind::Applied,true);
+ completion("foreground restore keeps file notice and draft",0,0,
+            Action::Open,true,true,true,Input::Kind::Applied,false,true);
  return failures?1:0;
 }
