@@ -8,7 +8,7 @@
 
 namespace fxfile::shellnav {
  enum class HistoryAction {Refresh};
- enum class NavigationAction {Refresh};
+ enum class NavigationAction {Refresh, Open};
 }
 struct Location {
  bool available=true;
@@ -27,8 +27,12 @@ struct Pane {
  std::array<std::wstring,1> filesystemPaths{L"C:/owned"};
  std::array<std::uint64_t,1> pending{};
 };
+namespace fxfile::shellnav { using Location=::Location; }
 namespace fxfile::explorerui {
- struct Model {bool split=true;std::array<Pane,2> panes;};
+ struct Model {
+  bool split=true;std::array<Pane,2> panes;
+  void markPending(int side,std::size_t tab,std::uint64_t id,bool){panes[side].pending[tab]=id;}
+ };
 }
 using Model=fxfile::explorerui::Model;
 bool validTab(Model const&,int,std::size_t tab){return tab==0;}
@@ -50,7 +54,18 @@ struct ShellNavigationController {
   watchedRoutes_[side]=0;watchTokens_[side]=0;watchedPaths_[side].clear();
   watchedDirectory_[side]=false;refreshRequests_[side]=0;refreshDirty_[side]=false;
  }
- std::uint64_t submitActive(Model&,int,Location,fxfile::shellnav::NavigationAction){return ++submissions;}
+ struct Supervisor {
+  unsigned& submissions;
+  bool accept=true;
+  std::uint64_t submit(int,std::uint64_t,Location,fxfile::shellnav::NavigationAction){
+   return accept?++submissions:0;
+  }
+ } supervisor{ submissions };
+ Supervisor* supervisor_=&supervisor;
+ std::uint64_t submitActive(Model&,int,Location,fxfile::shellnav::NavigationAction);
+ struct DeferredWatchChange {int side=-1;std::uint64_t route=0;std::wstring path;};
+ DeferredWatchChange takeDeferredWatchChange(Model const&,std::uint64_t,std::uint64_t);
+ std::uint64_t replayDeferredWatchChange(Model&,DeferredWatchChange const&);
  void updateWatch(Model const&,int,bool,bool);
  ChangeDisposition handleChange(Model&,std::uint64_t,std::uint64_t);
 };
@@ -58,7 +73,7 @@ struct ShellNavigationController {
 int main(){
  using Change=ShellNavigationController::ChangeDisposition;
  int failures=0;
- for(int k=0;k<8;++k){
+ for(int k=0;k<16;++k){
   Model m;
   m.panes[0].routeIds[0]=10;
   m.panes[1].routeIds[0]=20;
@@ -97,10 +112,46 @@ int main(){
   }else if(k==6){
    c.updateWatch(m,0,false,true);
    ok=c.shell.starts==1&&c.dir.starts==0;
-  }else{
+  }else if(k==7){
    c.updateWatch(m,1,false,false);
    c.updateWatch(m,1,false,false);
    ok=c.dir.starts==1&&c.dir.stops==0;
+  }else{
+   using Action=fxfile::shellnav::NavigationAction;
+   auto& pane=m.panes[0];
+   if(k==15)m.panes[0].filesystemPaths[0].clear();
+   c.updateWatch(m,0,false,false);
+   const auto token=c.watchTokens_[0];
+   auto refresh=[&]{return c.submitActive(m,0,Location{},Action::Refresh);};
+   if(k==12)c.supervisor.accept=false;
+   if(k==13)pane.filesystemPaths[0]=L"C:/other";
+   const auto id=k==11?c.submitActive(m,0,Location{},Action::Open):refresh();
+   if(k==12){
+    ok=id==0&&pane.pending[0]==0&&c.refreshRequests_[0]==0;
+   }else{
+    c.handleChange(m,10,token);
+    c.handleChange(m,10,token);
+    if(k==8){
+     auto follow=c.takeDeferredWatchChange(m,10,id);
+     auto consumed=c.takeDeferredWatchChange(m,10,id);
+     pane.pending[0]=0;
+     ok=follow.route==10&&consumed.route==0&&
+        c.replayDeferredWatchChange(m,follow)==2&&
+        c.replayDeferredWatchChange(m,follow)==0;
+    }else if(k==9){
+     auto next=refresh();
+     ok=c.takeDeferredWatchChange(m,10,id).route==0&&
+        c.takeDeferredWatchChange(m,10,next).route==10;
+    }else if(k==10){
+     c.updateWatch(m,0,true,false);
+     ok=c.takeDeferredWatchChange(m,10,id).route==0;
+    }else if(k==14){
+     c.submitActive(m,0,Location{},Action::Open);
+     ok=c.takeDeferredWatchChange(m,10,id).route==0;
+    }else{
+     ok=c.takeDeferredWatchChange(m,10,id).route==0;
+    }
+   }
   }
   failures+=!ok;
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';

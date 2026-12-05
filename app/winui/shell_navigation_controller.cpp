@@ -89,9 +89,21 @@ std::uint64_t ShellNavigationController::submitActive(
     if(side<0||side>1||!target.valid())return 0;
     auto& pane=model.panes[static_cast<std::size_t>(side)];
     if(!validTab(model,side,pane.active))return 0;
-    const auto id=supervisor_->submit(
-        side,pane.routeIds[pane.active],std::move(target),action);
-    if(id)model.markPending(side,pane.active,id,true);
+    const auto tab=pane.active;
+    const auto route=pane.routeIds[tab];
+    const auto id=supervisor_->submit(side,route,std::move(target),action);
+    if(id){
+        if(watchedDirectory_[side]&&watchedRoutes_[side]==route){
+            // F5 and watcher refreshes share the same live subscription.
+            // Carry one dirty indication only across a same-folder refresh.
+            const bool sameFolder=action==fxfile::shellnav::NavigationAction::Refresh&&
+                (side==0||model.split)&&pane.filesystemPaths[tab]==watchedPaths_[side];
+            refreshDirty_[side]=sameFolder&&refreshRequests_[side]!=0&&
+                pane.pending[tab]==refreshRequests_[side]&&refreshDirty_[side];
+            refreshRequests_[side]=sameFolder?id:0;
+        }
+        model.markPending(side,tab,id,true);
+    }
     return id;
 }
 
@@ -309,7 +321,7 @@ ShellNavigationController::handleChange(
            pane.routeIds[pane.active]!=route)
             return ChangeDisposition::Ignored;
         if(const auto pending=pane.pending[pane.active]){
-            // Only coalesce changes during our own filesystem refresh.
+            // Coalesce only while refreshing this watched folder.
             if(watchedDirectory_[side]&&pending==refreshRequests_[side])
                 refreshDirty_[side]=true;
             return ChangeDisposition::Ignored;
@@ -322,7 +334,6 @@ ShellNavigationController::handleChange(
         const auto request=submitActive(
             model,side,std::move(target),
             fxfile::shellnav::NavigationAction::Refresh);
-        if(watchedDirectory_[side])refreshRequests_[side]=request;
         return request?ChangeDisposition::Queued:ChangeDisposition::SubmitFailed;
     }
     return ChangeDisposition::Ignored;
