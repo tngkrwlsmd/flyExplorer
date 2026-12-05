@@ -2517,8 +2517,8 @@ namespace winrt::FlyExplorer::implementation
             item.MinWidth(176);
             item.MaxWidth(240);
             const auto& folder=pane.tabs[i].snapshot();
-            const auto label=hstring(
-                folder.displayName.empty()?folder.parsingName:folder.displayName);
+            const auto label=hstring(!folder.displayName.empty()?folder.displayName:
+                !folder.parsingName.empty()?folder.parsingName:L"새 폴더 탭");
             // A redundant Header rebind can tear down the keyboard-focused
             // inner header during an async Shell/chrome refresh.
             const auto previousHeader=item.Header();

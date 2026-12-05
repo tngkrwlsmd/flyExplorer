@@ -8,6 +8,46 @@ import unittest
 ROOT=Path(__file__).resolve().parents[2]
 
 class WindowTabTitleContract(unittest.TestCase):
+    def test_folder_pane_tab_always_has_a_label_before_navigation(self):
+        cc=shutil.which("g++")
+        if not cc:
+            self.skipTest("host C++ compiler unavailable")
+        main=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8-sig")
+        begin=main.index("    void MainWindow::RefreshTabs(")
+        a=main.index("            const auto label=hstring(",begin)
+        b=main.index("            // A redundant Header rebind",a)
+        code=r"""
+#include <iostream>
+#include <string>
+using hstring=std::wstring;
+struct Folder {std::wstring displayName,parsingName;};
+std::wstring labelFor(Folder const& folder){
+""" + main[a:b] + r"""
+ return label;
+}
+int main(){
+ int failed=0;
+ auto run=[&](Folder folder,wchar_t const* want,const char* name){
+  const bool ok=labelFor(folder)==want;
+  std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';failed+=!ok;
+ };
+ run({{},{}},L"새 폴더 탭","new pane tab has a placeholder while navigation is pending");
+ run({{},L"C:\\work"},L"C:\\work","missing display name keeps native path");
+ run({L"프로젝트",L"C:\\work"},L"프로젝트","provided display name remains authoritative");
+ run({L"내 PC",L"shell:MyComputerFolder"},L"내 PC","virtual friendly label stays intact");
+ return failed?1:0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-pane-title-") as tmp:
+            unit,exe=Path(tmp)/"probe.cpp",Path(tmp)/"probe.exe"
+            unit.write_text(code,encoding="utf-8")
+            build=subprocess.run([cc,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertEqual(run.stdout.count("PASS "),4)
+
     def test_location_label_uses_current_shell_name_and_path_fallbacks(self):
         cc=shutil.which("g++")
         if not cc:
