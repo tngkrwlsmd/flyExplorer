@@ -30,8 +30,9 @@ class LocateDuringNavigation(unittest.TestCase):
 struct IInspectable{};
 struct RoutedEventArgs{};
 enum class Visibility {Visible,Collapsed};
-struct Control{int* calls;
+struct Control{int* calls;bool enabled=true;
  void Text(wchar_t const*){++*calls;}
+ bool IsEnabled()const{return enabled;}
  void IsEnabled(bool){++*calls;}
 };
 struct Panel {bool visible;auto Visibility() const -> ::Visibility {
@@ -40,7 +41,7 @@ struct SearchController {template<class T> static bool sameContext(T const& a,T 
  return a.side==b.side&&a.tab==b.tab&&a.route==b.route;
 }};
 struct MainWindow {
- struct Operations {bool busy() const{return false;}int pendingConfirmationToken()const{return 0;}} mFileOperations;
+ struct Operations {bool working=false;bool busy() const{return working;}int pendingConfirmationToken()const{return 0;}} mFileOperations;
  struct Context{int side=0;std::size_t tab=0;std::uint64_t route=5;} mSearchResultContext;
  struct Reveal{std::wstring target,folder;bool exactTarget=false;std::uint64_t route=0,navigationRequest=0;std::size_t tab=0;void clear(){*this={};}};
  struct List{Reveal fileCommandReveal;};
@@ -48,7 +49,7 @@ struct MainWindow {
  struct Window {struct Model{std::array<Pane,2> panes;} model;std::array<List,2> fileLists;} window;
  Window& ActiveWindowTab(){return window;}
  int queued=0,closed=0,notice=0;
- bool mClosing=false,panelVisible=true;
+ bool mClosing=false,panelVisible=true,locateEnabled=true;
  Context current;
  Context SearchContext()const{return current;}
  Panel SearchPanel(){return {panelVisible};}
@@ -56,7 +57,7 @@ struct MainWindow {
  bool accepted=true;
  std::wstring SelectedSearchMatchPath(){return selection;}
  Control StatusText(){return {&notice};}
- Control SearchLocateButton(){return {&notice};}
+ Control SearchLocateButton(){return {&notice,locateEnabled};}
  std::uint64_t QueuePath(int side,std::wstring const&,bool){++queued;return accepted&&side>=0?42:0;}
  void CloseSearchPanel(){++closed;}
  void OnLocateSearchMatch(IInspectable const&,RoutedEventArgs const&);
@@ -76,7 +77,20 @@ int main(){
  MainWindow noSelection;
  noSelection.selection.clear();
  noSelection.OnLocateSearchMatch({},{});
- fails+=check(noSelection.queued==0&&noSelection.closed==0,"empty selection");
+ fails+=check(noSelection.queued==0&&noSelection.closed==0&&noSelection.notice==0,"empty selection leaves current notice intact");
+ MainWindow disabled;
+ disabled.locateEnabled=false;
+ disabled.OnLocateSearchMatch({},{});
+ fails+=check(disabled.queued==0&&disabled.notice==0,"disabled locate does not queue a stale click");
+ MainWindow staleBusy;
+ staleBusy.selection.clear();
+ staleBusy.mFileOperations.working=true;
+ staleBusy.OnLocateSearchMatch({},{});
+ fails+=check(staleBusy.notice==0&&staleBusy.queued==0,"empty stale click cannot replace the busy notice");
+ MainWindow liveBusy;
+ liveBusy.mFileOperations.working=true;
+ liveBusy.OnLocateSearchMatch({},{});
+ fails+=check(liveBusy.notice==1&&liveBusy.queued==0,"real selection keeps the file-operation warning");
  MainWindow refused;
  refused.accepted=false;
  refused.OnLocateSearchMatch({},{});

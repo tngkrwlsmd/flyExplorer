@@ -1178,15 +1178,11 @@ void MainWindow::OnLocateSearchMatch(
     if(mClosing||SearchPanel().Visibility()!=Visibility::Visible||
        !SearchController::sameContext(mSearchResultContext,SearchContext()))
         return;
+    if(!SearchLocateButton().IsEnabled())return;
+    const auto match=SelectedSearchMatchPath();
+    if(match.empty())return;
     if(mFileOperations.busy()||mFileOperations.pendingConfirmationToken()){
         StatusText().Text(L"파일 작업이 끝난 뒤 검색 결과로 이동해 주세요.");
-        return;
-    }
-    const auto match=SelectedSearchMatchPath();
-    if(match.empty()){
-        SearchLocateButton().IsEnabled(false);
-        StatusText().Text(
-            L"검색 결과 또는 작업 공간이 변경됐습니다. 다시 검색해 주세요.");
         return;
     }
     const auto side=mSearchResultContext.side;
