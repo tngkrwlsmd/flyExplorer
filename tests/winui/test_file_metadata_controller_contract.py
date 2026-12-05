@@ -11,6 +11,53 @@ def read(path):
     return (ROOT/path).read_text(encoding="utf-8")
 
 class FileMetadataControllerContract(unittest.TestCase):
+    def test_visible_route_switch_invalidates_only_previous_metadata_owner(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=(ROOT/"app/winui/MainWindow.xaml.cpp").read_text(encoding="utf-8")
+        fill=source.split("void MainWindow::FillFiles(int side)",1)[1]
+        prefix=fill.split("if(state.visibleRoute!=nextRoute||state.visibleTab!=pane.active){",1)[1]
+        transition=prefix.split("state.groupTabCache.switchTo(",1)[0]
+        fixture=r"""
+#include "file_list_state.h"
+using namespace fxfile::previewlist;
+struct Pane {std::size_t active=0;};
+void render(PaneState& state, std::uint64_t nextRoute, Pane pane){
+ if(state.visibleRoute!=nextRoute||state.visibleTab!=pane.active){
+""" + transition + r"""
+  state.visibleRoute=nextRoute; state.visibleTab=pane.active;
+ }
+}
+int main(){
+ PaneState state;
+ state.visibleRoute=11;
+ auto old=state.beginMetadata(11,0);
+ state.metadata.resize(1);
+ render(state,12,{1});
+ render(state,11,{0});
+ if(state.metadataCurrent(11,0,1)||state.acceptsMetadata(old,11,0))return 1;
+ auto fresh=state.beginMetadata(12,1);
+ state.metadata.resize(1);
+ render(state,12,{1});
+ if(!state.metadataCurrent(12,1,1)||!state.acceptsMetadata(fresh,12,1))return 2;
+ render(state,12,{1});
+ if(!state.acceptsMetadata(fresh,12,1))return 3;
+ render(state,12,{0});
+ if(state.acceptsMetadata(fresh,12,1))return 4;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-meta-route-") as temp:
+            folder=Path(temp)
+            unit,exe=folder/"probe.cpp",folder/"probe"
+            unit.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                  "-I",str(ROOT/"app/winui"),str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(run.returncode,0,f"metadata owner case {run.returncode}")
+
     def test_metadata_controller_owns_bounded_worker_lifecycle(self):
         header=read("app/winui/file_metadata_controller.h")
         impl=read("app/winui/file_metadata_controller.cpp")

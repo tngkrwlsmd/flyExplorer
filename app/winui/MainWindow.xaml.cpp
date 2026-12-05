@@ -3459,6 +3459,11 @@ namespace winrt::FlyExplorer::implementation
             !state.renderedFolder.empty()&&
             state.renderedFolder==snapshot.parsingName;
         if(state.visibleRoute!=nextRoute||state.visibleTab!=pane.active){
+            // A partial destination may not start its own metadata read.
+            // Retire the departed tab's cache and ticket even in that case.
+            if(state.metadataRoute&&
+               (state.metadataRoute!=nextRoute||state.metadataTab!=pane.active))
+                state.invalidateMetadata();
             state.groupTabCache.switchTo(nextRoute,pane.active,side);
             state.groupByType=state.groupTabCache.enabled();
             state.groupMode=state.groupTabCache.mode();
