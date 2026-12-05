@@ -82,7 +82,8 @@ HRESULT enumeratePage(PCIDLIST_ABSOLUTE folder,Snapshot& result,
         hr=openEnumeration(parent.p,nullptr,flags,&iterator.p);
         if(FAILED(hr))return hr;
 
-        for(std::size_t skipped=0;skipped<offset;++skipped){
+        // Some Shell folders report successful empty enumeration without an iterator.
+        for(std::size_t skipped=0;iterator.p&&skipped<offset;++skipped){
             if(cancel && cancel->load())return HRESULT_FROM_WIN32(ERROR_CANCELLED);
             PIDLIST_RELATIVE raw=nullptr;
             ULONG fetched=0;

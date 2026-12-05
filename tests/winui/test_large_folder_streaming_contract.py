@@ -30,6 +30,27 @@ class LargeFolderStreamingContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertEqual(result.stdout.count("PASS "),18)
 
+    def test_shell_empty_folder_accepts_nonzero_offset_without_an_enumerator(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=read("src/base/shell_navigation_core.cpp")
+        start=source.index("HRESULT enumeratePage(")
+        end=source.index("HRESULT enumerate(",start)
+        fixture=Path(__file__).with_name("native_shell_empty_page.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-empty-shell-page-") as tmp:
+            root=Path(tmp)
+            (root/"enumerate-page.inc").write_text(source[start:end],encoding="utf-8")
+            exe=root/"probe"
+            result=subprocess.run([compiler,"-std=c++17","-fsanitize=undefined",
+                                   "-fno-sanitize-recover=undefined","-I",str(root),
+                                   str(fixture),"-o",str(exe)],capture_output=True,
+                                  text=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),6)
+
     def test_background_page_still_settles_without_overwriting_the_active_status(self):
         compiler=shutil.which("g++")
         if not compiler:
