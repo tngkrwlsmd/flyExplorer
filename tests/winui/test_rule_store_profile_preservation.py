@@ -98,6 +98,89 @@ def persistence_code(source, end_marker):
 
 
 class ProfilePreservationContracts(unittest.TestCase):
+    def test_preset_read_rejects_a_file_whose_length_changes(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        probe=r'''
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+using HANDLE=int;
+using DWORD=unsigned long;
+struct LARGE_INTEGER { long long QuadPart=0; };
+constexpr HANDLE INVALID_HANDLE_VALUE=-1;
+constexpr DWORD FALSE=0,GENERIC_READ=1,FILE_SHARE_READ=2,FILE_SHARE_WRITE=4,
+    FILE_SHARE_DELETE=8,OPEN_EXISTING=16,FILE_ATTRIBUTE_NORMAL=32;
+enum class Case { Stable, Empty, Appended, Truncated, EmptyGrew, ShortRead,
+                  SizeUnavailable, TooLarge, OpenFailure };
+Case scenario;
+int sizes=0,reads=0,closes=0;
+HANDLE CreateFileW(const wchar_t*,DWORD,DWORD,void*,DWORD,DWORD,void*){
+    return scenario==Case::OpenFailure?INVALID_HANDLE_VALUE:1;
+}
+bool CloseHandle(HANDLE handle){
+    if(handle!=1)return false;
+    ++closes;
+    return true;
+}
+bool GetFileSizeEx(HANDLE handle,LARGE_INTEGER* result){
+    if(handle!=1)return false;
+    const bool finalSize=++sizes==2;
+    if(finalSize&&scenario==Case::SizeUnavailable)return false;
+    result->QuadPart=16;
+    if(scenario==Case::Empty||scenario==Case::EmptyGrew)result->QuadPart=0;
+    if(scenario==Case::TooLarge)result->QuadPart=256*1024+1;
+    if(finalSize&&scenario==Case::Appended)result->QuadPart=24;
+    if(finalSize&&scenario==Case::Truncated)result->QuadPart=8;
+    if(finalSize&&scenario==Case::EmptyGrew)result->QuadPart=16;
+    return true;
+}
+bool ReadFile(HANDLE handle,unsigned char* data,DWORD count,DWORD* used,void*){
+    if(handle!=1)return false;
+    ++reads;
+    *used=scenario==Case::ShortRead?count-1:count;
+    std::fill(data,data+*used,42);
+    return true;
+}
+READER
+int main(){
+    int failures=0;
+    for(int i=0;i<=static_cast<int>(Case::OpenFailure);++i){
+        scenario=static_cast<Case>(i);
+        sizes=reads=closes=0;
+        std::vector<unsigned char> bytes;
+        const bool opened=scenario!=Case::OpenFailure;
+        const bool empty=scenario==Case::Empty||scenario==Case::EmptyGrew;
+        const bool loaded=readBytes(L"owned preset",bytes);
+        const bool expected=scenario==Case::Stable||scenario==Case::Empty;
+        const bool readExpected=opened&&!empty&&scenario!=Case::TooLarge;
+        const bool preserved=(!loaded||bytes.size()==(empty?0:16u))&&
+            (!loaded||empty||bytes.front()==42);
+        const bool ok=loaded==expected&&preserved&&closes==opened&&reads==readExpected;
+        failures+=!ok;
+        std::cout<<(ok?"PASS ":"FAIL ")<<i<<'\n';
+    }
+    return failures!=0;
+}
+'''
+        for name,end in (("filter_rule_store","bool profileMatches("),
+                         ("search_preset_store","bool writeAtomic(")):
+            with self.subTest(store=name), tempfile.TemporaryDirectory(prefix="fly-preset-length-") as tmp:
+                root=Path(tmp)
+                source=(ROOT/"src/base"/f"{name}.cpp").read_text(encoding="utf-8-sig")
+                start=source.index("bool readBytes(")
+                reader=source[start:source.index(end,start)]
+                unit,exe=root/"probe.cpp",root/"probe"
+                unit.write_text(probe.replace("READER",reader),encoding="utf-8")
+                built=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                                      str(unit),"-o",str(exe)],capture_output=True,text=True,timeout=45)
+                self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+                ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+                self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
+                self.assertEqual(ran.stdout.count("PASS "),9,ran.stdout)
+
     def test_filter_profile_requires_terminated_rows_before_replacing_model_or_file(self):
         compiler=shutil.which("g++")
         if not compiler:

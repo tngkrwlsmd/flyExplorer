@@ -78,7 +78,11 @@ bool readBytes(std::wstring const& path,std::vector<unsigned char>& bytes){
     const bool good=bytes.empty()||
         (::ReadFile(h,bytes.data(),static_cast<DWORD>(bytes.size()),
                     &used,nullptr)!=FALSE&&used==bytes.size());
-    ::CloseHandle(h);return good;
+    // A complete read of the old prefix cannot represent a file that grew.
+    LARGE_INTEGER finalSize{};
+    const bool stable=good&&::GetFileSizeEx(h,&finalSize)!=FALSE&&
+        finalSize.QuadPart==size.QuadPart;
+    ::CloseHandle(h);return stable;
 }
 bool writeAtomic(std::wstring const& path,std::string const& body,
                  bool* conflict,std::vector<Preset> const* expectedExisting){

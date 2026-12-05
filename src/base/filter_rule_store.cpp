@@ -152,8 +152,12 @@ bool readBytes(std::wstring const& path,std::vector<unsigned char>& bytes)
     const bool good=bytes.empty()||
         (::ReadFile(h,bytes.data(),static_cast<DWORD>(bytes.size()),
                     &used,nullptr)!=FALSE&&used==bytes.size());
+    // A complete read of the old prefix cannot represent a file that grew.
+    LARGE_INTEGER finalSize{};
+    const bool stable=good&&::GetFileSizeEx(h,&finalSize)!=FALSE&&
+        finalSize.QuadPart==size.QuadPart;
     ::CloseHandle(h);
-    return good;
+    return stable;
 }
 
 bool profileMatches(std::wstring const& path,
