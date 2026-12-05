@@ -57,6 +57,65 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS "), 14, result.stdout)
 
+    def test_bookmark_read_rejects_size_changes_on_open_handle(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        source=read(BASE/"bookmark_store.cpp")
+        read_bytes=source[source.index("bool readBytes("):source.index("bool utf8ToWide(")]
+        fixture=r"""
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <vector>
+using DWORD=unsigned long;
+using HANDLE=int;
+struct LARGE_INTEGER {long long QuadPart=0;};
+constexpr auto FALSE=0,INVALID_HANDLE_VALUE=-1,GENERIC_READ=1,FILE_SHARE_READ=2,
+  FILE_SHARE_WRITE=4,FILE_SHARE_DELETE=8,OPEN_EXISTING=16,FILE_ATTRIBUTE_NORMAL=32;
+int mode=0,closes=0,reads=0,sizes=0;
+HANDLE CreateFileW(const wchar_t*,int,int,void*,int,int,void*) {return mode==7?-1:11;}
+bool CloseHandle(HANDLE h){if(h==11)++closes;return true;}
+bool GetFileSizeEx(HANDLE h,LARGE_INTEGER* out){
+    if(h!=11)return false;
+    ++sizes;
+    if(mode==5&&sizes>1)return false;
+    out->QuadPart=mode==3?(sizes==1?0:1):
+        mode==6?17:mode==1&&sizes>1?9:mode==2&&sizes>1?6:8;
+    return true;
+}
+bool ReadFile(HANDLE h,unsigned char* data,DWORD n,DWORD* used,void*){
+    if(h!=11)return false;
+    ++reads;
+    *used=mode==4?n-1:n;
+    std::fill(data,data+*used,42);
+    return true;
+}
+"""+read_bytes+r"""
+int main(){
+    int failures=0;
+    for(mode=0;mode<8;++mode){
+        closes=reads=sizes=0;
+        std::vector<unsigned char> bytes{99};
+        const bool ok=readBytes(L"owned-only",16,bytes);
+        if(ok!=(mode==0)||(mode==0&&(bytes.size()!=8||bytes[0]!=42))||
+           closes!=(mode==7?0:1)||reads!=(mode==3||mode==6||mode==7?0:1))
+            failures|=(1<<mode);
+    }
+    return failures;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-bookmark-read-size-") as tmp:
+            root=Path(tmp)
+            unit=root/"read.cpp"
+            exe=root/"read.exe"
+            unit.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror",
+                                  str(unit),"-o",str(exe)],capture_output=True,text=True,timeout=35)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,f"failed snapshot cases bitmask: {result.returncode}")
+
     def test_native_store_is_built_into_product(self):
         project = read(APP / "flyExplorer.project-template.xml")
         for path in ("bookmark_features.cpp",

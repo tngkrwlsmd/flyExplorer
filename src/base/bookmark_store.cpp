@@ -91,8 +91,14 @@ bool readBytes(std::wstring const& path, std::size_t maximum,
         (::ReadFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()),
                     &read, nullptr) != FALSE &&
          read == bytes.size());
+    // Reading the requested prefix is not enough: an appended record
+    // could leave that prefix parseable but no longer represent the file.
+    LARGE_INTEGER finalLength{};
+    const bool stableLength = good &&
+        ::GetFileSizeEx(handle, &finalLength) != FALSE &&
+        finalLength.QuadPart == length.QuadPart;
     ::CloseHandle(handle);
-    return good;
+    return stableLength;
 }
 
 bool utf8ToWide(std::string const& input, std::wstring& output)
