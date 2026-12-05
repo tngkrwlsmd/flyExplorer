@@ -286,6 +286,78 @@ int main(){
         for path in (WINDOW,ROOT/"app/winui/m22_transfers.cpp"):
             self.assertIn("ui->CanLaunchFileFromList(context)",path.read_text(encoding="utf-8-sig"))
 
+    def test_prelaunch_gate_is_not_reused_for_launched_completion(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        controller=CONTROLLER.read_text(encoding="utf-8-sig")
+        start=controller.index("    static bool live(")
+        stop=controller.index("    static winrt::fire_and_forget run(",start)
+        begin=controller.index("        auto canLaunch=[&]() noexcept {",stop)
+        end=controller.index("        try {\n            auto lookup=",begin)
+        fixture=r"""
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <utility>
+using Handle=std::shared_ptr<int>;
+struct Timer {
+    int* stops=nullptr;
+    explicit operator bool()const{return stops!=nullptr;}
+    void Stop(){++*stops;}
+};
+struct Pending {
+    Handle cancels;
+    explicit operator bool()const{return bool(cancels);}
+    Pending& operator=(std::nullptr_t){cancels.reset();return *this;}
+    void Cancel(){++*cancels;}
+};
+enum class Result { Opened, Failed, TimedOut };
+struct State {
+    bool closing=false,busy=true;
+    std::uint64_t ticket=3;
+    Pending pending;
+    Timer timer;
+    std::function<bool()> current=[] {return true;};
+    std::function<void(Result)> completed;
+};
+""" + controller[start:stop] + r"""
+bool check(std::shared_ptr<State> s,std::uint64_t ticket,std::function<bool()> beforeLaunch){
+""" + controller[begin:end] + r"""
+    return canLaunch();
+}
+int main(){
+    auto s=std::make_shared<State>();
+    auto stopped=0,notifications=0;
+    s->timer.stops=&stopped;
+    s->completed=[&](Result r){if(r==Result::Opened)++notifications;};
+    if(!check(s,3,{}))return 1;
+    if(!check(s,3,[]{return true;}))return 2;
+    if(check(s,3,[]{return false;}))return 3;
+    if(check(s,3,[]()->bool{throw 7;}))return 4;
+    if(check(s,2,[]{return true;}))return 5;
+    finish(s,3,Result::Opened); // Already launched, later preflight result is irrelevant.
+    if(s->busy||s->ticket!=4||notifications!=1||stopped!=1)return 6;
+    s->busy=true;
+    s->current=[] {return true;};
+    s->completed=[&](Result){++notifications;};
+    finish(s,4,Result::Failed,false); // Rejected before launch: release without stale UI.
+    if(s->busy||s->ticket!=5||notifications!=1||stopped!=2)return 7;
+    finish(s,4,Result::Opened);
+    if(notifications!=1||stopped!=2)return 8;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-open-callback-stage-") as folder:
+            root=Path(folder)
+            unit=root/"stages.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"file open callback stage {ran.returncode}")
+
     def test_late_file_open_updates_the_current_history_surface(self):
         compiler=shutil.which("g++")
         if not compiler:
