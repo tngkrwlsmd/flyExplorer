@@ -150,7 +150,9 @@ void MainWindow::OpenSelectedWith(int side){
        if(result==Result::Opened&&
           ui->mRecentActivity.canRecordOpenedFile(historyTicket)){
         ui->mRecentActivity.recordFile(openedPath);
-        if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
+        if(ui->HomeOverviewPanel().Visibility()==Visibility::Visible)
+            ui->RefreshHomeOverview();
+        else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
          ui->RefreshRecentActivityPanel(true);
        }
        if(ui->mRecentActivityViewRevision!=viewRevision)return;

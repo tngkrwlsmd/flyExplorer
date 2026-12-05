@@ -5896,7 +5896,9 @@ namespace winrt::FlyExplorer::implementation
                         if(result==Result::Opened&&
                            ui->mRecentActivity.canRecordOpenedFile(historyTicket)){
                             ui->mRecentActivity.recordFile(openedPath);
-                            if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
+                            if(ui->HomeOverviewPanel().Visibility()==Visibility::Visible)
+                                ui->RefreshHomeOverview();
+                            else if(ui->RecentActivityPanel().Visibility()==Visibility::Visible)
                                 ui->RefreshRecentActivityPanel(true);
                         }
                         // Home and Recent Activity can change without a new folder route.

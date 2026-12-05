@@ -217,6 +217,72 @@ class OpenWithFileAssociationContract(unittest.TestCase):
 
 
 class FileOpenPresentationContract(unittest.TestCase):
+    def test_late_file_open_updates_the_current_history_surface(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        for path,method in ((WINDOW,"OpenSelectedFolder"),
+                            (ROOT/"app/winui/m22_transfers.cpp","OpenSelectedWith")):
+            with self.subTest(method=method), tempfile.TemporaryDirectory() as folder:
+                code=path.read_text(encoding="utf-8-sig")
+                cb=code.split("void MainWindow::"+method+"(",1)[1].split(
+                    "](Open::Result result){",1)[1]
+                start=cb.index("if(result==Result::Opened&&")
+                end=cb.index("if(ui->mRecentActivityViewRevision!=viewRevision)return;",start)
+                section=cb[start:end]
+                section=section[:section.rfind("}")+1]
+                src=r"""
+#include <string>
+enum class Visibility { Visible, Collapsed };
+struct Panel { ::Visibility state; auto Visibility()const{return state;} };
+enum class Result { Opened, Failed };
+struct Ui {
+    Panel home{Visibility::Collapsed},recent{Visibility::Collapsed};
+    unsigned mRecentActivityViewRevision=2;
+    struct History {
+        bool valid=true;
+        int updates=0;
+        bool canRecordOpenedFile(int)const{return valid;}
+        void recordFile(std::wstring const&){++updates;}
+    } mRecentActivity;
+    int homeRefreshes=0,recentRefreshes=0,status=0;
+    auto HomeOverviewPanel()const{return home;}
+    auto RecentActivityPanel()const{return recent;}
+    void RefreshHomeOverview(){++homeRefreshes;}
+    void RefreshRecentActivityPanel(bool preserve){if(preserve)++recentRefreshes;}
+};
+void cb(Ui* ui,Result result,int viewRevision){
+    const std::wstring openedPath=L"owned.txt";
+    const int historyTicket=1;
+""" + section + r"""
+    if(ui->mRecentActivityViewRevision!=unsigned(viewRevision))return;
+    ++ui->status;
+}
+int main(){
+    Ui ui;
+    ui.home.state=Visibility::Visible;
+    cb(&ui,Result::Opened,1);
+    if(ui.homeRefreshes!=1||ui.recentRefreshes||ui.status||ui.mRecentActivity.updates!=1)return 1;
+    ui.home.state=Visibility::Collapsed;
+    ui.recent.state=Visibility::Visible;
+    cb(&ui,Result::Opened,1);
+    if(ui.homeRefreshes!=1||ui.recentRefreshes!=1||ui.status)return 2;
+    ui.mRecentActivity.valid=false;
+    cb(&ui,Result::Opened,1);
+    cb(&ui,Result::Failed,1);
+    if(ui.homeRefreshes!=1||ui.recentRefreshes!=1||ui.mRecentActivity.updates!=2)return 3;
+}
+"""
+                root=Path(folder)
+                unit=root/"surface.cpp"
+                unit.write_text(src,encoding="utf-8")
+                exe=root/"probe"
+                built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                     capture_output=True,text=True,timeout=40)
+                self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+                ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+                self.assertEqual(ran.returncode,0,f"history repaint case {ran.returncode}")
+
     def test_new_recent_view_or_pending_navigation_owns_status(self):
         transfers=(ROOT/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
         targets=(
