@@ -372,7 +372,10 @@ void MainWindow::RefreshRecentActivityPanel(bool preserveSelection){
         return unbox_value<hstring>(item.Content());
     };
     const auto previousFile=preserveSelection?selectedLabel(RecentActivityFiles()):hstring{};
-    const auto previousFolder=preserveSelection?selectedLabel(RecentActivityFolders()):hstring{};
+    // A visit can change the label and rank without changing the folder.
+    const auto folderRow=RecentActivityFolders().SelectedItem().try_as<ComboBoxItem>();
+    const auto previousFolder=preserveSelection&&folderRow&&folderRow.Tag()?
+        unbox_value<hstring>(folderRow.Tag()):hstring{};
     int keepFile=-1,keepFolder=-1;
     const auto& recent=mRecentActivity.files();
     const auto& frequent=mRecentActivity.folders();
@@ -391,7 +394,8 @@ void MainWindow::RefreshRecentActivityPanel(bool preserveSelection){
         ComboBoxItem item;
         const auto label=hstring(std::to_wstring(entry.visits)+L"회 · "+entry.path);
         item.Content(box_value(label));
-        if(!previousFolder.empty()&&previousFolder==label)
+        item.Tag(box_value(hstring(entry.path)));
+        if(!previousFolder.empty()&&previousFolder==hstring(entry.path))
             keepFolder=static_cast<int>(folderItems.Size());
         folderItems.Append(item);
     }

@@ -177,6 +177,86 @@ class RecentActivityContracts(unittest.TestCase):
         self.assertIn("if(keepFile>=0)RecentActivityFiles().SelectedIndex(keepFile);",code)
         self.assertIn("if(keepFolder>=0)RecentActivityFolders().SelectedIndex(keepFolder);",code)
 
+    def test_folder_selection_depends_on_path_not_visit_count(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code=source("app/winui/m19_features.cpp")
+        start=code.index("void MainWindow::RefreshRecentActivityPanel(bool preserveSelection){")
+        end=code.index("    const bool enabled=mRecentActivity.enabled();",start)
+        fixture=r"""
+#include <utility>
+#include <string>
+#include <vector>
+using hstring=std::wstring;
+struct Value { hstring data; explicit operator bool()const{return !data.empty();} };
+Value box_value(hstring text){return {std::move(text)};}
+template<class T> T unbox_value(Value const& value){return value.data;}
+struct ComboBoxItem {
+    Value content,tag;
+    Value Content()const{return content;}
+    Value Tag()const{return tag;}
+    void Content(Value v){content=std::move(v);}
+    void Tag(Value v){tag=std::move(v);}
+    explicit operator bool()const{return static_cast<bool>(content);}
+    template<class T>T try_as()const{return *this;}
+};
+struct ComboBox {
+    std::vector<ComboBoxItem> rows;
+    int selected=-1;
+    ComboBoxItem SelectedItem()const{return selected<0?ComboBoxItem{}:rows.at(selected);}
+    struct View {
+        std::vector<ComboBoxItem>& rows;
+        void Clear(){rows.clear();}
+        auto Size()const{return rows.size();}
+        void Append(ComboBoxItem row){rows.push_back(std::move(row));}
+    };
+    View Items(){return{rows};}
+};
+struct MainWindow {
+    ComboBox file,folder;
+    struct History {
+        struct Entry{int visits;hstring path;};
+        std::vector<Entry> entries{{2,L"C:/alpha"},{1,L"C:/other · folder"}};
+        std::vector<hstring> recent{L"C:/file.txt"};
+        auto const& files()const{return recent;}
+        auto const& folders()const{return entries;}
+    } mRecentActivity;
+    ComboBox& RecentActivityFiles(){return file;}
+    ComboBox& RecentActivityFolders(){return folder;}
+    void RefreshRecentActivityPanel(bool);
+};
+""" + code[start:end] + r"""
+    file.selected=keepFile;
+    folder.selected=keepFolder;
+}
+int main(){
+    MainWindow w;
+    w.RefreshRecentActivityPanel(false);
+    w.file.selected=0;
+    w.folder.selected=1;
+    w.mRecentActivity.entries={{4,L"C:/other · folder"},{2,L"C:/alpha"}};
+    w.RefreshRecentActivityPanel(true);
+    if(w.folder.selected!=0||w.file.selected!=0)return 1;
+    w.mRecentActivity.entries={{5,L"D:/other · folder"},{2,L"C:/alpha"}};
+    w.RefreshRecentActivityPanel(true);
+    if(w.folder.selected!=-1||w.file.selected!=0)return 2;
+    w.folder.selected=0;
+    w.RefreshRecentActivityPanel(false);
+    if(w.folder.selected!=-1||w.file.selected!=-1)return 3;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-recent-folder-") as folder:
+            root=Path(folder)
+            unit=root/"selection.cpp"
+            unit.write_text(fixture,encoding="utf-8")
+            exe=root/"probe"
+            built=subprocess.run([compiler,"-std=c++20",str(unit),"-o",str(exe)],
+                                 capture_output=True,text=True,timeout=40)
+            self.assertEqual(built.returncode,0,built.stdout+built.stderr)
+            ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(ran.returncode,0,f"recent folder identity case {ran.returncode}")
+
     def test_async_recent_open_does_not_reset_a_newer_selection(self):
         compiler=shutil.which("g++")
         if not compiler:
