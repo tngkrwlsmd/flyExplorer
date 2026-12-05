@@ -1442,15 +1442,16 @@ void MainWindow::OpenCurrentFolderInWindowsExplorer(int side){
  const auto folder=pane.filesystemPaths[tab];
  if(folder.empty())return;
  const auto identity=workspace.identity;
+ const auto noticeRequest=++mExternalFolderOpenNoticeRequest;
  auto weak=get_weak();
  auto dispatch=DispatcherQueue();
  StatusText().Text(L"현재 폴더를 Windows 탐색기로 열고 있습니다.");
  try{
-  std::thread([weak,dispatch,folder,identity,side,tab,route]{
+  std::thread([weak,dispatch,folder,identity,side,tab,route,noticeRequest]{
    const auto result=fxfile::shellexplorer::openFolder(folder);
-   dispatch.TryEnqueue([weak,result,folder,identity,side,tab,route]{
+   dispatch.TryEnqueue([weak,result,folder,identity,side,tab,route,noticeRequest]{
     auto ui=weak.get();
-    if(!ui||ui->mClosing)return;
+    if(!ui||ui->mClosing||ui->mExternalFolderOpenNoticeRequest!=noticeRequest)return;
     const auto& workspace=ui->ActiveWindowTab();
     if(workspace.identity!=identity||
        workspace.model.activePane!=side)return;
@@ -1488,15 +1489,16 @@ void MainWindow::OpenCurrentFolderInWindowsTerminal(int side){
   return;
  }
  const auto identity=workspace.identity;
+ const auto noticeRequest=++mExternalFolderOpenNoticeRequest;
  auto weak=get_weak();
  auto dispatch=DispatcherQueue();
  StatusText().Text(L"현재 폴더에서 Windows Terminal을 열고 있습니다.");
  try{
-  std::thread([weak,dispatch,folder,identity,side,tab,route]{
+  std::thread([weak,dispatch,folder,identity,side,tab,route,noticeRequest]{
    const HRESULT result=fxfile::shellterminal::openFolder(folder);
-   dispatch.TryEnqueue([weak,result,folder,identity,side,tab,route]{
+   dispatch.TryEnqueue([weak,result,folder,identity,side,tab,route,noticeRequest]{
     auto ui=weak.get();
-    if(!ui||ui->mClosing)return;
+    if(!ui||ui->mClosing||ui->mExternalFolderOpenNoticeRequest!=noticeRequest)return;
     const auto& workspace=ui->ActiveWindowTab();
     if(workspace.identity!=identity||
        workspace.model.activePane!=side)return;

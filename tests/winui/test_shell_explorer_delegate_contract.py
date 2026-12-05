@@ -7,6 +7,32 @@ def source(path):
     return (ROOT/path).read_text(encoding="utf-8-sig")
 
 class WindowsExplorerDelegationContracts(unittest.TestCase):
+    def test_latest_external_folder_request_owns_the_status(self):
+        from pathlib import Path
+        import shutil
+        import subprocess
+        import tempfile
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        root=Path(__file__).resolve().parents[2]
+        code=(root/"app/winui/m22_transfers.cpp").read_text(encoding="utf-8-sig")
+        fixture=Path(__file__).with_name("native_external_folder_notice.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-external-folder-notice-") as tmp:
+            folder=Path(tmp)
+            for app in ("Explorer", "Terminal"):
+                command=code.split(f"void MainWindow::OpenCurrentFolderInWindows{app}(",1)[1]
+                callback=command.split("dispatch.TryEnqueue(",1)[1].split("]{",1)[1]
+                callback=callback.split("\n   });",1)[0]
+                (folder/f"{app.lower()}-notice.inc").write_text(callback,encoding="utf-8")
+            exe=folder/"probe"
+            build=subprocess.run([compiler,"-std=c++17","-I",str(folder),str(fixture),"-o",str(exe)],
+                                 text=True,capture_output=True,timeout=35)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(result.stdout.count("PASS "),8)
+
     def test_os_owns_archive_and_extension_commands(self):
         h=source("src/base/shell_explorer_delegate.h")
         for token in (
