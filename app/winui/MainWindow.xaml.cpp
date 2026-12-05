@@ -5403,6 +5403,11 @@ namespace winrt::FlyExplorer::implementation
     void MainWindow::OnAddressTextChanged(IInspectable const&,
         TextChangedEventArgs const&)
     {
+        if(mClosing)return;
+        // A delayed duplicate update must not replace the current candidate
+        // buttons, especially when keyboard focus has moved to one of them.
+        if(AddressSuggestionPanel().Visibility()==Visibility::Visible&&
+           AddressSuggestionsMatchEdit())return;
         UpdateAddressSuggestions();
     }
     void MainWindow::OnAddressSuggestionClicked(IInspectable const& sender,
