@@ -18,7 +18,8 @@ namespace fxfile {
 }
 enum class Kind {Failed,Rejected,Extended};
 constexpr int E_INVALIDARG=-1;
-enum class Action {Back,Forward,Up,Continue,Open};
+enum class Action {Back,Forward,Up,Continue,Open,Refresh};
+using hstring=std::wstring;
 using Direction=fxfile::previewnav::ShellNavigationController::PageDirection;
 struct Completed {
  Kind kind;Action action=Action::Continue;int side=0;
@@ -47,7 +48,7 @@ struct State {
  void invalidateMetadata(){metadataInvalidated=true;}
  int sortMode{};std::size_t visibleCount=160;std::wstring filenameFilter;
 };
-struct Window {struct Model {int activePane{};std::array<Pane,2> panes;} model;std::array<State,2> fileLists;};
+struct Window {struct Model {int activePane{};std::array<Pane,2> panes;} model;std::array<State,2> fileLists;std::wstring fileOperationNotice;};
 struct Server {
  int result=1,calls{};
  int submitPreviousPage(Window::Model&,int){++calls;return result;}
@@ -64,7 +65,7 @@ struct MainWindow {
  struct TextBox {
   std::wstring* value{};
   std::wstring Text() const{return *value;}
-  void Text(wchar_t const* s) const{if(value)*value=s;}
+  void Text(std::wstring const& s) const{if(value)*value=s;}
  };
  TextBox StatusText(){return {&status};}
  TextBox LeftNameFilterBox(){return {&w.fileLists[0].filenameFilter};}
