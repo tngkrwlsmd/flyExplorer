@@ -2372,8 +2372,8 @@ namespace winrt::FlyExplorer::implementation
                     L"폴더 변경 알림을 반영했습니다.":
                     L"폴더를 불러왔습니다.";
             }
-            // Background navigation cannot replace a draft for another pane.
-            Refresh(activeStatus,!ownsAddress||completed.action==Action::Refresh);
+            // A newer address edit may begin while this navigation is pending.
+            Refresh(activeStatus,true);
             reportSearchTargetNotShown();
             // Navigation refresh is asynchronous and can replace the
             // file-operation warning. Reassert it after presenting the

@@ -26,7 +26,7 @@ class G01RecoveredStatusContract(unittest.TestCase):
 
         segment = native_result()
         active = segment.split("if(ownsAddress){", 1)[1].split(
-            "Refresh(activeStatus,!ownsAddress||completed.action==Action::Refresh);", 1
+            "Refresh(activeStatus,true);", 1
         )[0]
         self.assertIn("activeStatus=completed.recovered?", active)
         self.assertIn('L"일시적인 오류 후 재시도하여 폴더를 불러왔습니다."', active)
@@ -42,7 +42,7 @@ class G01RecoveredStatusContract(unittest.TestCase):
         guard = segment.index("if(ownsAddress){",owner)
         write = segment.index("activeStatus=completed.recovered?",guard)
         refresh = segment.index(
-            "Refresh(activeStatus,!ownsAddress||completed.action==Action::Refresh);",write)
+            "Refresh(activeStatus,true);",write)
         self.assertLess(initial,owner)
         self.assertLess(owner,guard)
         self.assertLess(guard,write)
