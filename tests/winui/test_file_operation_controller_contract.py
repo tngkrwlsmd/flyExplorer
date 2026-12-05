@@ -112,12 +112,6 @@ class FileOperationContracts(unittest.TestCase):
         core = read("src/base/shell_transfer_core.cpp")
         fixture = read("tests/winui/m22/m22_transfer_fixture.cpp")
         wrapper = read("tests/winui/m22/test_native.py")
-        self.assertIn("bool stageEligible(Request const& task)", core)
-        self.assertIn("task.kind!=Kind::Copy", core)
-        self.assertIn("task.collision!=Collision::Reject", core)
-        self.assertIn("FILE_ATTRIBUTE_REPARSE_POINT", core)
-        self.assertIn("::GetDriveTypeW(sourceRoot.c_str())!=DRIVE_FIXED", core)
-        self.assertIn("::GetDriveTypeW(destRoot.c_str())!=DRIVE_FIXED", core)
         self.assertIn("COPY_FILE_FAIL_IF_EXISTS", core)
         self.assertNotIn("::MoveFileExW(stage.c_str()", core)
         self.assertIn("else if(copied)publishError=publishOwnedStage(", core)
@@ -135,7 +129,7 @@ class FileOperationContracts(unittest.TestCase):
         self.assertIn("bool inspectStageFile(", header)
         self.assertIn("bool sameStageFile(", header)
         probe = core[core.index("bool sameStageFile("):
-                     core.index("Report validate(Request")]
+                     core.index("Report validateTransfer(")]
         for token in ("FILE_FLAG_OPEN_REPARSE_POINT", "readStageIdentity(handle.value,identity)",
                       "safeFilesystemFolder(path.parent_path(),Kind::Copy)"):
             self.assertIn(token, probe)
@@ -187,7 +181,7 @@ class FileOperationContracts(unittest.TestCase):
 
     def test_staged_publish_uses_the_copied_file_and_original_parent(self):
         core = read("src/base/shell_transfer_core.cpp")
-        publish = core[core.index("DWORD publishOwnedStage("):core.index("bool stageEligible(")]
+        publish = core[core.index("DWORD publishOwnedStage("):core.index("Report copyStagedFiles(")]
         rename = publish.index("rename(item.value,&io,info,")
         for check in ("if(!copy.capturedStage)", "sameStageFile(copy.stageIdentity,observed)",
                       "observed.volumeSerial!=parentId.VolumeSerialNumber",
@@ -218,6 +212,24 @@ class FileOperationContracts(unittest.TestCase):
                         progress.index("return PROGRESS_STOP;"))
         self.assertLess(copy.index("else if(callback.sourceMismatch)publishError=ERROR_FILE_INVALID"),
                         copy.index("else if(copied)publishError=publishOwnedStage("))
+
+    def test_staged_copy_uses_the_validated_source_types(self):
+        core = read("src/base/shell_transfer_core.cpp")
+        validate = core[core.index("Report validateTransfer("):core.index("Report validate(Request")]
+        checked = validate.index("const DWORD attrs=::GetFileAttributesW(item.c_str())")
+        use_stage = validate.index("useStagedCopy=report.error==ERROR_SUCCESS")
+        self.assertLess(checked, validate.index("containsDirectory|=isDirectory;"))
+        self.assertLess(validate.index("containsDirectory|=isDirectory;"), use_stage)
+        for condition in ("request.kind==Kind::Copy", "request.collision==Collision::Reject",
+                          "!containsDirectory", "sourceDrive==DRIVE_FIXED", "destinationDrive==DRIVE_FIXED"):
+            self.assertIn(condition, validate[use_stage:])
+        execute_start = core.index("Report execute(Request")
+        shell_start = core.index("if(task.sourceMode==SourceMode::ShellProvider){", execute_start)
+        execute = core[execute_start:shell_start]
+        self.assertIn("Report report=validateTransfer(task,useStagedCopy)", execute)
+        self.assertIn("if(useStagedCopy){", execute)
+        self.assertIn("return report;", execute.split("copyStagedFiles(", 1)[1])
+        self.assertNotIn("GetFileAttributesW", execute)
 
     def test_partial_failure_notice_survives_navigation_refresh(self):
         ui = read("app/winui/MainWindow.xaml.cpp")
@@ -341,8 +353,8 @@ class FileOperationContracts(unittest.TestCase):
             "transferDriveRoot(",
             'value.rfind(L"\\\\\\\\?\\\\",0)==0',
             'value.rfind(L"\\\\\\\\.\\\\",0)==0',
-            "safeFilesystemFolder(parent,request.kind)",
-            "safeFilesystemFolder(dest,request.kind)",
+            "safeFilesystemFolder(parent,request.kind,&sourceDrive)",
+            "safeFilesystemFolder(dest,request.kind,&destinationDrive)",
             "validateProviderCopy(",
             "ILIsParent(parent,child,TRUE)",
             "sourceParentPidl",

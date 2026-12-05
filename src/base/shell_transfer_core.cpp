@@ -99,11 +99,12 @@ bool readStageIdentity(HANDLE handle,StageFileIdentity& identity) noexcept {
         readFileIdentity(handle,identity);
 }
 
-bool safeFilesystemFolder(fs::path const& folder,Kind kind) {
+bool safeFilesystemFolder(fs::path const& folder,Kind kind,UINT* driveType=nullptr) {
  if(!folder.is_absolute()||!folder.has_root_directory())return false;
  std::wstring root;
- if(!transferDriveRoot(folder.native(),root)||
-    !supportsDriveType(kind,::GetDriveTypeW(root.c_str())))return false;
+ if(!transferDriveRoot(folder.native(),root))return false;
+ const UINT type=::GetDriveTypeW(root.c_str());
+ if(!supportsDriveType(kind,type))return false;
  // Reject junctions/symlinks in EVERY existing path component, not only
  // the leaf; this also avoids accepting direct virtual Shell parsing names.
  fs::path part=folder.root_path();
@@ -114,9 +115,11 @@ bool safeFilesystemFolder(fs::path const& folder,Kind kind) {
   if(attributes==INVALID_FILE_ATTRIBUTES||
      (attributes&FILE_ATTRIBUTE_REPARSE_POINT))return false;
  }
- DWORD attrs=::GetFileAttributesW(folder.c_str());
- return attrs!=INVALID_FILE_ATTRIBUTES&&(attrs&FILE_ATTRIBUTE_DIRECTORY)&&
-        !(attrs&FILE_ATTRIBUTE_REPARSE_POINT);
+ const DWORD attrs=::GetFileAttributesW(folder.c_str());
+ if(attrs==INVALID_FILE_ATTRIBUTES||!(attrs&FILE_ATTRIBUTE_DIRECTORY)||
+    (attrs&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+ if(driveType)*driveType=type;
+ return true;
 }
 bool validPidlBlob(std::vector<unsigned char> const& bytes) noexcept{
  if(bytes.size()<sizeof(USHORT)||bytes.size()>kMaxProviderPidlBytes)return false;
@@ -248,7 +251,9 @@ bool inspectStageFile(std::wstring const& exactPath,
  }catch(...){identity={};return false;}
 }
 
-Report validate(Request const& request) noexcept {
+namespace {
+Report validateTransfer(Request const& request,bool& useStagedCopy) noexcept {
+ useStagedCopy=false;
  Report report{};
  try {
   if(request.sources.empty()||request.sources.size()>kMaxItems||
@@ -326,19 +331,22 @@ Report validate(Request const& request) noexcept {
    report.error=ERROR_CANCELLED;return report;
   }
   const auto parent=fs::path(request.sourceParent).lexically_normal();
-  if(!safeFilesystemFolder(parent,request.kind)){
+  UINT sourceDrive=DRIVE_UNKNOWN;
+  if(!safeFilesystemFolder(parent,request.kind,&sourceDrive)){
    report.error=ERROR_INVALID_NAME;return report;
   }
   fs::path dest{};
+  UINT destinationDrive=DRIVE_UNKNOWN;
   if(request.kind!=Kind::Recycle&&
      request.destinationMode==DestinationMode::Filesystem) {
    dest=fs::path(request.destination).lexically_normal();
-   if(!safeFilesystemFolder(dest,request.kind)){
+   if(!safeFilesystemFolder(dest,request.kind,&destinationDrive)){
     report.error=ERROR_INVALID_NAME;return report;
    }
   }
   std::vector<std::wstring> seen;
   std::size_t sourcePathUnits=0;
+  bool containsDirectory=false;
   for(auto const& source:request.sources){
    if(source.empty()||source.size()>32000||
       sourcePathUnits>kMaxSourcePathUnits-source.size()-1){
@@ -357,6 +365,8 @@ Report validate(Request const& request) noexcept {
    if(attrs&FILE_ATTRIBUTE_REPARSE_POINT){
     report.error=ERROR_NOT_SUPPORTED;return report;
    }
+   const bool isDirectory=(attrs&FILE_ATTRIBUTE_DIRECTORY)!=0;
+   containsDirectory|=isDirectory;
    const auto normalized=item.native();
    if(std::any_of(seen.begin(),seen.end(),[&](auto const& x){
       return ::CompareStringOrdinal(
@@ -371,7 +381,7 @@ Report validate(Request const& request) noexcept {
     report.error=ERROR_INVALID_PARAMETER;return report;
    }
    if(request.destinationMode==DestinationMode::Filesystem&&
-      (attrs&FILE_ATTRIBUTE_DIRECTORY)&&descendant(item,dest)){
+      isDirectory&&descendant(item,dest)){
     report.error=ERROR_INVALID_PARAMETER;return report;
    }
    if(request.destinationMode==DestinationMode::Filesystem){
@@ -384,8 +394,19 @@ Report validate(Request const& request) noexcept {
   report.error=report.collisions.size()&&
                request.collision==Collision::Reject?
                ERROR_ALREADY_EXISTS:ERROR_SUCCESS;
+  // Choose the route from the files that passed preflight. A later path
+  // change must fail the staged source checks instead of switching to Shell copy.
+  useStagedCopy=report.error==ERROR_SUCCESS&&request.kind==Kind::Copy&&
+                request.collision==Collision::Reject&&!containsDirectory&&
+                sourceDrive==DRIVE_FIXED&&destinationDrive==DRIVE_FIXED;
  }catch(...){report.error=ERROR_INVALID_PARAMETER;}
  return report;
+}
+} // namespace
+
+Report validate(Request const& request) noexcept {
+ bool useStagedCopy=false;
+ return validateTransfer(request,useStagedCopy);
 }
 
 namespace {
@@ -649,25 +670,6 @@ DWORD publishOwnedStage(fs::path const& stage,std::wstring const& leaf,
  const auto error=translate?translate(status!=0?status:io.Status):ERROR_GEN_FAILURE;
  return error!=ERROR_SUCCESS?error:ERROR_GEN_FAILURE;
 }
-bool stageEligible(Request const& task) noexcept{
- if(task.kind!=Kind::Copy||task.collision!=Collision::Reject||
-    task.sourceMode!=SourceMode::Filesystem||
-    task.destinationMode!=DestinationMode::Filesystem)return false;
- try{
-  std::wstring sourceRoot,destRoot;
-  if(!transferDriveRoot(task.sourceParent,sourceRoot)||
-     !transferDriveRoot(task.destination,destRoot)||
-     ::GetDriveTypeW(sourceRoot.c_str())!=DRIVE_FIXED||
-     ::GetDriveTypeW(destRoot.c_str())!=DRIVE_FIXED)return false;
-  for(auto const& path:task.sources){
-   const auto attrs=::GetFileAttributesW(path.c_str());
-   if(attrs==INVALID_FILE_ATTRIBUTES||
-      (attrs&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))
-    return false;
-  }
-  return true;
- }catch(...){return false;}
-}
 Report copyStagedFiles(Request const& task,Progress& progress,
                        Report report) noexcept{
  try{
@@ -750,13 +752,14 @@ Report copyStagedFiles(Request const& task,Progress& progress,
 } // namespace
 
 Report execute(Request const& task,Progress& progress) noexcept{
- Report report=validate(task);
+ bool useStagedCopy=false;
+ Report report=validateTransfer(task,useStagedCopy);
  if(report.error!=ERROR_SUCCESS)return report;
  if(canceled(progress)){report.error=ERROR_CANCELLED;report.aborted=true;return report;}
  const HRESULT initialized=::CoInitializeEx(nullptr,
           COINIT_APARTMENTTHREADED|COINIT_DISABLE_OLE1DDE);
  if(FAILED(initialized)){report.error=code(initialized);return report;}
- if(stageEligible(task)){
+ if(useStagedCopy){
   report=copyStagedFiles(task,progress,std::move(report));
   ::CoUninitialize();
   return report;
