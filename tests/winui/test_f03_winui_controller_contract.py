@@ -98,6 +98,70 @@ class F03WinUIControllerContract(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.count("PASS "), 7, result.stdout)
 
+    def test_first_workspace_id_zero_can_start_preview(self):
+        compiler=shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        start=CONTROLLER.index("bool PreviewController::start(")
+        gate=CONTROLLER[start:CONTROLLER.index("\n    cancel();",start)]
+        workspace=(APP/"window_workspace_controller.cpp").read_text(encoding="utf-8")
+        self.assertIn("states_.emplace_back(0);",workspace)
+        self.assertIn(".window=state.identity,",ROUTER)
+        fixture=r"""
+#include <string>
+#include "file_preview_request_gate.h"
+namespace previewpolicy {
+bool canonicalLocalPath(std::wstring const& s){return s==L"C:/owned/file.txt";}
+}
+struct PreviewController {
+    struct Request {
+        int side=0;
+        fxfile::previewgate::Key key;
+        std::wstring filePath;
+    };
+    using Post=bool;
+    using Done=bool;
+    struct Closing {bool load()const{return value;} bool value=false;} closing_;
+    unsigned cancellations=0;
+    void cancel(){++cancellations;}
+    bool start(Request,Post,Done);
+};
+"""+gate+r"""
+    return true; // Stop at the worker admission boundary.
+}
+int main(){
+    const std::wstring path=L"C:/owned/file.txt";
+    PreviewController ctrl;
+    PreviewController::Request initial{0,{0,1,7,7,path},path};
+    auto request=initial;
+    bool failed=!ctrl.start(request,true,true);
+    request.key.window=19;
+    failed|=!ctrl.start(request,true,true);
+    for(int i=0;i<7;++i){
+        request=initial;
+        if(i==0)request.key.pane=0;
+        if(i==1)request.key.tab=0;
+        if(i==2)request.key.generation=0;
+        if(i==3)request.side=-1;
+        if(i==4)request.key.selectedIdentity=L"C:/owned/other.txt";
+        if(i==5)request.filePath=request.key.selectedIdentity=L"relative.txt";
+        if(i==6)ctrl.closing_.value=true;
+        failed|=ctrl.start(request,true,true);
+    }
+    return failed?1:0;
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="fly-preview-first-tab-") as tmp:
+            unit=Path(tmp)/"probe.cpp"
+            exe=Path(tmp)/"probe.exe"
+            unit.write_text(fixture,encoding="utf-8")
+            build=subprocess.run([compiler,"-std=c++20","-Wall","-Wextra","-Werror",
+                "-I",str(ROOT/"src/base"),str(unit),"-o",str(exe)],
+                text=True,capture_output=True,timeout=45)
+            self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+            run=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
+            self.assertEqual(run.returncode,0,"valid window identity 0 was rejected or another guard failed")
+
     def test_preview_owner_is_stable_when_an_earlier_tab_closes(self):
         compiler=shutil.which("g++")
         if not compiler:

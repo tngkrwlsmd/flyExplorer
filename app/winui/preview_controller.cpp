@@ -7,8 +7,10 @@
 
 namespace fxfile::previewctrl {
 bool PreviewController::start(Request request,Post post,Done done) {
+    // The initial WindowTab has identity 0. The pane, route and request
+    // generation still need to be set before admitting a worker.
     if(closing_.load()||!post||!done||request.side<0||request.side>1||
-       request.key.window==0||request.key.pane==0||
+       request.key.pane==0||
        request.key.tab==0||request.key.generation==0||
        request.filePath!=request.key.selectedIdentity||
        !previewpolicy::canonicalLocalPath(request.filePath)){
