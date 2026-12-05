@@ -35,7 +35,27 @@ class BookmarkContracts(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),25,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),26,result.stdout)
+
+    def test_private_store_rejects_stale_writes_through_actual_save_method(self):
+        compiler = shutil.which("g++")
+        if not compiler:
+            self.skipTest("host C++ compiler unavailable")
+        code = read(BASE / "bookmark_store.cpp")
+        code = code[code.index("bool Store::load() noexcept"):
+                    code.index("ImportResult Store::importLegacy")]
+        fixture = Path(__file__).with_name("native_bookmark_store_conflict.cpp")
+        with tempfile.TemporaryDirectory(prefix="fly-bookmark-conflict-") as tmp:
+            root = Path(tmp)
+            (root / "bookmark-store-conflict.inc").write_text(code, encoding="utf-8")
+            exe = root / "probe"
+            build = subprocess.run([compiler, "-std=c++17", "-I", str(BASE), "-I", str(root),
+                                    str(fixture), "-o", str(exe)], capture_output=True,
+                                   text=True, timeout=45)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.count("PASS "), 13, result.stdout)
 
     def test_native_store_is_built_into_product(self):
         project = read(APP / "flyExplorer.project-template.xml")

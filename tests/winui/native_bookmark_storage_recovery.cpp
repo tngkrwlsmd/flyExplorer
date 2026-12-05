@@ -31,8 +31,10 @@ struct Store {
   live=disk->saved;
   return true;
  }
+ bool conflict=false;
+ bool lastSaveConflicted()const{return conflict;}
  bool save(){
-  if(!disk->readable||disk->failSave)return false;
+  if(!disk->readable||disk->failSave||conflict)return false;
   disk->saved=live;
   ++disk->writes;
   return true;
@@ -233,6 +235,24 @@ int main(){
       ui.disk.saved==std::vector<std::wstring>{L"A",L"B"}&&ui.mBookmarks.live==ui.disk.saved;
   }
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';fails+=!ok;
+ }
+ {
+  MainWindow ui;
+  ui.disk.readable=true;
+  ui.disk.saved={L"A",L"B"};
+  ui.InitializeBookmarks();
+  ui.disk.saved={L"A",L"C"};
+  ui.mBookmarks.conflict=true;
+  ui.OnDeleteBookmark({},0);
+  const bool blocked=!ui.mBookmarkStoreLoaded&&ui.disk.writes==0&&
+      ui.disk.saved==std::vector<std::wstring>{L"A",L"C"}&&
+      ui.status.value.find(L"북마크가 변경")!=std::wstring::npos;
+  ui.OnDeleteBookmark({},0);
+  const bool reloaded=ui.mBookmarkStoreLoaded&&ui.disk.writes==0&&
+      ui.mBookmarks.live==std::vector<std::wstring>{L"A",L"C"};
+  const bool ok=blocked&&reloaded;
+  std::cout<<(ok?"PASS ":"FAIL ")<<"stale window restores fresh rows without automatically retrying delete"<<'\n';
+  fails+=!ok;
  }
  return fails?1:0;
 }

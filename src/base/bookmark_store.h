@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -8,6 +9,9 @@ namespace fxfile::bookmarks {
 struct Item {
     std::wstring name;
     std::wstring path;
+    bool operator==(Item const& other) const noexcept {
+        return name == other.name && path == other.path;
+    }
 };
 
 enum class MutationResult {
@@ -33,7 +37,8 @@ public:
     std::vector<Item> const& items() const noexcept { return mItems; }
 
     bool load() noexcept;
-    bool save() const noexcept;
+    bool save() noexcept;
+    bool lastSaveConflicted() const noexcept { return mSaveConflicted; }
     bool loadFrom(std::wstring const& path) noexcept;
     bool saveTo(std::wstring const& path) const noexcept;
 
@@ -46,6 +51,9 @@ public:
 
 private:
     std::vector<Item> mItems;
+    std::optional<std::vector<Item>> mPersistedItems;
+    bool mProfileExists=false;
+    bool mSaveConflicted=false;
 };
 
 } // namespace fxfile::bookmarks

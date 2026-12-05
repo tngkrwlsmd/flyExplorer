@@ -202,7 +202,13 @@ void MainWindow::OnAddBookmark(
         return;
     }
     if (!mBookmarks.save()) {
+        const bool conflict = mBookmarks.lastSaveConflicted();
         mBookmarks = std::move(backup);
+        if (conflict) {
+            mBookmarkStoreLoaded = false;
+            StatusText().Text(L"다른 창에서 북마크가 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
         StatusText().Text(L"북마크 파일을 안전하게 저장하지 못했습니다.");
         return;
     }
@@ -288,7 +294,13 @@ void MainWindow::OnRenameBookmark(
         return;
     }
     if (!mBookmarks.save()) {
+        const bool conflict = mBookmarks.lastSaveConflicted();
         mBookmarks = std::move(backup);
+        if (conflict) {
+            mBookmarkStoreLoaded = false;
+            StatusText().Text(L"다른 창에서 북마크가 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
         StatusText().Text(L"북마크 이름 변경을 저장하지 못했습니다.");
         return;
     }
@@ -314,7 +326,13 @@ void MainWindow::OnDeleteBookmark(
         return;
     }
     if (!mBookmarks.save()) {
+        const bool conflict = mBookmarks.lastSaveConflicted();
         mBookmarks = std::move(backup);
+        if (conflict) {
+            mBookmarkStoreLoaded = false;
+            StatusText().Text(L"다른 창에서 북마크가 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
         StatusText().Text(L"북마크 삭제를 저장하지 못했습니다.");
         return;
     }
@@ -345,7 +363,13 @@ void MainWindow::OnImportBookmarks(
         return;
     }
     if (imported.added && !mBookmarks.save()) {
+        const bool conflict = mBookmarks.lastSaveConflicted();
         mBookmarks = std::move(backup);
+        if (conflict) {
+            mBookmarkStoreLoaded = false;
+            StatusText().Text(L"다른 창에서 북마크가 변경되었습니다. 다시 불러온 뒤 대상을 확인하세요.");
+            return;
+        }
         StatusText().Text(L"가져온 북마크를 안전하게 저장하지 못했습니다.");
         return;
     }
