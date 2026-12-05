@@ -2335,7 +2335,8 @@ namespace winrt::FlyExplorer::implementation
             // result must not replace the left pane's real failure with a
             // misleading global "folder loaded" message (G01 evidence).
             hstring activeStatus=StatusText().Text();
-            if(completed.side==ActiveWindowTab().model.activePane){
+            const bool ownsAddress=completed.side==ActiveWindowTab().model.activePane;
+            if(ownsAddress){
                 // Recovery is shared by a bounded timeout retry and the
                 // G01 broken-pipe retry: do not describe both as a delay.
                 activeStatus=completed.recovered?
@@ -2344,7 +2345,8 @@ namespace winrt::FlyExplorer::implementation
                     L"폴더 변경 알림을 반영했습니다.":
                     L"폴더를 불러왔습니다.";
             }
-            Refresh(activeStatus,completed.action==Action::Refresh);
+            // Background navigation cannot replace a draft for another pane.
+            Refresh(activeStatus,!ownsAddress||completed.action==Action::Refresh);
             reportSearchTargetNotShown();
             // Navigation refresh is asynchronous and can replace the
             // file-operation warning. Reassert it after presenting the
@@ -4476,8 +4478,8 @@ namespace winrt::FlyExplorer::implementation
         auto& nav=Current();
         const auto address=nav.snapshot().parsingName;
         auto editor=AddressBox();
-        // An accepted Refresh retains its original Shell folder. Rebuilding
-        // the list must not publish that committed address over a live draft.
+        // Same-folder refresh and background navigation rebuild lists
+        // without superseding an address edit in the active pane.
         const bool keepDraft=preserveAddressDraft&&editor.Opacity()>0.5&&
             (editor.FocusState()!=FocusState::Unfocused||
              (AddressSuggestionPanel().Visibility()==Visibility::Visible&&

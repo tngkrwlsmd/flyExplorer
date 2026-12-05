@@ -115,14 +115,19 @@ int main(){
         with tempfile.TemporaryDirectory(prefix="fly-watch-address-") as tmp:
             root=Path(tmp)
             (root/"watch-address.inc").write_text(body[start:end],encoding="utf-8")
+            complete=source.split("void MainWindow::OnNativeResult(",1)[1].split(
+                "void MainWindow::OnNativeChange(",1)[0]
+            review=complete.index("            hstring activeStatus=StatusText().Text();")
+            end_complete=complete.index("            reportSearchTargetNotShown();",review)
+            (root/"watch-complete-address.inc").write_text(
+                complete[review:end_complete],encoding="utf-8")
             exe=root/"probe.exe"
             built=subprocess.run([compiler,"-std=c++20","-I",str(root),str(fixture),"-o",str(exe)],
                                  capture_output=True,text=True,timeout=45)
             self.assertEqual(built.returncode,0,built.stdout+built.stderr)
             ran=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
-            self.assertEqual(ran.stdout.count("PASS "),7)
-        self.assertIn("Refresh(activeStatus,completed.action==Action::Refresh);",source)
+            self.assertEqual(ran.stdout.count("PASS "),13)
         history=(ROOT/"src/base/shell_navigation_core.cpp").read_text(encoding="utf-8")
         refresh=history.split("if(action==HistoryAction::Refresh) {",1)[1].split(
             "if(action==HistoryAction::Back)",1)[0]

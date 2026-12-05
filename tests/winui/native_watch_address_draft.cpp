@@ -37,6 +37,16 @@ struct Input {
  bool AddressSuggestionsMatchEdit() const{return matches;}
  hstring FriendlyAddress(hstring const& address) const{return L"display:"+address;}
  void UpdateBreadcrumb(hstring const& address){breadcrumb=address;}
+ enum class Action {Open, Refresh};
+ struct Completion {int side; Action action; bool recovered=false;};
+ struct Workspace {struct Model {int activePane=0;} model;} window;
+ struct Status { hstring value=L"marker"; hstring Text() const{return value;} } status;
+ Workspace& ActiveWindowTab(){return window;}
+ Status& StatusText(){return status;}
+ void Refresh(hstring const& next,bool preserve){status.value=next;render(preserve);}
+ void complete(Completion completed){
+#include "watch-complete-address.inc"
+ }
  void render([[maybe_unused]] bool preserveAddressDraft){
   struct Nav {
    struct Snapshot {hstring parsingName=L"C:/test";};
@@ -61,5 +71,24 @@ int main(){
   failures+=!ok;
   std::cout<<(ok?"PASS ":"FAIL ")<<k<<'\n';
  }
+ auto completion=[&](const char* name,int active,int side,Input::Action action,
+                       bool editorActive,bool preserve) {
+  Input ui;
+  ui.window.model.activePane=active;
+  if(editorActive)ui.editor.focus=FocusState::Keyboard;
+  ui.complete({side,action});
+  const bool ok=ui.breadcrumb==L"C:/test"&&ui.editor.writes==(preserve?0:1)&&
+    ui.editor.value==(preserve?L"unfinished":L"display:C:/test")&&
+    (ui.status.value==L"marker")== (active!=side);
+  std::cout<<(ok?"PASS ":"FAIL ")<<name<<'\n';
+  failures+=!ok;
+ };
+ using Action=Input::Action;
+ completion("left foreground draft and right open",0,1,Action::Open,true,true);
+ completion("right foreground draft and left open",1,0,Action::Open,true,true);
+ completion("background refresh while editing",0,1,Action::Refresh,true,true);
+ completion("foreground open resets previous draft",0,0,Action::Open,true,false);
+ completion("foreground refresh preserves active draft",0,0,Action::Refresh,true,true);
+ completion("background open without address edit",0,1,Action::Open,false,false);
  return failures?1:0;
 }

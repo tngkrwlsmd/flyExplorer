@@ -987,7 +987,7 @@ class SearchLocatePresentationContract(unittest.TestCase):
         self.assertIn("폴더 목록에서 검색 결과를 표시할 수 없습니다.",notice)
         self.assertNotIn("GetFileAttributes",notice)
         self.assertEqual(result.count("reportSearchTargetNotShown();"),2)
-        self.assertIn("Refresh(activeStatus,completed.action==Action::Refresh);\n            reportSearchTargetNotShown();",result)
+        self.assertRegex(result,r"Refresh\(activeStatus,[^;]+\);\s+reportSearchTargetNotShown\(\);")
 
 
 
