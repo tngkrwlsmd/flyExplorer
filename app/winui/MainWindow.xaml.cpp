@@ -3236,9 +3236,10 @@ namespace winrt::FlyExplorer::implementation
             return;
         }
         if(hasForward){
+            const auto previousVisibleCount=state.visibleCount;
             state.visibleCount+=160;
             if(!QueueNextFolderPage(side,state.indexToComplete))
-                state.visibleCount=available;
+                state.visibleCount=previousVisibleCount;
         }
     }
     void MainWindow::OnLoadPreviousFiles(

@@ -97,6 +97,14 @@ int main() {
     resident.submitted=false;
     resident.OnLoadMoreFiles(left,{});
     check(resident.window.fileLists[0].visibleCount==320 && resident.reads==2,"resident_rejected_submit_rolls_back");
+    MainWindow fewerVisibleMatches;
+    auto& reduced=fewerVisibleMatches.window.fileLists[0];
+    reduced.visibleCount=320;
+    reduced.displayableCount=23; // Hidden files reduced the matches, not the requested window.
+    fewerVisibleMatches.submitted=false;
+    fewerVisibleMatches.OnLoadMoreFiles(left,{});
+    check(reduced.visibleCount==320 && fewerVisibleMatches.reads==1,
+          "rejected_hidden_page_retains_previous_display_budget");
     MainWindow unmatched;
     unmatched.window.fileLists[0].indexedNameProjection=true;
     unmatched.window.model.panes[0].tabs[0].frontier=499;

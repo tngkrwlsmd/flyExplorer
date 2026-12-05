@@ -191,7 +191,7 @@ int main(){
             self.assertEqual(result.returncode,0,result.stderr)
             result=subprocess.run([str(exe)],text=True,capture_output=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-            self.assertEqual(result.stdout.count("PASS "),12,result.stdout)
+            self.assertEqual(result.stdout.count("PASS "),13,result.stdout)
 
     def test_group_control_is_opt_in_and_routes_through_active_pane(self):
         root=ET.fromstring(XAML)
