@@ -56,6 +56,14 @@ namespace winrt{
 }
 hstring box_value(hstring const& tag){return tag;}
 enum class FocusState {Unfocused,Keyboard,Pointer,Programmatic};
+// This fixture exercises group-title focus, not address edits. The
+// separate folder-refresh presentation contract exercises open drafts.
+enum class Visibility {Visible,Collapsed};
+struct AddressEditor {double Opacity() const {return 0.0;}};
+struct AddressDisplay {auto Visibility() const -> ::Visibility {return ::Visibility::Visible;}};
+AddressEditor AddressBox(){return {};}
+AddressDisplay AddressDisplayButton(){return {};}
+
 struct Box {
  hstring data;
  explicit operator bool()const{return !data.empty();}
