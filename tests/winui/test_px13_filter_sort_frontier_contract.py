@@ -46,7 +46,7 @@ class FilterSortFrontier(unittest.TestCase):
         self.assertLess(changed.index("if(state.filenameFilter==text)return;"),
                         changed.index("state.filenameFilter=std::move(text);"))
 
-    def test_filter_changes_only_publish_shared_status_for_the_active_pane(self):
+    def test_filter_changes_preserve_projection_and_pane_status(self):
         compiler=shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
@@ -80,7 +80,8 @@ struct Tab {
         std::wstring filenameFilter;
         unsigned visibleCount=5;
         int sortMode=0;
-        bool indexedNameSort=false,indexedNameProjection=false,indexToComplete=false,streamToComplete=false;
+        bool indexedNameSort=false,indexedMetadataSort=false,indexedNameProjection=false;
+        bool indexToComplete=false,streamToComplete=false;
     } fileLists[2];
 };
 struct MainWindow {
@@ -116,6 +117,24 @@ int main(){
     incomplete.tab.model.panes[1].tabs[0].data.resident=100;
     incomplete.OnNameFilterChanged(right,{});
     if(incomplete.status||incomplete.pages!=1)return 4;
+    const IInspectable clear{{true,L"LeftNameFilterBox",L""}};
+    for(int operation=0;operation<5;++operation){
+        MainWindow win;
+        auto& state=win.tab.fileLists[0];
+        auto& snapshot=win.tab.model.panes[0].tabs[0].data;
+        state.filenameFilter=L"*.txt";
+        state.indexedNameProjection=true;
+        state.sortMode=operation==1?1:4;
+        state.indexedNameSort=operation==1;
+        state.indexedMetadataSort=operation!=1&&operation!=2;
+        if(operation==3)snapshot.resident=100;
+        if(operation==4)snapshot.nextOffset=snapshot.resident=90;
+        win.OnNameFilterChanged(clear,{});
+        const bool expected=operation!=2&&operation!=4;
+        if(state.indexedNameProjection!=expected)return 10+operation;
+        if(state.indexToComplete!=(operation==3)||win.pages!=(operation==3))return 20+operation;
+        if(win.renders!=1||!state.filenameFilter.empty())return 30+operation;
+    }
     return 0;
 }
 """

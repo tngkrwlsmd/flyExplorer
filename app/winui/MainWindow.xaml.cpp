@@ -3093,7 +3093,7 @@ namespace winrt::FlyExplorer::implementation
                 snapshot.truncated;
         }else if(state.filenameFilter.empty()){
             state.indexedNameProjection=
-                beyondComplete&&state.indexedNameSort;
+                beyondComplete&&(state.indexedNameSort||state.indexedMetadataSort);
             state.indexToComplete=state.indexedNameProjection&&
                 (snapshot.residentEndOffset()<snapshot.nextOffset||
                  snapshot.truncated);
