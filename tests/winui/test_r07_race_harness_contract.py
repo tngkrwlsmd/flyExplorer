@@ -29,9 +29,18 @@ class R07RaceHarnessContract(unittest.TestCase):
         self.assertIn("info->RootDirectory=parent.h;",restore)
         self.assertEqual(1,restore.count("status=native(item.h,&io,info,"))
         for path in ("app/winui/m22_transfers.cpp",
-                     "app/winui/file_operation_controller.cpp",
+                     "app/winui/MainWindow.xaml.cpp",
                      "app/winui/m21_commands.cpp"):
             self.assertNotIn("restoreRenameNoReplace(",read(path))
+        controller=read("app/winui/file_operation_controller.cpp")
+        owner=controller.split("FileOperationController::executeTakenRenameRestoreOnState(",1)[1].split(
+            "FileOperationController::executeTakenRenameRestore(",1)[0]
+        call="fxfile::filecommand::restoreRenameNoReplace("
+        self.assertEqual(controller.count("restoreRenameNoReplace("),1)
+        for check in ("sameContext(expected.context,liveContext)",
+                      "shared->pendingRestoreCheck.reset();",
+                      "shared->busy=true;"):
+            self.assertLess(owner.index(check),owner.index(call))
         self.assertNotIn("FLY_R07_RESTORE_RACE_NATIVE_TEST",
                          read("app/winui/flyExplorer.project-template.xml"))
 

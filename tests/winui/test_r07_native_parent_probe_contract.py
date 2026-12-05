@@ -48,8 +48,14 @@ class R07NativeParentProbeContract(unittest.TestCase):
         self.assertNotIn('chk(', probe)
         self.assertIn('M21_NATIVE_SUMMARY 79 passed, 0 failed.', wrapper)
         self.assertIn('"M21_DIAG_R07_NT"', wrapper)
-        self.assertNotIn("NtSetInformationFile", read("src/base/file_command_core.cpp"))
-        self.assertNotIn("NtSetInformationFile", read("app/winui/file_operation_controller.cpp"))
+        # The private restore now uses the same native API. The diagnostic
+        # names and result marker still belong to the owned fixture only.
+        for path in ("src/base/file_command_core.cpp",
+                     "app/winui/file_operation_controller.cpp"):
+            with self.subTest(path=path):
+                source = read(path)
+                self.assertNotIn("M21_DIAG_R07_NT", source)
+                self.assertNotIn("r07-nt-probe-", source)
 
 
 if __name__ == "__main__":

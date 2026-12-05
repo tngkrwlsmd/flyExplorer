@@ -43,6 +43,11 @@ FILE_OPEN_ACTIVITY_CONTRACTS = [
     "tests/winui/test_home_overview_contract.py",
 ]
 
+R07_RESTORE_CONTRACTS = [
+    path.relative_to(ROOT).as_posix()
+    for path in sorted(TESTS.glob("test_r07_*_contract.py"))
+]
+
 PRODUCT_SUITES = {
     "core": [
         *FILE_OPEN_ACTIVITY_CONTRACTS,
@@ -62,6 +67,7 @@ PRODUCT_SUITES = {
     "shell": [
         "tests/winui/helper/test_contract.py",
         "tests/winui/helper/test_winui_integration_contract.py",
+        "tests/winui/test_directory_watch_refresh_contract.py",
         "tests/winui/test_external_context_contract.py",
         "tests/winui/test_file_detail_controller_contract.py",
         "tests/winui/test_f03_preview_policy_contract.py",
@@ -88,6 +94,7 @@ PRODUCT_SUITES = {
     ],
     "file-operations": [
         *FILE_OPEN_ACTIVITY_CONTRACTS,
+        *R07_RESTORE_CONTRACTS,
         "tests/winui/test_file_operation_controller_contract.py",
         "tests/winui/test_transfer_confirmation_identity_contract.py",
         "tests/winui/test_shell_explorer_delegate_contract.py",

@@ -19,16 +19,17 @@ class R07WinUiDispatchContract(unittest.TestCase):
     def test_background_enqueue_does_not_resolve_window(self):
         cpp=read("app/winui/m21_commands.cpp")
         body=cpp.split("fxfile::previewops::FileOperationController::Post MainWindow::FileOperationUiPost()",1)[1].split(
-            "void MainWindow::OnCreateFolder(",1)[0]
+            "fxfile::previewops::FileOperationController::RestoreCallback MainWindow::FileOperationRestoreCallback(",1)[0]
         self.assertIn("auto dispatch=DispatcherQueue();",body)
         self.assertIn("auto weak=get_weak();",body)
-        self.assertIn("return [dispatch,weak]",body)
-        self.assertIn("dispatch.TryEnqueue(",body)
-        enqueue=body.index("dispatch.TryEnqueue(")
-        weak_resolution=body.index("weak.get()")
-        self.assertLess(enqueue,weak_resolution)
-        self.assertIn("if(!ui->mClosing)task();",body)
-        self.assertIn("catch(...){return false;}",body)
+        owned,release=body.split("#else",1)
+        self.assertIn("#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)",owned)
+        for branch in (owned,release):
+            self.assertLess(branch.index("dispatch.TryEnqueue("),branch.index("weak.get()"))
+            self.assertLess(branch.index("weak.get()"),branch.index("if(!ui->mClosing)"))
+        self.assertIn("return [dispatch,weak]",release)
+        self.assertIn("if(!ui->mClosing)task();",release)
+        self.assertIn("catch(...){return false;}",release)
         self.assertNotIn("get_strong()",body)
         self.assertNotIn("[this",body)
 

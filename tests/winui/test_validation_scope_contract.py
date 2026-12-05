@@ -99,6 +99,24 @@ class ValidationScopeContractTests(unittest.TestCase):
         for contract in contracts:
             self.assertEqual(selected.count(contract), 1)
 
+    def test_restore_and_watcher_contracts_are_registered_in_their_product_areas(self):
+        with patch.object(sys, "path", [str(MODULE_PATH.parent), *sys.path]):
+            import run_checks
+        restore = [("tests/winui/" + path.name) for path in
+                   sorted((ROOT / "tests/winui").glob("test_r07_*_contract.py"))]
+        self.assertIn("tests/winui/test_r07_restore_entry_boundary_contract.py", restore)
+        for contract in restore:
+            with self.subTest(contract=contract):
+                self.assertEqual(self.classify([contract]), "source")
+                self.assertEqual(self.areas([contract]), {"file-operations"})
+                self.assertEqual(run_checks.product_contracts({"file-operations"}).count(contract), 1)
+        watcher = "tests/winui/test_directory_watch_refresh_contract.py"
+        for path in (watcher, "tests/winui/native_hidden_pane_watch.cpp",
+                     "app/winui/shell_navigation_controller.cpp"):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas([path]), {"shell"})
+        self.assertEqual(run_checks.product_contracts({"shell"}).count(watcher), 1)
+
     def test_unknown_base_source_fails_conservatively_to_all_product_areas(self):
         self.assertEqual(
             set(SCOPE.PRODUCT_AREAS),

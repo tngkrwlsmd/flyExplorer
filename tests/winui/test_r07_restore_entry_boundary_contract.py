@@ -23,17 +23,18 @@ class RestoreEntryBoundaryContract(unittest.TestCase):
 
     def test_composition_has_no_user_command_call_site(self):
         source = SOURCE.read_text(encoding="utf-8-sig")
-        # The definition plus one call compiled only into the explicit
-        # owned-runtime validation binary are permitted. Normal builds and
-        # all user command surfaces contain no call site.
-        self.assertEqual(len(re.findall(r"\b" + NAME + r"\s*\(", source)), 2)
-        call = source.rindex(NAME + "(")
-        guard = source.rfind(
-            "#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)", 0, call
-        )
-        end = source.find("#endif", call)
-        self.assertGreater(guard, 0)
-        self.assertGreater(end, call)
+        calls = [match.start() for match in re.finditer(r"\b" + NAME + r"\s*\(", source)]
+        definition = source.index("MainWindow::" + NAME + "(") + len("MainWindow::")
+        self.assertEqual(calls.count(definition), 1)
+        guarded_calls = [call for call in calls if call != definition]
+        # Immediate and deferred restore are both owned-runtime probes.
+        self.assertEqual(len(guarded_calls), 2)
+        for call in guarded_calls:
+            guard = source.rfind("#if defined(FLYEXPLORER_R07_OWNED_RUNTIME_TEST)", 0, call)
+            self.assertGreater(guard, 0)
+            branch_end = re.search(r"(?m)^#(?:else|elif|endif)\b", source[guard:])
+            self.assertIsNotNone(branch_end)
+            self.assertLess(call, guard + branch_end.start())
         body = source.split("MainWindow::" + NAME + "(", 1)[1].split(
             "bool MainWindow::RestoreCompletionContextCurrent(", 1
         )[0]

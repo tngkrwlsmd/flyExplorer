@@ -71,6 +71,11 @@ def classify(paths: list[str], message: str) -> tuple[str, str]:
 
 def _test_area(path: str) -> set[str]:
     name = PurePosixPath(path).name.lower()
+    if name.startswith("test_r07_") and name.endswith("_contract.py"):
+        return {"file-operations"}
+    if name in {"test_directory_watch_refresh_contract.py", "native_hidden_pane_watch.cpp",
+                "native_watch_address_draft.cpp", "native_watch_registration_retry.cpp"}:
+        return {"shell"}
     if name in {"test_file_open_association_contract.py",
                 "test_recent_activity_contract.py",
                 "test_home_overview_contract.py"}:
