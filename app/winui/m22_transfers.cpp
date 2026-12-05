@@ -1801,12 +1801,15 @@ void MainWindow::ShowExternalWindowsContextMenu(
   if(!currentFolder){
    auto row=list.SelectedItems().GetAt(i).try_as<ListViewItem>();
    if(!row||!row.Tag())return;
-   const auto logical=winrt::unbox_value<std::uint64_t>(row.Tag());
+   std::uint64_t logical{};
+   try{logical=winrt::unbox_value<std::uint64_t>(row.Tag());}
+   catch(...){return;}
    auto const* indexed=session.indexedItem(static_cast<std::size_t>(logical));
    if(!indexed||!indexed->isFileSystem()||indexed->parsingName.empty()){
     StatusText().Text(L"선택한 파일시스템 항목의 Shell 메뉴를 열 수 없습니다.");
     return;
    }
+   if(!IsCurrentRenderedFileRow(side,list,row,logical,indexed->parsingName))return;
    path=indexed->parsingName;
   }
   const auto value=std::filesystem::path(path);
@@ -1906,7 +1909,9 @@ void MainWindow::ShowExternalWindowsContextMenu(
          catch(...){return;}
          const auto* indexed=pane.tabs[tab].indexedItem(
              static_cast<std::size_t>(logical));
-         if(!indexed||!indexed->isFileSystem())return;
+         if(!indexed||!indexed->isFileSystem()||
+            !ui->IsCurrentRenderedFileRow(side,selection,row,logical,
+                                          indexed->parsingName))return;
          actualSelection.push_back(indexed->parsingName);
         }
         std::sort(actualSelection.begin(),actualSelection.end());

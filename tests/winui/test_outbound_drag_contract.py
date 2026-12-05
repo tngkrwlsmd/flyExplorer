@@ -97,7 +97,7 @@ class OutboundDragContract(unittest.TestCase):
 
     def test_drag_payload_requires_the_current_rendered_row_path(self):
         source = compact(SOURCE.read_text(encoding="utf-8"))
-        helper = source.split("bool MainWindow::IsCurrentDragSourceRow(", 1)
+        helper = source.split("bool MainWindow::IsCurrentRenderedFileRow(", 1)
         self.assertEqual(len(helper), 2, "no current-row ownership guard for drag starts")
         checks = helper[1].split("void MainWindow::OnFileDragItemsStarting(", 1)[0]
         for token in ("mClosing", "mPopulatingFileLists", "!model.split",
@@ -112,16 +112,16 @@ class OutboundDragContract(unittest.TestCase):
         for start in (list_start,row_start):
             self.assertIn("mClosing",start)
             self.assertIn("!model.split",start)
-            self.assertLess(start.index("IsCurrentDragSourceRow("),start.index("mPrivateDragToken="))
+            self.assertLess(start.index("IsCurrentRenderedFileRow("),start.index("mPrivateDragToken="))
         self.assertLess(row_start.index("view.Items().IndexOf(row"),row_start.index("if(!rowSelected)"))
-        self.assertLess(row_start.index("IsCurrentDragSourceRow("),row_start.index("outboundItems.push_back("))
+        self.assertLess(row_start.index("IsCurrentRenderedFileRow("),row_start.index("outboundItems.push_back("))
 
     def test_drag_source_guard_uses_own_rows_in_synthetic_list(self):
         compiler = shutil.which("g++")
         if not compiler:
             self.skipTest("host C++ compiler unavailable")
         src = SOURCE.read_text(encoding="utf-8")
-        start = src.index("bool MainWindow::IsCurrentDragSourceRow(")
+        start = src.index("bool MainWindow::IsCurrentRenderedFileRow(")
         end = src.index("void MainWindow::OnFileRowPointerReleased(", start)
         fixture = r"""
 #include <algorithm>
@@ -164,7 +164,7 @@ struct MainWindow {
  bool mClosing=false,mPopulatingFileLists=false;
  Window window;
  auto& ActiveWindowTab(){return window;}
- bool IsCurrentDragSourceRow(int,ListView const&,ListViewItem const&,
+ bool IsCurrentRenderedFileRow(int,ListView const&,ListViewItem const&,
                              std::uint64_t,std::wstring const&);
 };
 """+src[start:end]+r"""
@@ -181,7 +181,7 @@ int main(){
   if(k==5)ui.window.fileLists[0].renderedFolder=L"replaced";
   if(k==6)ui.window.fileLists[0].renderedPaths={L"other.txt"};
   if(k==7){side=1;ui.window.model.split=false;}
-  if(ui.IsCurrentDragSourceRow(side,view,row,2,L"fixture.txt")!=(k==0))return k+1;
+  if(ui.IsCurrentRenderedFileRow(side,view,row,2,L"fixture.txt")!=(k==0))return k+1;
  }
  return 0;
 }

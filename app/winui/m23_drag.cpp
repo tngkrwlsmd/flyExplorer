@@ -177,7 +177,7 @@ std::wstring MainWindow::CurrentPointerDragPath(
  auto const* item=pane.tabs[tab].indexedItem(static_cast<std::size_t>(logical));
  if(!item||!item->isFileSystem()||item->parsingName.empty())return {};
  const auto view=side==0?LeftFiles():RightFiles();
- if(!IsCurrentDragSourceRow(side,view,row,logical,item->parsingName))return {};
+ if(!IsCurrentRenderedFileRow(side,view,row,logical,item->parsingName))return {};
  return item->parsingName;
 }
 fire_and_forget MainWindow::StartFileRowDragAsync(
@@ -194,7 +194,7 @@ fire_and_forget MainWindow::StartFileRowDragAsync(
    StatusText().Text(L"파일 끌기를 시작하지 못했습니다.");
  }
 }
-bool MainWindow::IsCurrentDragSourceRow(
+bool MainWindow::IsCurrentRenderedFileRow(
  int side,ListView const& view,ListViewItem const& row,
  std::uint64_t logical,std::wstring const& path){
  if(mClosing||mPopulatingFileLists||side<0||side>1||!view||!row)return false;
@@ -254,7 +254,7 @@ void MainWindow::OnFileDragItemsStarting(
   auto const* indexed=session.indexedItem(static_cast<std::size_t>(logical));
   if(!indexed||!indexed->isFileSystem()||
      indexed->parsingName.empty()){args.Cancel(true);return;}
-  if(!IsCurrentDragSourceRow(side,view,row,logical,indexed->parsingName)){
+  if(!IsCurrentRenderedFileRow(side,view,row,logical,indexed->parsingName)){
    args.Cancel(true);return;
   }
   if(!appendTransferPath(paths,pathUnits,indexed->parsingName)){
@@ -321,7 +321,7 @@ void MainWindow::OnFileRowDragStarting(
      indexed->parsingName.empty()){
    args.Cancel(true);return;
   }
-  if(!IsCurrentDragSourceRow(side,view,entry,logical,indexed->parsingName)){
+  if(!IsCurrentRenderedFileRow(side,view,entry,logical,indexed->parsingName)){
    args.Cancel(true);return;
   }
   if(!appendTransferPath(paths,pathUnits,indexed->parsingName)){
