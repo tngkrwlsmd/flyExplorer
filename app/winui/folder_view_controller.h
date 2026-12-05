@@ -6,6 +6,8 @@
 #include <cwctype>
 #include <filesystem>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace fxfile::previewfolderview {
@@ -19,12 +21,19 @@ public:
 
     bool remember(std::wstring const& folder,int mode) {
         if(!validFolder(folder)||mode<0||mode>7)return false;
-        auto it=std::find_if(items_.begin(),items_.end(),
-            [&folder](Entry const& item){return same(item.folder,folder);});
-        if(it!=items_.end())items_.erase(it);
-        else if(items_.size()==kMaxOverrides)items_.pop_back();
-        items_.insert(items_.begin(),{folder,mode});
-        return true;
+        static_assert(std::is_nothrow_move_constructible_v<Entry> &&
+                      std::is_nothrow_move_assignable_v<Entry>);
+        try{
+            // Copy before removing anything. Erasing an old entry leaves
+            // enough capacity for the noexcept insertion that follows.
+            Entry replacement{folder,mode};
+            auto it=std::find_if(items_.begin(),items_.end(),
+                [&folder](Entry const& item){return same(item.folder,folder);});
+            if(it!=items_.end())items_.erase(it);
+            else if(items_.size()==kMaxOverrides)items_.pop_back();
+            items_.insert(items_.begin(),std::move(replacement));
+            return true;
+        }catch(...){return false;}
     }
     bool lookup(std::wstring const& folder,int& mode) const {
         if(!validFolder(folder))return false;
