@@ -4,7 +4,7 @@ This file contains current project-specific facts only. Generic policy remains
 in the vendored .agent-policy core.
 
 Vendored generic policy provenance: tngkrwlsmd/universal-agent-docs commit
-9f64483c19a9c551aa95b0d9d5035b5598ce4de6 (release v0.7.0). Upstream-managed .agent-policy files are synchronized as one
+dc7b76b35b743416b4e18c81e281ec5f52253f53 (release v0.7.1). Upstream-managed .agent-policy files are synchronized as one
 consumer core; this PROJECT.md remains project-owned across bundle refreshes.
 
 <!-- project-facts:start -->
