@@ -538,3 +538,43 @@ class StrictUnicodeJsonTests(unittest.TestCase):
         for raw in ('"\\ud800"', '{"\\udfff":1}'):
             with self.assertRaises(ValueError):
                 strict_json(raw)
+
+
+class ContainmentTests(unittest.TestCase):
+    def test_external_markdown_link_rejected(self):
+        from scripts.validation.readiness import validate_internal_links
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "bundle"
+            root.mkdir()
+            (Path(td) / "outside.md").write_text("outside", encoding="utf-8")
+            (root / "README.md").write_text("[unsafe](../outside.md#policy-test)", encoding="utf-8")
+            self.assertTrue(any(c.status == "FAIL" for c in validate_internal_links(root)))
+
+    def test_symlink_bundle_root_rejected(self):
+        from scripts.validation.distribution import validate_distribution
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "wrapper"
+            root.mkdir()
+            try:
+                (root / "universal-agent-docs").symlink_to(ROOT, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            result = validate_distribution(root, mod.load_json(ROOT / "POLICY_CONTRACT.json"))
+            self.assertEqual("FAIL", result["status"])
+            self.assertTrue(result["symlinks"])
+
+
+    def test_valid_links_under_symlinked_parent(self):
+        from scripts.validation.readiness import validate_internal_links
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td) / "real"
+            root = parent / "bundle"
+            root.mkdir(parents=True)
+            (root / "README.md").write_text("[valid](AGENTS.md)", encoding="utf-8")
+            (root / "AGENTS.md").write_text("policy", encoding="utf-8")
+            alias = Path(td) / "alias"
+            try:
+                alias.symlink_to(parent, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            self.assertEqual("PASS", validate_internal_links(alias / "bundle")[0].status)
