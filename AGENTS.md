@@ -18,7 +18,7 @@ hand-editing individual generic files. Project facts belong in
 - 구현과 지침이 다르면 실제 `main` 소스·계약 및 정확한 SHA/실행 증거를 먼저 대조한다. 소스에서 확인한 현상, 실제 런타임에서 재현한 결함, 잠재 위험, 의도된 제한 및 단순 제안을 구분한다. 테스트 코드가 있거나 과거 PASS가 있다는 이유로 현재 바이너리·GUI·보안 검증을 완료로 표시하지 않는다.
 - 새 개발 단위의 우선순위는 (1) 사용자 데이터·파일 무결성·소유권 위험, (2) 재현 가능한 현재 결함, (3) 의미 있는 검증 공백, (4) 측정된 성능·유지보수 문제, (5) 선택적 UX 확장의 순으로 판단한다. 기능 변경 전 사용자가 허용한 범위와 `NEXT_DEVELOPMENT_GOALS.md`의 현재 수용 상태를 확인한다.
 - 문서 변경 시 기존 수용 결과와 실패 이력을 소급해서 지우지 않는다. 대형 누적 기록을 본문 중간에서 다시 최신 작업으로 오해하지 않도록, 새 요약을 앞에 두고 완료/미검증/후속 과제를 분리한다. 문서 전용 변경은 변경 문구·경로·계약·충돌을 정적으로 검토하며, 불필요한 제품 빌드/GUI/픽셀 재검증을 실행하지 않는다.
-- 외부 제어 저장소의 경로·대상·스코프는 실행 직전 `personal-control-plane/AGENTS.md`, `docs/TARGETS.md` 및 해당 **실제 워크플로/요청 파일**을 다시 읽어 확정한다. Windows VM Remote Shell 대상은 `vm-control-fjm09og`이며, 새 파일 요청은 `requests/remote-shell/vm-control-fjm09og/<id>.json`에 등록한다. 정형 Windows 요청은 `requests/windows-vm/<id>.json`과 `target=windows-vm`을 사용한다. 실 Runner 상태·점유 여부는 별도 조회하지 않았다면 UNKNOWN으로 기록한다.
+- 일반 Windows 작업은 Better Remote Commander(BRC)로 수행한다. 중앙 CI를 실제 사용하는 경우에만 `personal-control-plane/AGENTS.md`, `docs/TARGETS.md` 및 해당 워크플로의 최신 대상·범위를 확인한다. BRC 연결과 Runner 상태·점유 여부를 각각 실조회하고 미확인 상태는 UNKNOWN으로 기록한다.
 
 ## GitHub 및 개발 기록 한국어 우선 원칙 (2026-11-05, 사용자 지시)
 
@@ -53,33 +53,31 @@ flyExplorer의 GitHub 저장소를 사용자가 한국어로 쉽게 확인할 �
 
 ## New-chat infrastructure checkpoint (2026-11-04)
 
-Start development from live `flyExplorer/main`, current instructions, relevant status and accepted evidence; never treat an earlier conversation as a live status check. For runner/device, remote CI, GitHub administration or external release tasks, **also read current `tngkrwlsmd/personal-control-plane/AGENTS.md` and `docs/TARGETS.md` first**, including their new-chat preflight. The old `windows-vm-control` repository name redirects to `personal-control-plane`; it is not an independent active control plane.
+Start development from live `flyExplorer/main`, current instructions, relevant status and accepted evidence; never treat an earlier conversation as a live status check. For ordinary remote computer work, use BRC after identifying the exact device, account and available tools. For central CI, read the current `tngkrwlsmd/personal-control-plane/AGENTS.md` and `docs/TARGETS.md`.
 
-- A **GitHub Actions self-hosted runner** and an **RDC device** are different. Read live runner inventory before saying online/offline; one queued job, old successful job or offline runner does not establish that all runners are offline.
-- Before declaring a GitHub task impossible, check the connector's precise capabilities **and** available approved control-plane Remote Shell/`gh` paths, including actual authentication. RDC is not the default fallback; do not prematurely delegate executable Git steps to the user.
+- A **GitHub Actions self-hosted runner** and a **BRC device** are different. Read live runner inventory before saying online/offline; one queued job, old successful job or offline runner does not establish that all runners are offline.
+- Before declaring a GitHub task impossible, check the connector's precise capabilities **and** approved BRC/`gh` paths, including actual authentication. RDC is not the default fallback; do not prematurely delegate executable Git steps to the user.
 - For a requested GitHub Release, verify exact source SHA, required CI, the **target repository's** tag-triggered release flow, published assets and final post-release verification. Keep this separate from a flyExplorer product Release build.
 - `NOT CHECKED`/`QUEUED`/`OFFLINE`/`PUBLISHED`/`VERIFIED`를 정확히 보고한다. 더 이상 필요하지 않은 자신의 대기 중인 상태 확인 작업은 취소하고 요청 형식에 맞게 정리한다. 추가 제품 빌드·GUI 검증, 데이터 변경, 사용자가 제외한 도구는 별도 작업 범위에 따른다.
 
 ## ChatGPT 전담 개발과 이벤트 전달 역할 분리 (2026-11-06 사용자 채택)
 
-- 목표 구조: `personal-control-plane`이 작업 요청·완료 이벤트·실행 상태·중복 방지를 관리하고, 일반 ChatGPT 개발 실행이 최신 `flyExplorer/main`, `AGENTS.md`, 개발 계획 및 실제 검증 근거를 읽어 다음 미완료 단위의 분석·구현·검증 판단·GitHub 반영을 직접 수행한다. 개발 연속성은 이전 대화의 존재가 아니라 저장소 상태와 명시적 작업 ID/근거로 유지한다.
+- 중앙 CI는 등록 프로젝트의 빌드·검증 결과를 관리하며 BRC는 원격 실행을 담당한다. 일반 ChatGPT 개발 실행이 최신 `flyExplorer/main`, `AGENTS.md`, 개발 계획 및 실제 검증 근거를 읽어 다음 미완료 단위의 분석·구현·검증 판단·GitHub 반영을 직접 수행한다. 개발 연속성은 이전 대화의 존재가 아니라 저장소 상태와 명시적 작업 ID/근거로 유지한다.
 - Work 또는 Codex를 이벤트 전달에 사용하더라도 **전달 전용**이다. 수신한 작업 요청/결과의 원문과 식별자·정확한 SHA·출처 링크를 변경하거나 개발 지시를 새로 만들어내지 않고 ChatGPT 개발 실행으로 넘기는 역할만 허용한다. Work·Codex에 개발 단위 선정, 소스 수정, 코드 리뷰, 빌드·테스트, Git 커밋·병합을 위임하지 않는다. 이 조항은 `chatgpt-codex-connector`의 사용 승인으로 해석할 수 없다.
 - **현재 기술적 미검증 경계:** 지원되는 GitHub PR 이벤트가 Work 작업을 시작하는 공식 경로는 존재하지만, Work/Codex가 내용을 전달하여 **일반 ChatGPT의 새 개발 실행을 자동 시작**하는 공식·실동작 경로는 아직 확인되지 않았다. 이 전달 경로가 실제 왕복 시험으로 검증되기 전에는 자동 재개가 가동 중이라고 보고하거나, 미검증 이벤트/PR을 반복 생성하거나, 개발을 Work/Codex로 대신 수행하지 않는다. 실패 시에는 해당 경계를 BLOCKED/NOT VERIFIED로 기록한다.
 - 개발 실행이 실제로 시작된 경우에는 기존 최신 HEAD·중복 작업·승인된 Windows VM 검증·사용자 데이터 보호·정확한 SHA 수용 및 임시 브랜치 정리 규칙을 모두 적용한다. 이벤트만으로 새로운 검증·배포 권한이 생기지 않는다.
 
-## PR 조건부 허용과 chatgpt-codex-connector 금지 (2026-11-06 사용자 지시)
+## PR 및 Codex 사용 제한
 
-- PR 자체는 금지하지 않는다. 독립 검토, 격리 통합, 실제로 필요한 GitHub 이벤트 전달 등 구체적인 목적이 있을 때 조건부로 생성·사용할 수 있다. 기존처럼 안전성과 필요한 검증을 확인한 독립 변경은 PR을 기다리지 않고 `main`에 직접 반영할 수 있다. 의례적으로 PR을 생성하거나 별도 PR 대기를 필수 관문으로 만들지 않는다.
-- PR 생성·수정·댓글 등으로 이벤트를 발생시키기 전에 해당 저장소의 자동 Codex 리뷰 및 `chatgpt-codex-connector` 개입 가능성을 확인한다. 자동 개입을 차단했거나 해당 PR에 개입하지 않음이 확인되지 않으면 이벤트 전달용 PR을 생성·작동시키지 않는다. 저장소 지침을 기록하는 것만으로 GitHub 앱·자동 리뷰 설정이 비활성화됐다고 간주하지 않는다.
-- `chatgpt-codex-connector`는 개발, 코드 검토, 테스트, GitHub/PR 작업, 작업 재개 및 자동화에 사용하지 않는다. 해당 작업에서 사용자가 이 제한을 명시적으로 해제하지 않는 한 일반적인 PR 허용·GitHub 작업 지시를 사용 승인으로 해석하지 않는다. 일반 GitHub 연결 도구, GitHub API, 승인된 `personal-control-plane` 실행 경로는 이 금지의 대상이 아니다.
-- PR은 개발·검증·이벤트 전달 수단일 뿐, 이벤트를 통해 이 ChatGPT 대화가 자동으로 깨어난다고 가정하지 않는다. 실제 지원 트리거와 실행 결과를 별도로 확인하고, 완료 후 불필요한 임시 PR·브랜치는 기존 보존·정리 원칙을 따른다.
+- PR 생성·조회·검색·수정·댓글·리뷰·승인·병합·닫기·재개를 금지한다. `chatgpt-codex-connector`는 현재 작업에서 사용자 명시 허가가 있을 때만 사용한다. 일반 GitHub 커넥터와 API는 별도 허용 범위에서 사용한다. 이벤트 전달에 PR을 이용하지 않는다.
+- 현재 지원되는 작업 재개 경로는 실제 실행 결과로 검증하며, 이벤트만으로 일반 ChatGPT 개발이 자동 재개된다고 가정하지 않는다.
 
 ## Git 브랜치·태그 정리 규칙 (2026-11-07 사용자 지시)
 
-- 새 개발 단위에 착수하기 전에 최신 `main`, 모든 비기본 브랜치, 열린 PR과 대기·실행 중인 작업을 조회한다. 기존 브랜치가 이미 수용된 변경인지, 아직 고유 변경이나 미검증 작업이 남았는지 분류하고 미완료 사항을 먼저 확인한다. 이 현황 확인이나 브랜치 정리만을 위해 임시 브랜치를 만들지 않는다.
+- 새 개발 단위에 착수하기 전에 최신 `main`, 모든 비기본 브랜치와 대기·실행 중인 작업을 조회한다. 기존 브랜치가 이미 수용된 변경인지, 아직 고유 변경이나 미검증 작업이 남았는지 분류하고 미완료 사항을 먼저 확인한다. 이 현황 확인이나 브랜치 정리만을 위해 임시 브랜치를 만들지 않는다.
 - 개발은 안전한 경우 `main` 직접 반영을 기본으로 한다. 분리된 검증이나 충돌 방지에 실제로 필요한 경우에만 임시 브랜치를 생성한다. 작업이 수용되어 `main`에 반영된 뒤에는 해당 브랜치의 정확한 SHA와 반영 여부를 확인하고 즉시 삭제한다.
 - **사용자가 그 태그 또는 릴리스를 명시적으로 요청하지 않으면 태그를 생성하지 않는다.** 특히 `branch-archive-*`, 백업·브랜치 은퇴용 경량 태그를 만들지 않는다. 브랜치 삭제 요청은 보관 태그 생성 승인이 아니며 일반 정책의 릴리스 태그 예시보다 이 프로젝트 규칙을 우선한다.
-- 브랜치를 삭제하기 전 열린 PR, 미통합 고유 변경, 실제 진행 중인 작업을 확인한다. 완료되지 않은 작업이나 소유 증거를 임의로 폐기하지 않으며 `main`과 다른 저장소는 보호한다.
+- 브랜치를 삭제하기 전 미통합 고유 변경과 실제 진행 중인 작업을 확인한다. 완료되지 않은 작업이나 소유 증거를 임의로 폐기하지 않으며 `main`과 다른 저장소는 보호한다.
 - 참조 정리 시 삭제 전 SHA와 삭제 후 브랜치·태그 수를 확인한다. 정리용 브랜치·태그·형식적인 PR을 새로 만들지 않는다.
 
 ## User-directed direct-main and live comparison rule (2026-10-31)
@@ -469,10 +467,7 @@ and must not expose or commit personal/private desktop content.
 ## External tools and CI
 
 Do not use chatgpt-codex-connector unless explicitly requested/authorized for
-this task. Ordinary GitHub connector/API operations are permitted. For missing
-GitHub write operations, prefer the approved `personal-control-plane` Remote
-Shell running under its SYSTEM Windows VM service, not RDC. Use RDC only if
-that control plane fails or a desktop interaction is truly required.
+this task. Ordinary GitHub connector/API operations are permitted. For missing GitHub operations, use the approved BRC/`gh` path after checking authentication. RDC and legacy control routes require separate user permission and are not defaults.
 
 **Current ownership (since 2026-10-10):** `flyExplorer` no longer has a
 self-hosted GitHub Runner or a source-repository Windows Actions execution
@@ -481,15 +476,9 @@ path. The former `control/remote-shell` and `windows-build.yml`/
 Runner, enable a privileged source PR trigger, or queue a job targeting
 `[self-hosted, Windows, X64]` in this source repository.
 
-Use `tngkrwlsmd/personal-control-plane` as the sole Windows VM control path:
+Use BRC for general Windows VM work and `tngkrwlsmd/personal-control-plane` only for central CI:
 
-- **개발·진단·일회성 Git 작업:** 새 Remote Shell 요청은
-  `requests/remote-shell/<target>/<id>.json`에 등록한다. Windows VM 대상은
-  `vm-control-fjm09og`다. 명시적 Remote Shell 수동 실행도 지원한다.
-  제출 전 최신 `main`, 대상과 요청 형식, 작업 경로, 대기·실행 중인 중앙 작업을
-  확인한다. 고유 파일 요청은 이미 등록한 파일을 수정하거나 재실행하지 않는다.
-  실행 종료와 결과, 요청 ID가 일치하면 소유한 요청 파일만 정리할 수 있다.
-  기존 고정 슬롯의 복원은 해당 호환 경로를 직접 사용한 작업에만 적용한다.
+- **개발·진단·일회성 Git 작업:** BRC로 대상 기기·계정·권한·최신 소스·작업 경로를 확인한다. 실행 ID·종료 코드·결과를 추적하고 중복 실행하지 않는다. CI 작업의 자원 및 격리 경계를 보호한다.
 - **Independent acceptance:** manually dispatch the central
   `central-flyexplorer-ci.yml` workflow with registered `project_id=desktop-a`,
   exact verified SHA reachable from `flyExplorer/main`, and an explicit
@@ -499,7 +488,7 @@ Use `tngkrwlsmd/personal-control-plane` as the sole Windows VM control path:
 - The previous `release-gui` intent maps to `gui`, which performs central
   policy/source, Release build and GUI. The previous `full` Debug+Release
   scope has **no exact automatic central replacement**; arrange a bounded,
-  explicitly scoped central Remote Shell validation when truly required,
+  explicitly scoped BRC validation when truly required,
   and never report `full` acceptance based on a `gui` PASS.
 - Central `winui-gui` launches test-owned UI under a logged-in, unlocked
   Windows user desktop; SYSTEM Session 0 is the controlling service,
