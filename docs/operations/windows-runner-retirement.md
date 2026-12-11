@@ -15,15 +15,15 @@ Runner credentials (`.credentials*`, `.runner`, tokens), environment settings, d
 
 ## Where Windows work goes now
 
-**The authoritative execution entry point is `tngkrwlsmd/personal-control-plane`.** This source repository no longer owns a Windows self-hosted Runner, Remote Windows Task, or Windows VM Build workflow.
+**Current central product CI: `tngkrwlsmd/personal-control-plane`.** This source repository no longer owns a Windows self-hosted Runner, Remote Windows Task, or Windows VM Build workflow.
 
 | Prior invocation | Current request |
 | --- | --- |
 | Windows VM Build `source` | Central Registered Projects CI, `desktop-a`, `source` |
 | Windows VM Build `release` | Central Registered Projects CI, `desktop-a`, `release` |
 | Windows VM Build `release-gui` | Central Registered Projects CI, `desktop-a`, `gui` |
-| Windows VM Build `full` | **No exact equivalent**. Debug+Release full-suite acceptance requires a separately approved and explicitly specified central Remote Shell job; a central `gui` PASS does not certify Debug or the old `full` scope. |
-| Remote Windows Task 진단·개발 명령 | 제어 저장소의 Remote Shell `vm-control-fjm09og`. 확인한 소스 리비전과 작업 경로를 사용한다. |
+| Windows VM Build `full` | **No exact equivalent**. Debug+Release full-suite acceptance requires a separately approved and explicitly scoped BRC validation; a central `gui` PASS does not certify Debug or the old `full` scope. |
+| Remote Windows Task 진단·개발 명령 | BRC로 승인된 Windows VM에서 확인한 소스 리비전과 작업 경로를 사용한다. |
 | Remote Windows Task 실행 기록 | 과거 기록은 위 인벤토리와 해당 실행을 참조한다. 현재 중앙 GUI 실패 산출물은 비공개로 하루 보관한다. |
 
 Start a central **manual** CI request with a full 40-character commit SHA that belongs to `flyExplorer/main`. For example, after verifying the current main SHA:
@@ -34,20 +34,9 @@ gh workflow run central-flyexplorer-ci.yml --repo tngkrwlsmd/personal-control-pl
 
 Select `scope=source`, `release`, `gui` or `gui-probe` deliberately. This sends a request to central CI and does **not** assert completion. Observe the central Actions run and the originating commit status; use `gui` for the required final GUI functional gate. The GUI worker needs an unlocked logged-in Windows desktop. Screenshots/pixel acceptance remain a separate gate when UI visuals change.
 
-## Windows VM 요청 종류와 완료 확인
+## 현재 Windows 작업 경로
 
-| 용도 | 제어 저장소의 대상과 경로 |
-| --- | --- |
-| 일회성 명령을 파일로 요청 | `target=vm-control-fjm09og`, `requests/remote-shell/vm-control-fjm09og/<id>.json`, `remote-shell-direct-vm-control-fjm09og.yml` |
-| 일회성 명령을 수동 요청 | `target=vm-control-fjm09og`, `remote-shell.yml` 수동 실행 |
-| 정형 Windows 관리 요청 | `target=windows-vm`, `requests/windows-vm/<id>.json`, 결과 `results/windows-vm/<id>.json` |
-
-- 새 Remote Shell 파일의 `id`는 소문자 16진수 32자리이며 파일 이름과 일치한다. JSON에 `id`, `target`, `command`를 넣고 필요한 경우 `working_directory`를 지정한다. 같은 대상의 새 파일 요청은 푸시당 하나만 등록한다.
-- 실행 전 최신 대상 정의와 실제 워크플로, 승인된 작업 경로와 소스 리비전, 대기·실행 중인 작업의 소유권을 확인한다. 등록한 요청을 수정하거나 재등록하지 않는다. `requests/remote-shell/vm-control-fjm09og.json`은 호환용 고정 파일이다.
-- 고유 Remote Shell 파일 요청은 요청 ID·커밋·파일 해시를 Actions 실행과 대조한다. 수동 요청은 해당 실행 ID와 입력을 확인한다. 정형 요청은 해당 결과 파일의 요청 식별값과 종료 결과를 확인한다. 실행 종료와 결과, 소유권을 확인한 고유 요청 파일만 `[skip ci]`로 삭제할 수 있다. 고정 슬롯 복원은 해당 호환 경로를 직접 사용한 경우에만 적용된다.
-- 기존 flyExplorer 실행기를 되살리거나 정본에 인증 정보를 복사하지 않는다. 중앙 SYSTEM 서비스에는 신뢰된 소스만 전달한다.
-
-2026-12-05 제어 저장소 `d2ba917d`에서 확인했다. 실제 요청 시 최신 내용을 확인한다. [대상 정의](https://github.com/tngkrwlsmd/personal-control-plane/blob/main/docs/TARGETS.md) · [파일 요청 워크플로](https://github.com/tngkrwlsmd/personal-control-plane/blob/main/.github/workflows/remote-shell-direct-vm-control-fjm09og.yml) · [수동 원격 명령](https://github.com/tngkrwlsmd/personal-control-plane/blob/main/.github/workflows/remote-shell.yml) · [제품 검증 워크플로](https://github.com/tngkrwlsmd/personal-control-plane/blob/main/.github/workflows/central-flyexplorer-ci.yml)
+2026-12-11 중앙 CI 전환으로 기존 Remote Shell과 정형 Windows 요청 워크플로는 퇴역했습니다. 일반 개발·진단·파일 관리에는 BRC를 사용합니다. 제품 검증은 등록 프로젝트 중앙 CI에서 수행합니다. 대상 기기와 소스 SHA를 먼저 확인하고 실제 종료 코드와 결과를 기록합니다. 이전 요청·실행 기록은 당시 Git 이력과 위 인벤토리에서 확인합니다.
 
 ## Recheck before retiring anything else
 
